@@ -48,6 +48,7 @@ const PRODUTO_VAZIO = {
   nome: '',
   categoria_id: '',
   status: 'ativo',
+  em_oferta: false,
   preco_custo: '',
   preco_original: '',
   preco_promocional: '',
@@ -146,6 +147,7 @@ export default function AdminProdutos() {
       nome: detalhado.nome,
       categoria_id: detalhado.categoria_id,
       status: detalhado.status,
+      em_oferta: !!detalhado.em_oferta,
       preco_custo: '',
       preco_original: detalhado.preco_original,
       preco_promocional: detalhado.preco_promocional || '',
@@ -219,6 +221,11 @@ export default function AdminProdutos() {
     } finally {
       setSimulandoFrete(false);
     }
+  }
+
+  async function alternarOferta(produto) {
+    const atualizado = await atualizarAdminProduto(produto.id, { ...produto, em_oferta: !produto.em_oferta });
+    setProdutos((atual) => atual.map((p) => (p.id === produto.id ? { ...p, em_oferta: atualizado.em_oferta } : p)));
   }
 
   async function excluir(produto) {
@@ -448,6 +455,26 @@ export default function AdminProdutos() {
                 </div>
               );
             })()}
+
+            <div className="field full">
+              <div
+                className="admin-toggle-row"
+                style={{ border: '1px solid var(--ro-line)', borderRadius: '10px', padding: '14px 16px' }}
+              >
+                <div className="txt">
+                  <b>⭐ Em oferta</b>
+                  <span>Aparece nas Ofertas do dia, na seção "Ofertas relâmpago" e no radar da home. Produtos não marcados ficam de fora dessas áreas.</span>
+                </div>
+                <label className="admin-switch">
+                  <input
+                    type="checkbox"
+                    checked={form.em_oferta}
+                    onChange={(e) => setForm({ ...form, em_oferta: e.target.checked })}
+                  />
+                  <span className="admin-slider"></span>
+                </label>
+              </div>
+            </div>
 
             <div className="field">
               <label>Estoque (unidades)</label>
@@ -864,6 +891,7 @@ export default function AdminProdutos() {
                 <th>Preço</th>
                 <th>Estoque</th>
                 <th>Status</th>
+                <th>Oferta</th>
                 <th></th>
               </tr>
             </thead>
@@ -893,6 +921,16 @@ export default function AdminProdutos() {
                     <span className={`badge ${produto.status === 'ativo' ? 'ok' : 'warn'}`}>
                       {produto.status === 'ativo' ? 'Ativo' : 'Pausado'}
                     </span>
+                  </td>
+                  <td>
+                    <button
+                      className={`badge ${produto.em_oferta ? 'ok' : ''}`}
+                      style={!produto.em_oferta ? { background: 'transparent', border: '1px solid var(--ro-line)', color: '#8A93A6', cursor: 'pointer' } : { cursor: 'pointer', border: 0 }}
+                      onClick={() => alternarOferta(produto)}
+                      title="Clique para marcar/desmarcar como oferta"
+                    >
+                      {produto.em_oferta ? '⭐ Em oferta' : 'Marcar'}
+                    </button>
                   </td>
                   <td>
                     <button className="admin-icon-btn" onClick={() => abrirEdicao(produto)} aria-label="Editar">
