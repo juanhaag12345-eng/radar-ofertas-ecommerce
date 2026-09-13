@@ -8,7 +8,7 @@ export default function OfertasDoDia() {
 
   useEffect(() => {
     getProdutos()
-      .then((todos) => setProdutos(todos.filter((p) => p.preco_promocional != null)))
+      .then((todos) => setProdutos(todos.filter((p) => p.em_oferta)))
       .catch(() => setProdutos([]))
       .finally(() => setCarregando(false));
   }, []);
