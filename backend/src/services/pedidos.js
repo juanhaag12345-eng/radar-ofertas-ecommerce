@@ -1,11 +1,11 @@
 const pool = require('../db');
-
+ 
 function melhorDesconto(descontos, quantidade) {
   const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
   if (aplicaveis.length === 0) return 0;
   return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
 }
-
+ 
 async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento }) {
   const produtoIds = itens.map((i) => i.produtoId);
   const { rows: produtos } = await pool.query(
@@ -16,7 +16,7 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     'SELECT * FROM produto_descontos_quantidade WHERE produto_id = ANY($1::uuid[])',
     [produtoIds]
   );
-
+ 
   let subtotal = 0;
   const itensDetalhados = itens.map((item) => {
     const produto = produtos.find((p) => p.id === item.produtoId);
@@ -26,10 +26,11 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, item.quantidade);
     const precoUnitario = precoBase * (1 - desconto / 100);
+    const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicadorCaixa : null;
     subtotal += precoUnitario * item.quantidade;
-    return { produtoId: produto.id, quantidade: item.quantidade, precoUnitario };
+    return { produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoCustoUnitario };
   });
-
+ 
   let desconto = 0;
   let cupomId = null;
   if (cupomCodigo) {
@@ -43,7 +44,7 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
       hoje <= cupom.data_validade &&
       (cupom.limite_uso_total == null || cupom.usos_atuais < cupom.limite_uso_total) &&
       (cupom.valor_minimo_pedido == null || subtotal >= Number(cupom.valor_minimo_pedido));
-
+ 
     if (valido) {
       cupomId = cupom.id;
       if (cupom.tipo === 'percentual') desconto = (subtotal * Number(cupom.valor)) / 100;
@@ -51,35 +52,35 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
       desconto = Math.min(desconto, subtotal);
     }
   }
-
+ 
   const valorFrete = Number(frete?.valor || 0);
   const valorTotal = subtotal - desconto + valorFrete;
-
+ 
   const { rows: countRows } = await pool.query('SELECT COUNT(*)::int AS total FROM pedidos');
   const numero = `RO-${1000 + countRows[0].total + 1}`;
-
+ 
   const { rows: pedidoRows } = await pool.query(
     `INSERT INTO pedidos (numero, usuario_id, endereco_entrega_id, cupom_id, subtotal, valor_frete, valor_desconto, valor_total, status, forma_pagamento, frete_transportadora, frete_prazo)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pagamento_pendente',$9,$10,$11) RETURNING *`,
     [numero, usuarioId, enderecoId, cupomId, subtotal, valorFrete, desconto, valorTotal, formaPagamento, frete?.transportadora || null, frete?.prazo || null]
   );
   const pedido = pedidoRows[0];
-
+ 
   for (const item of itensDetalhados) {
     await pool.query(
-      `INSERT INTO itens_pedido (pedido_id, produto_id, quantidade, preco_unitario, subtotal_item)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [pedido.id, item.produtoId, item.quantidade, item.precoUnitario, item.precoUnitario * item.quantidade]
+      `INSERT INTO itens_pedido (pedido_id, produto_id, quantidade, preco_unitario, preco_custo_unitario, subtotal_item)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [pedido.id, item.produtoId, item.quantidade, item.precoUnitario, item.precoCustoUnitario, item.precoUnitario * item.quantidade]
     );
   }
-
+ 
   if (cupomId) {
     await pool.query('UPDATE cupons SET usos_atuais = usos_atuais + 1 WHERE id = $1', [cupomId]);
   }
-
+ 
   return pedido;
 }
-
+ 
 const STATUS_MAP = {
   approved: 'pago',
   pending: 'pagamento_pendente',
@@ -87,7 +88,7 @@ const STATUS_MAP = {
   rejected: 'cancelado',
   cancelled: 'cancelado',
 };
-
+ 
 async function atualizarPedidoComPagamento(pedidoId, resultado) {
   const status = STATUS_MAP[resultado.status] || 'pagamento_pendente';
   const { rows } = await pool.query(
@@ -97,5 +98,6 @@ async function atualizarPedidoComPagamento(pedidoId, resultado) {
   );
   return rows[0];
 }
-
+ 
 module.exports = { criarPedido, atualizarPedidoComPagamento };
+ 
