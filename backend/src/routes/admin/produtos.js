@@ -45,6 +45,7 @@ function camposProduto(body) {
     body.estoque_atual || 0,
     body.estoque_minimo_alerta || 0,
     body.status || 'ativo',
+    !!body.em_oferta,
     body.peso_kg || 0.3,
     body.altura_cm || 10,
     body.largura_cm || 15,
@@ -75,14 +76,14 @@ router.post('/', async (req, res) => {
   const { rows } = await pool.query(
     `INSERT INTO produtos (
       categoria_id, nome, descricao, preco_original, preco_promocional,
-      estoque_atual, estoque_minimo_alerta, status,
+      estoque_atual, estoque_minimo_alerta, status, em_oferta,
       peso_kg, altura_cm, largura_cm, comprimento_cm,
       frete_gratis_ativo, frete_gratis_valor_minimo,
       devolucao_gratis_ativo, devolucao_gratis_dias,
       garantia_ativo, garantia_dias, garantia_descricao,
       modo_venda, unidades_por_caixa,
       caixa_peso_kg, caixa_altura_cm, caixa_largura_cm, caixa_comprimento_cm
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
     RETURNING *`,
     camposProduto(req.body)
   );
@@ -94,15 +95,15 @@ router.put('/:id', async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE produtos SET
       categoria_id = $1, nome = $2, descricao = $3, preco_original = $4, preco_promocional = $5,
-      estoque_atual = $6, estoque_minimo_alerta = $7, status = $8,
-      peso_kg = $9, altura_cm = $10, largura_cm = $11, comprimento_cm = $12,
-      frete_gratis_ativo = $13, frete_gratis_valor_minimo = $14,
-      devolucao_gratis_ativo = $15, devolucao_gratis_dias = $16,
-      garantia_ativo = $17, garantia_dias = $18, garantia_descricao = $19,
-      modo_venda = $20, unidades_por_caixa = $21,
-      caixa_peso_kg = $22, caixa_altura_cm = $23, caixa_largura_cm = $24, caixa_comprimento_cm = $25,
+      estoque_atual = $6, estoque_minimo_alerta = $7, status = $8, em_oferta = $9,
+      peso_kg = $10, altura_cm = $11, largura_cm = $12, comprimento_cm = $13,
+      frete_gratis_ativo = $14, frete_gratis_valor_minimo = $15,
+      devolucao_gratis_ativo = $16, devolucao_gratis_dias = $17,
+      garantia_ativo = $18, garantia_dias = $19, garantia_descricao = $20,
+      modo_venda = $21, unidades_por_caixa = $22,
+      caixa_peso_kg = $23, caixa_altura_cm = $24, caixa_largura_cm = $25, caixa_comprimento_cm = $26,
       atualizado_em = now()
-    WHERE id = $26
+    WHERE id = $27
     RETURNING *`,
     [...camposProduto(req.body), req.params.id]
   );
