@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import RadarBox from './RadarBox';
 
-export default function Hero() {
+export default function Hero({ produtos }) {
   return (
     <section className="hero">
       <div className="wrap">
@@ -21,7 +21,7 @@ export default function Hero() {
           </div>
         </div>
 
-        <RadarBox />
+        <RadarBox produtos={produtos} />
       </div>
     </section>
   );
