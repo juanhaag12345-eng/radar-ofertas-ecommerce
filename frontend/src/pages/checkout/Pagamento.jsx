@@ -1,0 +1,416 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useCart, precoComDescontoQtd } from '../../context/CartContext';
+import { getMe, pagarPix, pagarCartao, pagarBoleto, statusPagamento } from '../../services/api';
+import CheckoutHeader from '../../components/CheckoutHeader';
+import CheckoutSteps from '../../components/CheckoutSteps';
+
+function formatPreco(valor) {
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function apenasNumeros(valor) {
+  return (valor || '').replace(/\D/g, '');
+}
+
+export default function CheckoutPagamento() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { items, subtotal, desconto, cupom } = useCart();
+
+  const endereco = location.state?.endereco;
+  const frete = location.state?.frete;
+
+  const [usuario, setUsuario] = useState(null);
+  const [metodo, setMetodo] = useState('pix');
+  const [cpf, setCpf] = useState('');
+  const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
+  const [parcelas, setParcelas] = useState(1);
+
+  const [etapa, setEtapa] = useState('form'); // form | processando | pix-aguardando | boleto-gerado | success | failure
+  const [erro, setErro] = useState('');
+  const [resultado, setResultado] = useState(null);
+  const pollRef = useRef(null);
+
+  const valorFrete = Number(frete?.valor || 0);
+  const total = subtotal - desconto + valorFrete;
+
+  useEffect(() => {
+    if (!localStorage.getItem('token')) {
+      navigate('/login');
+      return;
+    }
+    if (!endereco || !frete) {
+      navigate('/checkout/endereco');
+      return;
+    }
+    getMe().then(setUsuario);
+  }, []);
+
+  useEffect(() => {
+    return () => clearInterval(pollRef.current);
+  }, []);
+
+  function dadosBase() {
+    return {
+      itens: items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+      enderecoId: endereco.id,
+      frete: { valor: valorFrete, transportadora: frete.transportadora, prazo: frete.prazo },
+      cupomCodigo: cupom?.codigo,
+      nome: usuario.nome,
+      email: usuario.email,
+      cpf: apenasNumeros(cpf),
+    };
+  }
+
+  function iniciarPolling(pedidoId) {
+    pollRef.current = setInterval(async () => {
+      const res = await statusPagamento(pedidoId);
+      if (res.status === 'pago') {
+        clearInterval(pollRef.current);
+        setResultado({ numero: res.numero });
+        setEtapa('success');
+      }
+    }, 5000);
+  }
+
+  async function pagarComPix() {
+    setErro('');
+    setEtapa('processando');
+    try {
+      const res = await pagarPix(dadosBase());
+      setResultado(res);
+      setEtapa('pix-aguardando');
+      iniciarPolling(res.pedidoId);
+    } catch (err) {
+      setErro(err.message);
+      setEtapa('form');
+    }
+  }
+
+  async function pagarComCartao(e) {
+    e.preventDefault();
+    setErro('');
+    setEtapa('processando');
+    try {
+      const [mes, ano] = cartao.validade.split('/').map((s) => s.trim());
+      const numeroCartao = apenasNumeros(cartao.numero);
+      const mp = new window.MercadoPago(import.meta.env.VITE_MERCADOPAGO_PUBLIC_KEY, { locale: 'pt-BR' });
+
+      const [tokenResp, metodosResp] = await Promise.all([
+        mp.createCardToken({
+          cardNumber: numeroCartao,
+          cardholderName: cartao.nome,
+          cardExpirationMonth: mes,
+          cardExpirationYear: ano?.length === 2 ? `20${ano}` : ano,
+          securityCode: cartao.cvv,
+          identificationType: 'CPF',
+          identificationNumber: apenasNumeros(cpf),
+        }),
+        mp.getPaymentMethods({ bin: numeroCartao.slice(0, 6) }),
+      ]);
+
+      const paymentMethodId = metodosResp.results?.[0]?.id;
+      if (!paymentMethodId) {
+        throw new Error('Não foi possível identificar a bandeira do cartão.');
+      }
+
+      const res = await pagarCartao({
+        ...dadosBase(),
+        token: tokenResp.id,
+        installments: parcelas,
+        paymentMethodId,
+      });
+      setResultado(res);
+
+      if (res.status === 'approved') {
+        setEtapa('success');
+      } else if (res.status === 'rejected') {
+        setEtapa('failure');
+      } else {
+        setEtapa('pix-aguardando');
+        iniciarPolling(res.pedidoId);
+      }
+    } catch (err) {
+      setErro(err.message);
+      setEtapa('form');
+    }
+  }
+
+  async function pagarComBoleto() {
+    setErro('');
+    setEtapa('processando');
+    try {
+      const res = await pagarBoleto({ ...dadosBase(), endereco });
+      setResultado(res);
+      setEtapa('boleto-gerado');
+      iniciarPolling(res.pedidoId);
+    } catch (err) {
+      setErro(err.message);
+      setEtapa('form');
+    }
+  }
+
+  if (!usuario || !endereco || !frete) {
+    return (
+      <div className="checkout-page">
+        <CheckoutHeader />
+        <p className="empty-state">Carregando...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="checkout-page">
+      <CheckoutHeader />
+      <CheckoutSteps atual={3} />
+
+      {etapa === 'processando' && (
+        <div className="processing">
+          <div className="spinner"></div>
+          <h2>Processando pagamento...</h2>
+          <p>Isso leva só alguns segundos, não feche esta página.</p>
+        </div>
+      )}
+
+      {etapa === 'pix-aguardando' && (
+        <div className="wrap">
+          <div className="result">
+            <div className="pix-box">
+              <div className="qr">
+                {resultado.qrCodeBase64 ? (
+                  <img src={`data:image/png;base64,${resultado.qrCodeBase64}`} alt="QR Code Pix" />
+                ) : (
+                  '▦'
+                )}
+              </div>
+              <p style={{ fontSize: '13px', marginBottom: '10px' }}>
+                Escaneie o QR Code com o app do seu banco
+              </p>
+              <div className="copia">
+                <input type="text" readOnly value={resultado.qrCode || ''} />
+                <button onClick={() => navigator.clipboard.writeText(resultado.qrCode || '')}>
+                  Copiar
+                </button>
+              </div>
+              <p className="pix-note">O pedido é confirmado automaticamente após o pagamento</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {etapa === 'boleto-gerado' && (
+        <div className="wrap">
+          <div className="result">
+            <div className="boleto-box">
+              <div className="icon">🧾</div>
+              <p>O boleto foi gerado. O pedido é liberado assim que o pagamento for compensado.</p>
+              <a className="btn-outline-dark" href={resultado.boletoUrl} target="_blank" rel="noreferrer">
+                Ver boleto
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {etapa === 'success' && (
+        <div className="wrap">
+          <div className="result">
+            <div className="result-icon ok">✓</div>
+            <h2>Pedido confirmado!</h2>
+            <p>Recebemos seu pagamento e já estamos preparando tudo.</p>
+            <div className="order-number">#{resultado.numero || resultado.pedidoNumero}</div>
+            <div className="result-actions">
+              <button className="btn-primary" style={{ marginTop: 0 }} onClick={() => navigate('/')}>
+                Continuar comprando
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {etapa === 'failure' && (
+        <div className="wrap">
+          <div className="result">
+            <div className="result-icon fail">✕</div>
+            <h2>Não foi possível confirmar o pagamento</h2>
+            <p>Seu pedido foi salvo, mas o pagamento não passou.</p>
+            <div className="fail-reason">{resultado.statusDetail || 'Cartão recusado pela operadora.'}</div>
+            <div className="result-actions">
+              <button className="btn-primary" style={{ marginTop: 0 }} onClick={() => setEtapa('form')}>
+                Tentar novamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {etapa === 'form' && (
+        <div className="page active">
+          <div className="wrap checkout-grid">
+            <div>
+              <div className="panel">
+                <h3>Forma de pagamento</h3>
+
+                {erro && <div className="form-erro">{erro}</div>}
+
+                <div className="field">
+                  <label>CPF do titular</label>
+                  <input
+                    type="text"
+                    placeholder="000.000.000-00"
+                    value={cpf}
+                    onChange={(e) => setCpf(e.target.value)}
+                  />
+                </div>
+
+                <div className="method-options">
+                  <div className={`method-card${metodo === 'pix' ? ' selected' : ''}`} onClick={() => setMetodo('pix')}>
+                    <div className="ic">💰</div>
+                    <div className="txt"><b>Pix</b><span>Aprovação imediata</span></div>
+                    <div className="radio"></div>
+                  </div>
+                  <div className={`method-card${metodo === 'cartao' ? ' selected' : ''}`} onClick={() => setMetodo('cartao')}>
+                    <div className="ic">💳</div>
+                    <div className="txt"><b>Cartão de crédito</b><span>Em até 12x</span></div>
+                    <div className="radio"></div>
+                  </div>
+                  <div className={`method-card${metodo === 'boleto' ? ' selected' : ''}`} onClick={() => setMetodo('boleto')}>
+                    <div className="ic">🧾</div>
+                    <div className="txt"><b>Boleto bancário</b><span>Compensação em até 2 dias úteis</span></div>
+                    <div className="radio"></div>
+                  </div>
+                </div>
+
+                {metodo === 'pix' && (
+                  <div className="method-detail show">
+                    <p style={{ fontSize: '13px', color: '#46536B', marginBottom: '14px' }}>
+                      Ao confirmar, vamos gerar um QR Code Pix para você pagar.
+                    </p>
+                    <button className="btn-primary" onClick={pagarComPix} disabled={!cpf}>
+                      Gerar Pix
+                    </button>
+                  </div>
+                )}
+
+                {metodo === 'cartao' && (
+                  <form className="method-detail show" onSubmit={pagarComCartao}>
+                    <div className="field">
+                      <label>Número do cartão</label>
+                      <input
+                        type="text"
+                        placeholder="0000 0000 0000 0000"
+                        value={cartao.numero}
+                        onChange={(e) => setCartao({ ...cartao, numero: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Nome impresso no cartão</label>
+                      <input
+                        type="text"
+                        placeholder="Como está no cartão"
+                        value={cartao.nome}
+                        onChange={(e) => setCartao({ ...cartao, nome: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="field-row">
+                      <div className="field">
+                        <label>Validade</label>
+                        <input
+                          type="text"
+                          placeholder="MM/AA"
+                          value={cartao.validade}
+                          onChange={(e) => setCartao({ ...cartao, validade: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label>CVV</label>
+                        <input
+                          type="text"
+                          placeholder="000"
+                          value={cartao.cvv}
+                          onChange={(e) => setCartao({ ...cartao, cvv: e.target.value })}
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label>Parcelas</label>
+                      <select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>
+                            {n}x de R$ {formatPreco(total / n)} sem juros
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button className="btn-primary" type="submit" disabled={!cpf}>
+                      Pagar com cartão
+                    </button>
+                  </form>
+                )}
+
+                {metodo === 'boleto' && (
+                  <div className="method-detail show">
+                    <div className="boleto-box">
+                      <div className="icon">🧾</div>
+                      <p>
+                        O boleto será gerado após a confirmação e enviado para seu e-mail. O pedido é
+                        liberado assim que o pagamento for compensado.
+                      </p>
+                      <button className="btn-outline-dark" onClick={pagarComBoleto} disabled={!cpf}>
+                        Gerar boleto
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <div className="panel">
+                <h3>Resumo do pedido</h3>
+                <div className="summary-items">
+                  {items.map((item) => (
+                    <div className="summary-item" key={item.produtoId}>
+                      <div className="thumb">🛒</div>
+                      <div>
+                        <div className="name">{item.nome}</div>
+                        <div className="qty">Qtd: {item.quantidade}</div>
+                      </div>
+                      <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="summary-row">
+                  <span>Subtotal</span>
+                  <span>R$ {formatPreco(subtotal)}</span>
+                </div>
+                <div className="summary-row">
+                  <span>Frete</span>
+                  <span className={valorFrete === 0 ? 'green' : ''}>
+                    {valorFrete === 0 ? 'Grátis' : `R$ ${formatPreco(valorFrete)}`}
+                  </span>
+                </div>
+                {cupom && (
+                  <div className="summary-row">
+                    <span>Cupom {cupom.codigo}</span>
+                    <span className="green">- R$ {formatPreco(desconto)}</span>
+                  </div>
+                )}
+                <div className="summary-row total">
+                  <span>Total</span>
+                  <span>R$ {formatPreco(total)}</span>
+                </div>
+                <div className="trust-mini">🔒 Seus dados estão protegidos</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

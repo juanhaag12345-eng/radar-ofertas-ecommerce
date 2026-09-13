@@ -1,0 +1,28 @@
+function formatPreco(valor) {
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export default function ProductCard({ produto }) {
+  const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
+  const precoFinal = (produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
+  const precoOriginalFinal = produto.preco_original * multiplicadorCaixa;
+  const temDesconto = produto.preco_promocional != null;
+  const percentualDesconto = temDesconto
+    ? Math.round((1 - produto.preco_promocional / produto.preco_original) * 100)
+    : 0;
+
+  return (
+    <a className="card" href={`/produto/${produto.id}`}>
+      <div className="thumb">
+        {produto.imagem_capa ? <img src={produto.imagem_capa} alt={produto.nome} /> : '🛒'}
+        {temDesconto && <span className="discount">-{percentualDesconto}%</span>}
+        <div className="fav">♡</div>
+      </div>
+      <div className="body">
+        <div className="name">{produto.nome}</div>
+        {temDesconto && <div className="price-old">R$ {formatPreco(precoOriginalFinal)}</div>}
+        <div className="price-new">R$ {formatPreco(precoFinal)}</div>
+      </div>
+    </a>
+  );
+}

@@ -1,0 +1,165 @@
+const { Router } = require('express');
+const crypto = require('crypto');
+const pool = require('../db');
+const autenticar = require('../middlewares/auth');
+const { payment } = require('../services/mercadopago');
+const { criarPedido, atualizarPedidoComPagamento } = require('../services/pedidos');
+
+const router = Router();
+router.use(autenticar);
+
+function nomeSobrenome(nome) {
+  const partes = (nome || '').trim().split(' ');
+  return { first_name: partes[0] || nome, last_name: partes.slice(1).join(' ') || '-' };
+}
+
+router.post('/pix', async (req, res) => {
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf } = req.body;
+
+  let pedido;
+  try {
+    pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'pix' });
+  } catch (err) {
+    return res.status(400).json({ erro: err.message });
+  }
+
+  try {
+    const resultado = await payment.create({
+      body: {
+        transaction_amount: Number(pedido.valor_total),
+        description: `Pedido ${pedido.numero} — Radar Ofertas`,
+        payment_method_id: 'pix',
+        payer: {
+          email,
+          ...nomeSobrenome(nome),
+          identification: { type: 'CPF', number: cpf.replace(/\D/g, '') },
+        },
+      },
+      requestOptions: { idempotencyKey: crypto.randomUUID() },
+    });
+
+    await atualizarPedidoComPagamento(pedido.id, resultado);
+
+    res.json({
+      pedidoId: pedido.id,
+      pedidoNumero: pedido.numero,
+      status: resultado.status,
+      qrCode: resultado.point_of_interaction?.transaction_data?.qr_code,
+      qrCodeBase64: resultado.point_of_interaction?.transaction_data?.qr_code_base64,
+    });
+  } catch (err) {
+    await pool.query("UPDATE pedidos SET status = 'cancelado' WHERE id = $1", [pedido.id]);
+    res.status(400).json({ erro: 'Não foi possível gerar o pagamento Pix.', detalhe: err.message });
+  }
+});
+
+router.post('/cartao', async (req, res) => {
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId } = req.body;
+
+  let pedido;
+  try {
+    pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'cartao' });
+  } catch (err) {
+    return res.status(400).json({ erro: err.message });
+  }
+
+  try {
+    const resultado = await payment.create({
+      body: {
+        transaction_amount: Number(pedido.valor_total),
+        token,
+        payment_method_id: paymentMethodId,
+        description: `Pedido ${pedido.numero} — Radar Ofertas`,
+        installments: Number(installments) || 1,
+        payer: {
+          email,
+          ...nomeSobrenome(nome),
+          identification: { type: 'CPF', number: cpf.replace(/\D/g, '') },
+        },
+      },
+      requestOptions: { idempotencyKey: crypto.randomUUID() },
+    });
+
+    await atualizarPedidoComPagamento(pedido.id, resultado);
+
+    res.json({
+      pedidoId: pedido.id,
+      pedidoNumero: pedido.numero,
+      status: resultado.status,
+      statusDetail: resultado.status_detail,
+    });
+  } catch (err) {
+    await pool.query("UPDATE pedidos SET status = 'cancelado' WHERE id = $1", [pedido.id]);
+    res.status(400).json({ erro: 'Pagamento recusado.', detalhe: err.message });
+  }
+});
+
+router.post('/boleto', async (req, res) => {
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, endereco } = req.body;
+
+  let pedido;
+  try {
+    pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'boleto' });
+  } catch (err) {
+    return res.status(400).json({ erro: err.message });
+  }
+
+  try {
+    const resultado = await payment.create({
+      body: {
+        transaction_amount: Number(pedido.valor_total),
+        description: `Pedido ${pedido.numero} — Radar Ofertas`,
+        payment_method_id: 'bolbradesco',
+        payer: {
+          email,
+          ...nomeSobrenome(nome),
+          identification: { type: 'CPF', number: cpf.replace(/\D/g, '') },
+          address: {
+            zip_code: endereco.cep.replace(/\D/g, ''),
+            street_name: endereco.rua,
+            street_number: endereco.numero,
+            neighborhood: endereco.bairro,
+            city: endereco.cidade,
+            federal_unit: endereco.estado,
+          },
+        },
+      },
+      requestOptions: { idempotencyKey: crypto.randomUUID() },
+    });
+
+    await atualizarPedidoComPagamento(pedido.id, resultado);
+
+    res.json({
+      pedidoId: pedido.id,
+      pedidoNumero: pedido.numero,
+      status: resultado.status,
+      boletoUrl: resultado.transaction_details?.external_resource_url,
+      linhaDigitavel: resultado.barcode?.content,
+    });
+  } catch (err) {
+    await pool.query("UPDATE pedidos SET status = 'cancelado' WHERE id = $1", [pedido.id]);
+    res.status(400).json({ erro: 'Não foi possível gerar o boleto.', detalhe: err.message });
+  }
+});
+
+router.get('/status/:pedidoId', async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT * FROM pedidos WHERE id = $1 AND usuario_id = $2',
+    [req.params.pedidoId, req.usuarioId]
+  );
+  const pedido = rows[0];
+
+  if (!pedido) {
+    return res.status(404).json({ erro: 'Pedido não encontrado.' });
+  }
+
+  if (pedido.status === 'pagamento_pendente' && pedido.gateway_transacao_id) {
+    const resultado = await payment.get({ id: pedido.gateway_transacao_id });
+    const atualizado = await atualizarPedidoComPagamento(pedido.id, resultado);
+    return res.json({ numero: atualizado.numero, status: atualizado.status });
+  }
+
+  res.json({ numero: pedido.numero, status: pedido.status });
+});
+
+module.exports = router;

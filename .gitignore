@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.local
+*.log
+
+# Editor/OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Build output
+dist/
+dist-ssr/

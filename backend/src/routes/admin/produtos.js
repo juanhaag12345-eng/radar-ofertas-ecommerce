@@ -1,0 +1,243 @@
+const { Router } = require('express');
+const pool = require('../../db');
+const autenticarAdmin = require('../../middlewares/autenticarAdmin');
+const melhorEnvio = require('../../services/melhorEnvio');
+
+const router = Router();
+router.use(autenticarAdmin);
+
+router.get('/', async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT produtos.*, categorias.nome AS categoria_nome,
+      (SELECT url FROM produto_imagens
+       WHERE produto_imagens.produto_id = produtos.id
+       ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
+    FROM produtos
+    JOIN categorias ON categorias.id = produtos.categoria_id
+    ORDER BY produtos.criado_em DESC
+  `);
+  res.json(rows);
+});
+
+router.get('/:id', async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM produtos WHERE id = $1', [req.params.id]);
+  if (rows.length === 0) {
+    return res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
+  const imagens = await pool.query(
+    'SELECT * FROM produto_imagens WHERE produto_id = $1 ORDER BY ordem',
+    [req.params.id]
+  );
+  const descontos = await pool.query(
+    'SELECT * FROM produto_descontos_quantidade WHERE produto_id = $1 ORDER BY quantidade_minima',
+    [req.params.id]
+  );
+  res.json({ ...rows[0], imagens: imagens.rows, descontos: descontos.rows });
+});
+
+function camposProduto(body) {
+  return [
+    body.categoria_id,
+    body.nome,
+    body.descricao || null,
+    body.preco_original,
+    body.preco_promocional || null,
+    body.estoque_atual || 0,
+    body.estoque_minimo_alerta || 0,
+    body.status || 'ativo',
+    body.peso_kg || 0.3,
+    body.altura_cm || 10,
+    body.largura_cm || 15,
+    body.comprimento_cm || 20,
+    !!body.frete_gratis_ativo,
+    body.frete_gratis_valor_minimo || null,
+    !!body.devolucao_gratis_ativo,
+    body.devolucao_gratis_dias || null,
+    !!body.garantia_ativo,
+    body.garantia_dias || null,
+    body.garantia_descricao || null,
+    body.modo_venda || 'unidade',
+    body.unidades_por_caixa || null,
+    body.caixa_peso_kg || null,
+    body.caixa_altura_cm || null,
+    body.caixa_largura_cm || null,
+    body.caixa_comprimento_cm || null,
+  ];
+}
+
+router.post('/', async (req, res) => {
+  const { nome, categoria_id, preco_original } = req.body;
+
+  if (!nome || !categoria_id || !preco_original) {
+    return res.status(400).json({ erro: 'Nome, categoria e preço original são obrigatórios.' });
+  }
+
+  const { rows } = await pool.query(
+    `INSERT INTO produtos (
+      categoria_id, nome, descricao, preco_original, preco_promocional,
+      estoque_atual, estoque_minimo_alerta, status,
+      peso_kg, altura_cm, largura_cm, comprimento_cm,
+      frete_gratis_ativo, frete_gratis_valor_minimo,
+      devolucao_gratis_ativo, devolucao_gratis_dias,
+      garantia_ativo, garantia_dias, garantia_descricao,
+      modo_venda, unidades_por_caixa,
+      caixa_peso_kg, caixa_altura_cm, caixa_largura_cm, caixa_comprimento_cm
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+    RETURNING *`,
+    camposProduto(req.body)
+  );
+
+  res.status(201).json(rows[0]);
+});
+
+router.put('/:id', async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE produtos SET
+      categoria_id = $1, nome = $2, descricao = $3, preco_original = $4, preco_promocional = $5,
+      estoque_atual = $6, estoque_minimo_alerta = $7, status = $8,
+      peso_kg = $9, altura_cm = $10, largura_cm = $11, comprimento_cm = $12,
+      frete_gratis_ativo = $13, frete_gratis_valor_minimo = $14,
+      devolucao_gratis_ativo = $15, devolucao_gratis_dias = $16,
+      garantia_ativo = $17, garantia_dias = $18, garantia_descricao = $19,
+      modo_venda = $20, unidades_por_caixa = $21,
+      caixa_peso_kg = $22, caixa_altura_cm = $23, caixa_largura_cm = $24, caixa_comprimento_cm = $25,
+      atualizado_em = now()
+    WHERE id = $26
+    RETURNING *`,
+    [...camposProduto(req.body), req.params.id]
+  );
+
+  if (rows.length === 0) {
+    return res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
+
+  res.json(rows[0]);
+});
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query('DELETE FROM produtos WHERE id = $1', [req.params.id]);
+    if (rowCount === 0) {
+      return res.status(404).json({ erro: 'Produto não encontrado.' });
+    }
+    return res.status(204).send();
+  } catch (err) {
+    if (err.code === '23503') {
+      const { rows } = await pool.query(
+        "UPDATE produtos SET status = 'pausado', atualizado_em = now() WHERE id = $1 RETURNING *",
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ erro: 'Produto não encontrado.' });
+      }
+      return res.json({
+        excluido: false,
+        pausado: true,
+        aviso: 'Este produto já tem pedidos ou avaliações associadas, então não pode ser excluído — ele foi pausado e não aparece mais na loja.',
+        produto: rows[0],
+      });
+    }
+    throw err;
+  }
+});
+
+router.post('/:id/imagens', async (req, res) => {
+  const { url } = req.body;
+
+  if (!url) {
+    return res.status(400).json({ erro: 'URL da imagem é obrigatória.' });
+  }
+
+  const { rows: existentes } = await pool.query(
+    'SELECT COUNT(*)::int AS total FROM produto_imagens WHERE produto_id = $1',
+    [req.params.id]
+  );
+
+  const { rows } = await pool.query(
+    `INSERT INTO produto_imagens (produto_id, url, ordem, principal)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [req.params.id, url, existentes[0].total, existentes[0].total === 0]
+  );
+
+  res.status(201).json(rows[0]);
+});
+
+router.delete('/:id/imagens/:imagemId', async (req, res) => {
+  await pool.query('DELETE FROM produto_imagens WHERE id = $1 AND produto_id = $2', [
+    req.params.imagemId,
+    req.params.id,
+  ]);
+  res.status(204).send();
+});
+
+router.post('/:id/descontos', async (req, res) => {
+  const { quantidade_minima, desconto_percentual } = req.body;
+
+  if (!quantidade_minima || !desconto_percentual) {
+    return res.status(400).json({ erro: 'Informe a quantidade mínima e o desconto.' });
+  }
+
+  const { rows } = await pool.query(
+    `INSERT INTO produto_descontos_quantidade (produto_id, quantidade_minima, desconto_percentual)
+     VALUES ($1, $2, $3) RETURNING *`,
+    [req.params.id, quantidade_minima, desconto_percentual]
+  );
+
+  res.status(201).json(rows[0]);
+});
+
+router.delete('/:id/descontos/:descontoId', async (req, res) => {
+  await pool.query('DELETE FROM produto_descontos_quantidade WHERE id = $1 AND produto_id = $2', [
+    req.params.descontoId,
+    req.params.id,
+  ]);
+  res.status(204).send();
+});
+
+const REGIOES_CEP = [
+  { regiao: 'Norte', cep: '69005000', cidade: 'Manaus/AM' },
+  { regiao: 'Nordeste', cep: '50010000', cidade: 'Recife/PE' },
+  { regiao: 'Centro-Oeste', cep: '70040010', cidade: 'Brasília/DF' },
+  { regiao: 'Sudeste', cep: '01310100', cidade: 'São Paulo/SP' },
+  { regiao: 'Sul', cep: '80010000', cidade: 'Curitiba/PR' },
+];
+
+router.post('/simular-frete-regioes', async (req, res) => {
+  const { peso_kg, altura_cm, largura_cm, comprimento_cm, valor } = req.body;
+
+  if (!peso_kg || !altura_cm || !largura_cm || !comprimento_cm) {
+    return res.status(400).json({ erro: 'Informe peso e dimensões pra simular o frete.' });
+  }
+
+  const produtoSimulado = {
+    id: 'simulacao',
+    preco_original: valor || 50,
+    preco_promocional: null,
+    peso_kg,
+    altura_cm,
+    largura_cm,
+    comprimento_cm,
+    modo_venda: 'unidade',
+    unidades_por_caixa: null,
+    quantidade: 1,
+  };
+
+  const resultados = await Promise.all(
+    REGIOES_CEP.map(async ({ regiao, cep, cidade }) => {
+      try {
+        const opcoes = await melhorEnvio.calcularFrete({ cepDestino: cep, produtos: [produtoSimulado] });
+        if (opcoes.length === 0) {
+          return { regiao, cidade, erro: 'Nenhuma transportadora atende essa região.' };
+        }
+        const maisBarata = opcoes.reduce((a, b) => (a.valor <= b.valor ? a : b));
+        return { regiao, cidade, ...maisBarata };
+      } catch (err) {
+        return { regiao, cidade, erro: err.message };
+      }
+    })
+  );
+
+  res.json(resultados);
+});
+
+module.exports = router;

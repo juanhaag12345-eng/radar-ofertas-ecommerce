@@ -1,0 +1,28 @@
+import { Link } from 'react-router-dom';
+import RadarBox from './RadarBox';
+
+export default function Hero() {
+  return (
+    <section className="hero">
+      <div className="wrap">
+        <div>
+          <div className="hero-eyebrow">
+            <span className="dot"></span> RADAR LIGADO · OFERTAS DETECTADAS HOJE
+          </div>
+          <h1>
+            A gente acha a <span>oferta</span>.<br />Você só economiza.
+          </h1>
+          <p className="sub">
+            Vasculhamos o mercado pra encontrar os melhores preços, cupons e promoções relâmpago —
+            tudo em um só radar.
+          </p>
+          <div className="hero-ctas">
+            <Link className="btn-primary" to="/ofertas-do-dia">Ver ofertas do dia</Link>
+          </div>
+        </div>
+
+        <RadarBox />
+      </div>
+    </section>
+  );
+}
