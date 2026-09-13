@@ -1,6 +1,7 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
 const pool = require('../db');
 
 async function migrate() {
@@ -30,6 +31,29 @@ async function migrate() {
   }
 
   console.log('Migrations concluídas.');
+
+  // Seed opcional do primeiro administrador, via variáveis de ambiente.
+  // Definidas apenas temporariamente no Railway para criar o acesso inicial;
+  // não fica nenhuma senha em texto no código-fonte.
+  const seedEmail = process.env.ADMIN_SEED_EMAIL;
+  const seedSenha = process.env.ADMIN_SEED_SENHA;
+  if (seedEmail && seedSenha) {
+    const { rows: existentes } = await pool.query(
+      'SELECT id FROM administradores WHERE email = $1',
+      [seedEmail]
+    );
+    if (existentes.length === 0) {
+      const hash = await bcrypt.hash(seedSenha, 10);
+      await pool.query(
+        'INSERT INTO administradores (nome, email, senha_hash, papel) VALUES ($1, $2, $3, $4)',
+        ['Admin', seedEmail, hash, 'admin']
+      );
+      console.log(`Administrador inicial criado: ${seedEmail}`);
+    } else {
+      console.log('Administrador inicial ja existe, pulando seed.');
+    }
+  }
+
   await pool.end();
 }
 
