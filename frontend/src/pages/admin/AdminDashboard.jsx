@@ -1,26 +1,58 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getAdminDashboard } from '../../services/adminApi';
-
+ 
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-
+ 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-
+const PERIODOS = [
+  { valor: '7d', label: '7 dias' },
+  { valor: '30d', label: '30 dias' },
+  { valor: '90d', label: '90 dias' },
+];
+ 
 export default function AdminDashboard() {
   const [dados, setDados] = useState(null);
-
+  const [periodo, setPeriodo] = useState('30d');
+ 
   useEffect(() => {
-    getAdminDashboard().then(setDados);
-  }, []);
-
+    setDados(null);
+    getAdminDashboard(periodo).then(setDados);
+  }, [periodo]);
+ 
   if (!dados) return <p className="empty-state">Carregando...</p>;
-
+ 
   const maiorVenda = Math.max(...dados.vendasSemana.map((d) => d.total), 1);
-
+  const financeiro = dados.financeiro || {};
+  const margemPositiva = (financeiro.margemPercentual || 0) >= 0;
+  const corMargem = margemPositiva ? '#1f8a4c' : 'var(--ro-red)';
+ 
   return (
     <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 16 }}>
+        {PERIODOS.map((p) => (
+          <button
+            key={p.valor}
+            type="button"
+            onClick={() => setPeriodo(p.valor)}
+            style={{
+              padding: '6px 14px',
+              borderRadius: 999,
+              border: '1px solid ' + (periodo === p.valor ? 'var(--ro-red)' : '#ddd'),
+              background: periodo === p.valor ? 'var(--ro-red)' : '#fff',
+              color: periodo === p.valor ? '#fff' : '#333',
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+ 
       <div className="admin-kpi-grid">
         <div className="admin-kpi-card">
           <div className="label">Vendas hoje</div>
@@ -46,7 +78,41 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
-
+ 
+      <div className="admin-panel">
+        <div className="admin-panel-head">
+          <h3>Resumo financeiro ({PERIODOS.find((p) => p.valor === periodo)?.label})</h3>
+        </div>
+        <div className="admin-kpi-grid">
+          <div className="admin-kpi-card">
+            <div className="label">Receita de produtos</div>
+            <div className="value">R$ {formatPreco(financeiro.receitaProdutos || 0)}</div>
+          </div>
+          <div className="admin-kpi-card">
+            <div className="label">Custo dos produtos</div>
+            <div className="value">R$ {formatPreco(financeiro.custoProdutos || 0)}</div>
+            {financeiro.unidadesSemCusto > 0 && (
+              <div className="delta" style={{ color: '#B35900' }}>
+                {financeiro.unidadesSemCusto} un. sem custo cadastrado
+              </div>
+            )}
+          </div>
+          <div className="admin-kpi-card">
+            <div className="label">Total em taxas de envio</div>
+            <div className="value">R$ {formatPreco(financeiro.totalTaxasEnvio || 0)}</div>
+          </div>
+          <div className="admin-kpi-card">
+            <div className="label">Lucro bruto</div>
+            <div className="value" style={{ color: corMargem }}>
+              R$ {formatPreco(financeiro.lucroBruto || 0)}
+            </div>
+            <div className="delta" style={{ color: corMargem }}>
+              margem de {(financeiro.margemPercentual || 0).toFixed(1)}%
+            </div>
+          </div>
+        </div>
+      </div>
+ 
       <div className="admin-two-col">
         <div className="admin-panel">
           <div className="admin-panel-head">
@@ -61,7 +127,7 @@ export default function AdminDashboard() {
             ))}
           </div>
         </div>
-
+ 
         <div className="admin-panel">
           <div className="admin-panel-head">
             <h3>Estoque baixo</h3>
@@ -79,7 +145,60 @@ export default function AdminDashboard() {
           )}
         </div>
       </div>
-
+ 
+      <div className="admin-two-col">
+        <div className="admin-panel">
+          <div className="admin-panel-head">
+            <h3>Mais vendidos</h3>
+          </div>
+          {(!dados.maisVendidos || dados.maisVendidos.length === 0) ? (
+            <p className="empty-state">Sem vendas no período.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th>Unidades</th>
+                  <th>Receita</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dados.maisVendidos.map((p) => (
+                  <tr key={p.produtoId}>
+                    <td>{p.nome}</td>
+                    <td className="mono">{p.unidadesVendidas}</td>
+                    <td className="mono">R$ {formatPreco(p.receitaGerada)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+ 
+        <div className="admin-panel">
+          <div className="admin-panel-head">
+            <h3>Impacto das ofertas</h3>
+            <Link to="/admin/produtos">Ver produtos</Link>
+          </div>
+          {(!dados.impactoOfertas || dados.impactoOfertas.length === 0) ? (
+            <p className="empty-state">Nenhum produto em oferta com histórico suficiente ainda.</p>
+          ) : (
+            dados.impactoOfertas.map((o) => (
+              <div className="admin-low-stock-item" key={o.produtoId}>
+                <span>{o.nome}</span>
+                <span
+                  className={`badge ${o.variacaoPercentual == null ? 'info' : o.variacaoPercentual >= 0 ? 'ok' : 'danger'}`}
+                >
+                  {o.variacaoPercentual == null
+                    ? `${o.unidadesDepois} un. após oferta`
+                    : `${o.variacaoPercentual >= 0 ? '+' : ''}${o.variacaoPercentual.toFixed(0)}%`}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+ 
       <div className="admin-panel">
         <div className="admin-panel-head">
           <h3>Pedidos recentes</h3>
@@ -117,3 +236,4 @@ export default function AdminDashboard() {
     </>
   );
 }
+ 
