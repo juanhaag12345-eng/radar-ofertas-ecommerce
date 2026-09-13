@@ -18,7 +18,7 @@ export default function Home() {
     getProdutos().then(setProdutos).catch(() => setProdutos([]));
   }, []);
 
-  const ofertas = produtos.filter((p) => p.preco_promocional != null);
+  const ofertas = produtos.filter((p) => p.em_oferta);
   const idsOfertas = new Set(ofertas.map((p) => p.id));
   const maisBuscados = produtos.filter((p) => !idsOfertas.has(p.id));
 
@@ -26,7 +26,7 @@ export default function Home() {
     <>
       <Header />
       <CategoryNav />
-      <Hero />
+      <Hero produtos={ofertas} />
       <TrustBar />
       <CategoryStrip categorias={categorias} />
       <ProductSection title="Ofertas relâmpago" produtos={ofertas} flash seeAllHref="/ofertas-do-dia" />
