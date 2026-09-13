@@ -90,17 +90,33 @@ nav.cats a:hover{color:var(--ro-yellow);}
 .btn.btn-yellow{background:var(--ro-yellow); color:var(--ro-black);}
 .btn.btn-yellow:hover{background:var(--ro-gold);}
 
-.radar-box{position:relative; width:100%; aspect-ratio:1/1; max-width:420px; margin:0 auto;}
-.radar-ring{position:absolute; border:1.5px solid rgba(255,122,0,0.28); border-radius:50%; top:50%; left:50%; transform:translate(-50%,-50%);}
-.radar-sweep{position:absolute; top:50%; left:50%; width:50%; height:2px; margin-top:-1px; background:linear-gradient(90deg, var(--ro-yellow), transparent); transform-origin:0% 50%; animation:sweep 3.5s linear infinite;}
-.radar-sweep::before{content:''; position:absolute; right:0; top:-70px; width:2px; height:140px; background:conic-gradient(from 0deg, rgba(255,122,0,0.35), transparent 40%);}
-.blip{position:absolute; width:14px; height:14px; border-radius:50%; background:var(--ro-red); box-shadow:0 0 0 0 rgba(228,64,47,0.6); display:flex; align-items:center; justify-content:center; animation:blip-pulse 3.5s infinite;}
-.blip .tag{position:absolute; white-space:nowrap; background:var(--ro-ink); color:var(--ro-yellow); font-family:'Inter'; font-size:10.5px; font-weight:600; padding:3px 7px; border-radius:5px; top:-26px; left:50%; transform:translateX(-50%); opacity:0; transition:opacity .2s;}
-.blip:hover .tag{opacity:1;}
-.blip .tag.tag-auto{animation:tag-fade 3.5s infinite;}
-@keyframes tag-fade{0%{opacity:0;} 12%{opacity:1;} 32%{opacity:1;} 44%{opacity:0;} 100%{opacity:0;}}
+.radar-box{
+  --sweep-duration: 4.5s;
+  position:relative; width:100%; aspect-ratio:1/1; max-width:420px; margin:0 auto;
+  border-radius:50%; overflow:hidden;
+  background:radial-gradient(circle at 50% 50%, rgba(255,122,0,0.14), rgba(11,45,88,0) 70%);
+  box-shadow:inset 0 0 0 1px rgba(255,122,0,0.12), inset 0 0 40px rgba(0,0,0,0.25);
+}
+.radar-ring{position:absolute; border:1px dashed rgba(255,122,0,0.32); border-radius:50%; top:50%; left:50%; transform:translate(-50%,-50%);}
+.radar-crosshair{position:absolute; inset:0;}
+.radar-crosshair::before,.radar-crosshair::after{content:''; position:absolute; background:rgba(255,122,0,0.16);}
+.radar-crosshair::before{top:0; bottom:0; left:50%; width:1px; transform:translateX(-50%);}
+.radar-crosshair::after{left:0; right:0; top:50%; height:1px; transform:translateY(-50%);}
+.radar-center{position:absolute; top:50%; left:50%; width:7px; height:7px; margin:-3.5px; border-radius:50%; background:var(--ro-yellow); box-shadow:0 0 10px 2px rgba(255,122,0,0.65); z-index:3;}
+.radar-sweep{
+  position:absolute; inset:0; border-radius:50%; z-index:1;
+  background:conic-gradient(from 0deg, rgba(255,122,0,0.5), rgba(255,122,0,0.16) 24deg, rgba(255,122,0,0) 60deg);
+  animation:sweep var(--sweep-duration) linear infinite;
+  transform-origin:50% 50%;
+}
+.blip{position:absolute; width:9px; height:9px; margin:-4.5px; border-radius:50%; background:var(--ro-red); z-index:2; animation:blip-dot var(--sweep-duration) linear infinite; animation-delay:var(--blip-delay, 0s);}
+.blip::before{content:''; position:absolute; inset:-7px; border-radius:50%; border:1.5px solid var(--ro-red); opacity:0; animation:blip-ping var(--sweep-duration) linear infinite; animation-delay:var(--blip-delay, 0s);}
+.blip .tag{position:absolute; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--ro-ink); color:var(--ro-yellow); font-family:'Inter'; font-size:10.5px; font-weight:600; padding:3px 7px; border-radius:5px; bottom:100%; margin-bottom:8px; left:50%; transform:translateX(-50%); opacity:0; pointer-events:none;}
+.blip .tag.tag-auto{animation:tag-fade var(--sweep-duration) linear infinite; animation-delay:var(--blip-delay, 0s);}
+@keyframes tag-fade{0%{opacity:0;} 4%{opacity:1;} 22%{opacity:1;} 32%{opacity:0;} 100%{opacity:0;}}
 @keyframes sweep{from{transform:rotate(0deg);} to{transform:rotate(360deg);}}
-@keyframes blip-pulse{0%,100%{box-shadow:0 0 0 0 rgba(228,64,47,0.5);} 50%{box-shadow:0 0 0 8px rgba(228,64,47,0);}}
+@keyframes blip-dot{0%,96%,100%{box-shadow:0 0 0 0 rgba(228,64,47,0.55); transform:scale(1);} 3%{box-shadow:0 0 0 6px rgba(228,64,47,0); transform:scale(1.25);}}
+@keyframes blip-ping{0%{opacity:0; transform:scale(0.5);} 2%{opacity:0.9;} 20%{opacity:0; transform:scale(1.8);} 100%{opacity:0;}}
 @keyframes pulse{0%,100%{opacity:1;} 50%{opacity:0.3;}}
 
 /* ---------- CATEGORY STRIP ---------- */
@@ -679,3 +695,4 @@ footer li a:hover{color:var(--ro-yellow);}
 .coupon-code-btn{border:2px dashed var(--ro-black); cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; transition:transform .12s;}
 .coupon-code-btn:hover{transform:translateY(-2px);}
 .coupon-copy-hint{font-family:'Inter'; font-size:9.5px; letter-spacing:1px; text-transform:uppercase; opacity:0.7; font-weight:700;}
+ctrl:End
