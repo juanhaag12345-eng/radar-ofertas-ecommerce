@@ -4,7 +4,7 @@ const pool = require('../db');
 const router = Router();
 
 router.get('/', async (req, res) => {
-  const { categoria_id, excluir_id, busca, limite } = req.query;
+  const { categoria_id, excluir_id, busca, limite, em_oferta } = req.query;
   const params = ['ativo'];
   let query = `SELECT produtos.*,
       (SELECT url FROM produto_imagens
@@ -15,6 +15,10 @@ router.get('/', async (req, res) => {
   if (categoria_id) {
     params.push(categoria_id);
     query += ` AND categoria_id = $${params.length}`;
+  }
+
+  if (em_oferta === 'true') {
+    query += ' AND em_oferta = true';
   }
 
   if (excluir_id) {
