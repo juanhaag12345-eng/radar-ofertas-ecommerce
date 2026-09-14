@@ -15,7 +15,6 @@ const adminCupons = require('./admin/cupons');
 const adminPedidos = require('./admin/pedidos');
 const adminDashboard = require('./admin/dashboard');
 const adminConfig = require('./admin/config');
-const adminMeReauth = require('./admin/meReauth');
 
 const router = Router();
 
@@ -36,6 +35,5 @@ router.use('/admin/cupons', adminCupons);
 router.use('/admin/pedidos', adminPedidos);
 router.use('/admin/dashboard', adminDashboard);
 router.use('/admin/config', adminConfig);
-router.use('/admin/melhor-envio-reauth', adminMeReauth);
 
 module.exports = router;
