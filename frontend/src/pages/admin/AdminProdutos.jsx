@@ -14,26 +14,26 @@ import {
   atualizarConfigLoja,
   getAdminCategorias,
 } from '../../services/adminApi';
-
+ 
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-
+ 
 function calcularMargem(precoCusto, precoOriginal, precoPromocional) {
   const custo = Number(String(precoCusto).replace(',', '.'));
   const promo = Number(String(precoPromocional).replace(',', '.'));
   const original = Number(String(precoOriginal).replace(',', '.'));
   const venda = promo > 0 ? promo : original;
-
+ 
   if (!custo || custo <= 0 || !venda || venda <= 0) return null;
-
+ 
   const lucro = venda - custo;
   const margem = (lucro / venda) * 100;
   return { venda, custo, lucro, margem };
 }
-
+ 
 const MAX_IMAGENS = 5;
-
+ 
 function sugestoesPreco(precoCusto, config) {
   const custo = Number(String(precoCusto).replace(',', '.'));
   if (!custo || custo <= 0 || !config) return null;
@@ -43,7 +43,7 @@ function sugestoesPreco(precoCusto, config) {
     { label: 'Ideal', margem: Number(config.margem_ideal) },
   ].map((item) => ({ ...item, preco: custo / (1 - item.margem / 100) }));
 }
-
+ 
 const PRODUTO_VAZIO = {
   nome: '',
   categoria_id: '',
@@ -73,7 +73,7 @@ const PRODUTO_VAZIO = {
   caixa_largura_cm: '',
   caixa_comprimento_cm: '',
 };
-
+ 
 export default function AdminProdutos() {
   const [produtos, setProdutos] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -95,11 +95,11 @@ export default function AdminProdutos() {
   const [erroDesconto, setErroDesconto] = useState('');
   const [simulacaoFrete, setSimulacaoFrete] = useState(null);
   const [simulandoFrete, setSimulandoFrete] = useState(false);
-
+ 
   function carregar() {
     getAdminProdutos().then(setProdutos);
   }
-
+ 
   function carregarConfigMargem() {
     getConfigLoja().then((config) => {
       setConfigMargem(config);
@@ -112,13 +112,13 @@ export default function AdminProdutos() {
       }
     });
   }
-
+ 
   useEffect(() => {
     carregar();
     getAdminCategorias().then(setCategorias);
     carregarConfigMargem();
   }, []);
-
+ 
   async function salvarConfigMargem() {
     const dados = {
       margem_minima: String(formConfigMargem.margem_minima).replace(',', '.'),
@@ -129,7 +129,7 @@ export default function AdminProdutos() {
     setConfigMargem(atualizado);
     setMostrarConfigMargem(false);
   }
-
+ 
   function abrirNovo() {
     setEditandoId(null);
     setForm(PRODUTO_VAZIO);
@@ -139,7 +139,7 @@ export default function AdminProdutos() {
     setErro('');
     setMostrarForm(true);
   }
-
+ 
   async function abrirEdicao(produto) {
     const detalhado = await getAdminProduto(produto.id);
     setEditandoId(produto.id);
@@ -148,7 +148,7 @@ export default function AdminProdutos() {
       categoria_id: detalhado.categoria_id,
       status: detalhado.status,
       em_oferta: !!detalhado.em_oferta,
-      preco_custo: '',
+      preco_custo: detalhado.preco_custo != null ? detalhado.preco_custo : '',
       preco_original: detalhado.preco_original,
       preco_promocional: detalhado.preco_promocional || '',
       estoque_atual: detalhado.estoque_atual,
@@ -178,7 +178,7 @@ export default function AdminProdutos() {
     setErro('');
     setMostrarForm(true);
   }
-
+ 
   async function adicionarFaixaDesconto() {
     setErroDesconto('');
     if (!novoDesconto.quantidade_minima || !novoDesconto.desconto_percentual) {
@@ -197,12 +197,12 @@ export default function AdminProdutos() {
       setErroDesconto(err.message);
     }
   }
-
+ 
   async function removerFaixaDesconto(descontoId) {
     await removerDescontoProduto(editandoId, descontoId);
     setDescontos((atual) => atual.filter((d) => d.id !== descontoId));
   }
-
+ 
   async function simularFrete() {
     setSimulandoFrete(true);
     setSimulacaoFrete(null);
@@ -222,35 +222,35 @@ export default function AdminProdutos() {
       setSimulandoFrete(false);
     }
   }
-
+ 
   async function alternarOferta(produto) {
     const atualizado = await atualizarAdminProduto(produto.id, { ...produto, em_oferta: !produto.em_oferta });
     setProdutos((atual) => atual.map((p) => (p.id === produto.id ? { ...p, em_oferta: atualizado.em_oferta } : p)));
   }
-
+ 
   async function excluir(produto) {
     const confirmado = window.confirm(`Excluir o produto "${produto.nome}"? Essa ação não pode ser desfeita.`);
     if (!confirmado) return;
-
+ 
     const resultado = await excluirAdminProduto(produto.id);
     if (resultado?.pausado) {
       window.alert(resultado.aviso);
     }
     carregar();
   }
-
+ 
   function normalizarNumero(valor) {
     if (valor === '' || valor == null) return valor;
     return String(valor).replace(',', '.');
   }
-
+ 
   async function salvar() {
     setErro('');
     setSalvando(true);
     try {
-      const { preco_custo: _precoCusto, ...formSemCusto } = form;
       const dados = {
-        ...formSemCusto,
+        ...form,
+        preco_custo: normalizarNumero(form.preco_custo) || null,
         preco_original: normalizarNumero(form.preco_original),
         preco_promocional: normalizarNumero(form.preco_promocional) || null,
         peso_kg: normalizarNumero(form.peso_kg),
@@ -261,7 +261,7 @@ export default function AdminProdutos() {
         caixa_largura_cm: form.caixa_largura_cm || null,
         caixa_comprimento_cm: form.caixa_comprimento_cm || null,
       };
-
+ 
       if (editandoId) {
         await atualizarAdminProduto(editandoId, dados);
       } else {
@@ -275,7 +275,7 @@ export default function AdminProdutos() {
       setSalvando(false);
     }
   }
-
+ 
   function lerComoBase64(arquivo) {
     return new Promise((resolve, reject) => {
       const leitor = new FileReader();
@@ -284,20 +284,20 @@ export default function AdminProdutos() {
       leitor.readAsDataURL(arquivo);
     });
   }
-
+ 
   async function handleArquivosSelecionados(e) {
     const arquivos = Array.from(e.target.files || []);
     e.target.value = '';
     if (arquivos.length === 0 || !editandoId) return;
-
+ 
     setErroImagem('');
-
+ 
     const vagas = MAX_IMAGENS - imagens.length;
     if (vagas <= 0) {
       setErroImagem(`Máximo de ${MAX_IMAGENS} fotos por produto.`);
       return;
     }
-
+ 
     const selecionados = arquivos.slice(0, vagas);
     setEnviandoImagem(true);
     try {
@@ -312,14 +312,14 @@ export default function AdminProdutos() {
       setEnviandoImagem(false);
     }
   }
-
+ 
   async function removerImagem(imagemId) {
     await removerImagemProduto(editandoId, imagemId);
     setImagens(imagens.filter((img) => img.id !== imagemId));
   }
-
+ 
   const produtosFiltrados = produtos.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase()));
-
+ 
   if (mostrarForm) {
     return (
       <div>
@@ -329,10 +329,10 @@ export default function AdminProdutos() {
             ← Voltar para a lista
           </button>
         </div>
-
+ 
         <div className="admin-panel">
           {erro && <div className="form-erro">{erro}</div>}
-
+ 
           <div className="admin-form-grid">
             <div className="field full">
               <label>Nome do produto</label>
@@ -369,9 +369,9 @@ export default function AdminProdutos() {
                 value={form.preco_custo}
                 onChange={(e) => setForm({ ...form, preco_custo: e.target.value })}
               />
-              <div className="hint">Usado só para calcular a margem abaixo, não é salvo no cadastro.</div>
+              <div className="hint">Usado para calcular a margem abaixo e salvo no cadastro do produto.</div>
             </div>
-
+ 
             {(() => {
               const sugestoes = sugestoesPreco(form.preco_custo, configMargem);
               if (!sugestoes) return null;
@@ -414,7 +414,7 @@ export default function AdminProdutos() {
                 </div>
               );
             })()}
-
+ 
             <div className="field">
               <label>Preço original (R$)</label>
               <input
@@ -431,7 +431,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, preco_promocional: e.target.value })}
               />
             </div>
-
+ 
             {(() => {
               const resultado = calcularMargem(form.preco_custo, form.preco_original, form.preco_promocional);
               if (!resultado) return null;
@@ -455,7 +455,7 @@ export default function AdminProdutos() {
                 </div>
               );
             })()}
-
+ 
             <div className="field full">
               <div
                 className="admin-toggle-row"
@@ -475,7 +475,7 @@ export default function AdminProdutos() {
                 </label>
               </div>
             </div>
-
+ 
             <div className="field">
               <label>Estoque (unidades)</label>
               <input
@@ -500,7 +500,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, descricao: e.target.value })}
               />
             </div>
-
+ 
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '4px' }}>Peso e dimensões de 1 unidade</label>
             </div>
@@ -521,7 +521,7 @@ export default function AdminProdutos() {
               <input type="number" value={form.comprimento_cm} onChange={(e) => setForm({ ...form, comprimento_cm: e.target.value })} />
               <div className="hint">Medidas de uma unidade avulsa do produto, sem caixa.</div>
             </div>
-
+ 
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Venda em caixa fechada</label>
             </div>
@@ -582,7 +582,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, caixa_comprimento_cm: e.target.value })}
               />
             </div>
-
+ 
             <div className="field full">
               <button type="button" className="btn btn-outline" onClick={simularFrete} disabled={simulandoFrete}>
                 {simulandoFrete ? 'Simulando...' : '📦 Simular frete por região'}
@@ -622,7 +622,7 @@ export default function AdminProdutos() {
                 </table>
               )}
             </div>
-
+ 
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade</label>
               <div className="hint" style={{ marginBottom: '10px' }}>
@@ -667,7 +667,7 @@ export default function AdminProdutos() {
             ) : (
               <div className="field full hint">Salve o produto primeiro para poder adicionar faixas de desconto.</div>
             )}
-
+ 
             {editandoId && (
               <div className="field full">
                 <label>Fotos do produto ({imagens.length}/{MAX_IMAGENS})</label>
@@ -698,8 +698,8 @@ export default function AdminProdutos() {
                   {enviandoImagem
                     ? 'Enviando...'
                     : imagens.length >= MAX_IMAGENS
-                      ? 'Limite de fotos atingido'
-                      : '📷 Escolher fotos do computador'}
+                    ? 'Limite de fotos atingido'
+                    : '📷 Escolher fotos do computador'}
                 </button>
                 <div className="hint">Até {MAX_IMAGENS} fotos por produto.</div>
               </div>
@@ -708,14 +708,14 @@ export default function AdminProdutos() {
               <div className="field full hint">Salve o produto primeiro para poder adicionar fotos.</div>
             )}
           </div>
-
+ 
           <div style={{ marginTop: '6px', marginBottom: '6px' }}>
             <h3 style={{ fontFamily: "'Montserrat'", fontWeight: 800, fontSize: '13px', marginBottom: '4px' }}>Condições deste produto</h3>
             <p style={{ fontSize: '12px', color: '#8A93A6' }}>
               Cada produto pode ter regras diferentes de frete, devolução e garantia.
             </p>
           </div>
-
+ 
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Frete grátis acima de um valor</b>
@@ -742,7 +742,7 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
-
+ 
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Devolução grátis</b>
@@ -769,7 +769,7 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
-
+ 
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Garantia do vendedor</b>
@@ -804,7 +804,7 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
-
+ 
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Compra 100% segura</b>
@@ -812,7 +812,7 @@ export default function AdminProdutos() {
             </div>
             <span style={{ fontSize: '12px', color: '#8A93A6', fontWeight: 700 }}>Sempre ativo</span>
           </div>
-
+ 
           <div className="admin-form-actions">
             <button className="btn btn-outline" onClick={() => setMostrarForm(false)}>
               Cancelar
@@ -822,7 +822,7 @@ export default function AdminProdutos() {
             </button>
           </div>
         </div>
-
+ 
         {mostrarConfigMargem && (
           <div className="admin-modal-overlay" onClick={() => setMostrarConfigMargem(false)}>
             <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -864,7 +864,7 @@ export default function AdminProdutos() {
       </div>
     );
   }
-
+ 
   return (
     <>
       <div className="admin-toolbar">
@@ -879,7 +879,7 @@ export default function AdminProdutos() {
         </div>
         <button className="btn btn-yellow" onClick={abrirNovo}>+ Novo produto</button>
       </div>
-
+ 
       <div className="admin-panel" style={{ padding: 0 }}>
         {produtosFiltrados.length === 0 ? (
           <p className="empty-state" style={{ padding: '20px' }}>Nenhum produto cadastrado.</p>
@@ -949,3 +949,4 @@ export default function AdminProdutos() {
     </>
   );
 }
+ 
