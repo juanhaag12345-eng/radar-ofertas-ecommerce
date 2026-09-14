@@ -27,7 +27,7 @@ export default function CheckoutPagamento() {
   const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
   const [parcelas, setParcelas] = useState(1);
 
-  const [etapa, setEtapa] = useState('form'); // form | processando | pix-aguardando | boleto-gerado | success | failure
+  const [etapa, setEtapa] = useState('form'); // form | processando | pix-aguardando | cartao-pendente | boleto-gerado | success | failure
   const [erro, setErro] = useState('');
   const [resultado, setResultado] = useState(null);
   const pollRef = useRef(null);
@@ -128,7 +128,7 @@ export default function CheckoutPagamento() {
       } else if (res.status === 'rejected') {
         setEtapa('failure');
       } else {
-        setEtapa('pix-aguardando');
+        setEtapa('cartao-pendente');
         iniciarPolling(res.pedidoId);
       }
     } catch (err) {
@@ -194,6 +194,20 @@ export default function CheckoutPagamento() {
                 </button>
               </div>
               <p className="pix-note">O pedido é confirmado automaticamente após o pagamento</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {etapa === 'cartao-pendente' && (
+        <div className="wrap">
+          <div className="result">
+            <div className="boleto-box">
+              <div className="icon">⏳</div>
+              <p>
+                Seu pagamento está em análise pela operadora do cartão. Assim que for aprovado, seu
+                pedido será confirmado automaticamente aqui.
+              </p>
             </div>
           </div>
         </div>
