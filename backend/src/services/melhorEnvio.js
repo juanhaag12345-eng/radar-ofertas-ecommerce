@@ -4,8 +4,8 @@ const { estimarCaixaParcial } = require('./embalagem');
 const BASE_URL = 'https://melhorenvio.com.br';
 const SERVICOS = '1,2,3,4,15,16,17,22,31,32';
  
-// Cache em memÃ³ria do access/refresh token do Melhor Envio. Carregado do banco (se jÃ¡ foi
-// renovado antes) ou das variÃ¡veis de ambiente na primeira chamada do processo.
+// Cache em memória do access/refresh token do Melhor Envio. Carregado do banco (se já foi
+// renovado antes) ou das variáveis de ambiente na primeira chamada do processo.
 let accessTokenCache = null;
 let refreshTokenCache = null;
 let tokensCarregados = false;
@@ -34,12 +34,12 @@ ON CONFLICT (chave) DO UPDATE SET valor = $2, atualizado_em = now()`,
  
 // O access token do Melhor Envio expira periodicamente. Quando isso acontece, a API responde
 // com 401 "Unauthenticated.". Usamos o refresh token guardado para pedir um novo access token
-// sem precisar de intervenÃ§Ã£o manual, e persistimos o resultado para sobreviver a reinÃ­cios.
+// sem precisar de intervenção manual, e persistimos o resultado para sobreviver a reinícios.
 async function renovarAccessToken() {
 await carregarTokens();
  
 if (!refreshTokenCache) {
-throw new Error('IntegraÃ§Ã£o com o Melhor Envio nÃ£o estÃ¡ configurada (sem refresh token).');
+throw new Error('Integração com o Melhor Envio não está configurada (sem refresh token).');
 }
  
 const response = await fetch(`${BASE_URL}/oauth/token`, {
@@ -56,7 +56,7 @@ refresh_token: refreshTokenCache,
 const data = await response.json().catch(() => null);
  
 if (!response.ok || !data?.access_token) {
-throw new Error(data?.message || 'NÃ£o foi possÃ­vel renovar o token do Melhor Envio.');
+throw new Error(data?.message || 'Não foi possível renovar o token do Melhor Envio.');
 }
  
 accessTokenCache = data.access_token;
@@ -67,13 +67,13 @@ await salvarToken('melhor_envio_refresh_token', refreshTokenCache);
 }
  
 // Peso de uma caixa fechada cheia = peso da embalagem vazia + peso dos produtos que ela leva.
-// caixa_peso_kg cadastrado no produto Ã© sÃ³ o peso da embalagem em si (vazia).
+// caixa_peso_kg cadastrado no produto é só o peso da embalagem em si (vazia).
 function pesoCaixaCheia(produto, unidadesPorCaixa) {
 return Number(produto.caixa_peso_kg || 0) + unidadesPorCaixa * Number(produto.peso_kg || 0);
 }
  
-// Monta os volumes (pacotes) que serÃ£o cotados no Melhor Envio a partir dos produtos do carrinho.
-// Produtos sem embalagem fechada cadastrada mantÃªm o comportamento antigo: dimensÃ£o da unidade x quantidade.
+// Monta os volumes (pacotes) que serão cotados no Melhor Envio a partir dos produtos do carrinho.
+// Produtos sem embalagem fechada cadastrada mantêm o comportamento antigo: dimensão da unidade x quantidade.
 function construirVolumes(produtos) {
 const volumes = [];
  
@@ -134,7 +134,7 @@ altura: produto.caixa_altura_cm,
 largura: produto.caixa_largura_cm,
 comprimento: produto.caixa_comprimento_cm,
 });
-// Soma uma fraÃ§Ã£o proporcional do peso da embalagem fechada, jÃ¡ que essa caixa
+// Soma uma fração proporcional do peso da embalagem fechada, já que essa caixa
 // parcial leva menos unidades que a caixa cheia.
 const pesoEmbalagemProporcional = (resto / unidadesPorCaixa) * Number(produto.caixa_peso_kg || 0);
 volumes.push({
@@ -175,7 +175,7 @@ await carregarTokens();
  
 let response = await chamarCalculo({ cepDestino, produtos });
  
-// Token expirado: renova automaticamente com o refresh token e tenta de novo, uma Ãºnica vez.
+// Token expirado: renova automaticamente com o refresh token e tenta de novo, uma única vez.
 if (response.status === 401) {
 await renovarAccessToken();
 response = await chamarCalculo({ cepDestino, produtos });
@@ -196,7 +196,7 @@ return data
 .map((opcao) => ({
 id: String(opcao.id),
 transportadora: `${opcao.company.name} - ${opcao.name}`,
-prazo: `chega em atÃ© ${opcao.delivery_time} dias Ãºteis`,
+prazo: `chega em até ${opcao.delivery_time} dias úteis`,
 valor: Number(opcao.price),
 }));
 }
