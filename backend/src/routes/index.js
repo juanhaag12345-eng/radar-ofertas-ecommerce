@@ -15,6 +15,7 @@ const adminCupons = require('./admin/cupons');
 const adminPedidos = require('./admin/pedidos');
 const adminDashboard = require('./admin/dashboard');
 const adminConfig = require('./admin/config');
+const adminMpConta = require('./admin/mpConta');
 
 const router = Router();
 
@@ -35,5 +36,6 @@ router.use('/admin/cupons', adminCupons);
 router.use('/admin/pedidos', adminPedidos);
 router.use('/admin/dashboard', adminDashboard);
 router.use('/admin/config', adminConfig);
+router.use('/admin/mp-conta', adminMpConta);
 
 module.exports = router;
