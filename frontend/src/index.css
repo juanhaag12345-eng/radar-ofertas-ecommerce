@@ -695,3 +695,41 @@ footer li a:hover{color:var(--ro-yellow);}
 .coupon-code-btn{border:2px dashed var(--ro-black); cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; transition:transform .12s;}
 .coupon-code-btn:hover{transform:translateY(-2px);}
 .coupon-copy-hint{font-family:'Inter'; font-size:9.5px; letter-spacing:1px; text-transform:uppercase; opacity:0.7; font-weight:700;}
+
+/* ---------- AJUSTES MOBILE: LOGIN/CADASTRO ---------- */
+@media (max-width:860px){
+.form-panel{padding-top:150px;}
+}
+@media (max-width:480px){
+.logo-top-center{top:14px; padding:8px 16px 6px;}
+.logo-top-center img{width:40px; height:40px;}
+.logo-top-center b{font-size:10.5px;}
+.form-panel{padding:116px 20px 32px;}
+}
+
+/* ---------- CAMPO DE SENHA COM MOSTRAR/OCULTAR ---------- */
+.password-wrap{position:relative;}
+.password-wrap input{padding-right:42px;}
+.toggle-senha{position:absolute; top:50%; right:8px; transform:translateY(-50%); background:none; border:0; cursor:pointer; font-size:16px; line-height:1; padding:6px; color:#6B7690;}
+.toggle-senha:hover{color:var(--ro-ink);}
+
+/* ---------- ENDEREÇO: CAMPO CIDADE + ESTADO ---------- */
+.checkout-page .field-row-city{display:grid; grid-template-columns:2fr 1fr; gap:12px;}
+@media (max-width:760px){
+.checkout-page .field-row-city{grid-template-columns:1fr;}
+}
+
+/* ---------- PRODUTO: CENTRALIZA CONTEÚDO NO CELULAR ---------- */
+@media (max-width:600px){
+.product-info{text-align:center;}
+.product-info .eyebrow{justify-content:center;}
+.rating-row{justify-content:center;}
+.price-block{text-align:center;}
+.qty-row{justify-content:center;}
+.action-row{justify-content:center; flex-wrap:wrap;}
+.trust-badges{justify-content:center;}
+.trust-badges div{justify-content:center;}
+.gallery-thumbs{justify-content:center;}
+.breadcrumb{text-align:center;}
+.tabs-nav{justify-content:center;}
+}
