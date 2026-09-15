@@ -28,7 +28,11 @@ router.get('/:id', async (req, res) => {
   }
 
   const itens = await pool.query(
-    `SELECT itens_pedido.*, produtos.nome AS produto_nome
+    `SELECT itens_pedido.produto_id, itens_pedido.quantidade, itens_pedido.preco_unitario, itens_pedido.subtotal_item,
+      produtos.nome AS produto_nome,
+      (SELECT url FROM produto_imagens
+        WHERE produto_imagens.produto_id = produtos.id
+        ORDER BY principal DESC, ordem ASC LIMIT 1) AS produto_imagem
      FROM itens_pedido
      JOIN produtos ON produtos.id = itens_pedido.produto_id
      WHERE pedido_id = $1`,
