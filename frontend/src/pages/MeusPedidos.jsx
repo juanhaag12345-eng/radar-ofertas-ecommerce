@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getMeusPedidos } from '../services/api';
+import { getMeusPedidos, getMeuPedido } from '../services/api';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 
@@ -25,6 +25,107 @@ const STATUS_BADGE = {
   cancelado: 'danger',
 };
 
+const FORMA_PAGAMENTO_LABEL = {
+  pix: 'Pix',
+  cartao: 'Cartão de crédito',
+  boleto: 'Boleto',
+};
+
+function PedidoItens({ pedidoId }) {
+  const [detalhe, setDetalhe] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    let ativo = true;
+    setCarregando(true);
+    setErro('');
+    getMeuPedido(pedidoId)
+      .then((dados) => {
+        if (ativo) setDetalhe(dados);
+      })
+      .catch(() => {
+        if (ativo) setErro('Não foi possível carregar os itens deste pedido.');
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [pedidoId]);
+
+  if (carregando) return <p className="hint">Carregando itens...</p>;
+  if (erro) return <p className="hint">{erro}</p>;
+  if (!detalhe) return null;
+
+  return (
+    <>
+      <div className="pedido-itens-lista">
+        {detalhe.itens.map((item, idx) => (
+          <div key={item.produto_id || idx} className="pedido-item">
+            <div className="thumb">
+              {item.produto_imagem ? (
+                <img src={item.produto_imagem} alt={item.produto_nome} />
+              ) : (
+                '📦'
+              )}
+            </div>
+            <div className="info">
+              <span className="name">{item.produto_nome}</span>
+              <span className="qty">
+                Qtd: {item.quantidade} · R$ {formatPreco(item.preco_unitario)} un.
+              </span>
+            </div>
+            <span className="item-price">R$ {formatPreco(item.subtotal_item)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="pedido-resumo">
+        <div className="summary-row">
+          <span>Subtotal</span>
+          <span>R$ {formatPreco(detalhe.subtotal)}</span>
+        </div>
+        {Number(detalhe.valor_desconto) > 0 && (
+          <div className="summary-row">
+            <span>Desconto</span>
+            <span>- R$ {formatPreco(detalhe.valor_desconto)}</span>
+          </div>
+        )}
+        <div className="summary-row">
+          <span>Frete{detalhe.frete_transportadora ? ` (${detalhe.frete_transportadora})` : ''}</span>
+          <span>R$ {formatPreco(detalhe.valor_frete)}</span>
+        </div>
+        <div className="summary-row total">
+          <span>Total</span>
+          <span>R$ {formatPreco(detalhe.valor_total)}</span>
+        </div>
+      </div>
+
+      <div className="pedido-info-extra">
+        <div>
+          <b>Forma de pagamento</b>
+          <span>{FORMA_PAGAMENTO_LABEL[detalhe.forma_pagamento] || detalhe.forma_pagamento}</span>
+        </div>
+        {detalhe.endereco && (
+          <div>
+            <b>Endereço de entrega</b>
+            <span>
+              {detalhe.endereco.rua}, {detalhe.endereco.numero}
+              {detalhe.endereco.complemento ? ` - ${detalhe.endereco.complemento}` : ''}
+              <br />
+              {detalhe.endereco.bairro} - {detalhe.endereco.cidade}/{detalhe.endereco.estado}
+              <br />
+              CEP {detalhe.endereco.cep}
+            </span>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 function PedidoCard({ pedido }) {
   const [aberto, setAberto] = useState(false);
 
@@ -48,7 +149,8 @@ function PedidoCard({ pedido }) {
 
       {aberto && (
         <div className="pedido-card-body">
-          <p className="hint">{pedido.total_itens} item(ns) neste pedido.</p>
+          <PedidoItens pedidoId={pedido.id} />
+
           <div className="pedido-timeline">
             {Object.entries(STATUS_LABEL).map(([status, label]) => {
               const ordem = Object.keys(STATUS_LABEL);
