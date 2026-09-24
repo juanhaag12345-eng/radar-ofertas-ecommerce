@@ -14,36 +14,36 @@ import {
   atualizarConfigLoja,
   getAdminCategorias,
 } from '../../services/adminApi';
- 
+
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
- 
+
 function calcularMargem(precoCusto, precoOriginal, precoPromocional) {
   const custo = Number(String(precoCusto).replace(',', '.'));
   const promo = Number(String(precoPromocional).replace(',', '.'));
   const original = Number(String(precoOriginal).replace(',', '.'));
   const venda = promo > 0 ? promo : original;
- 
+
   if (!custo || custo <= 0 || !venda || venda <= 0) return null;
- 
+
   const lucro = venda - custo;
   const margem = (lucro / venda) * 100;
   return { venda, custo, lucro, margem };
 }
- 
+
 const MAX_IMAGENS = 5;
- 
+
 function sugestoesPreco(precoCusto, config) {
   const custo = Number(String(precoCusto).replace(',', '.'));
   if (!custo || custo <= 0 || !config) return null;
   return [
-    { label: 'Mínima', margem: Number(config.margem_minima) },
-    { label: 'Padrão', margem: Number(config.margem_padrao) },
+    { label: 'MÃ­nima', margem: Number(config.margem_minima) },
+    { label: 'PadrÃ£o', margem: Number(config.margem_padrao) },
     { label: 'Ideal', margem: Number(config.margem_ideal) },
   ].map((item) => ({ ...item, preco: custo / (1 - item.margem / 100) }));
 }
- 
+
 const PRODUTO_VAZIO = {
   nome: '',
   categoria_id: '',
@@ -72,8 +72,9 @@ const PRODUTO_VAZIO = {
   caixa_altura_cm: '',
   caixa_largura_cm: '',
   caixa_comprimento_cm: '',
+  caixa_peso_cheio_kg: '',
 };
- 
+
 export default function AdminProdutos() {
   const [produtos, setProdutos] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -95,11 +96,11 @@ export default function AdminProdutos() {
   const [erroDesconto, setErroDesconto] = useState('');
   const [simulacaoFrete, setSimulacaoFrete] = useState(null);
   const [simulandoFrete, setSimulandoFrete] = useState(false);
- 
+
   function carregar() {
     getAdminProdutos().then(setProdutos);
   }
- 
+
   function carregarConfigMargem() {
     getConfigLoja().then((config) => {
       setConfigMargem(config);
@@ -112,13 +113,13 @@ export default function AdminProdutos() {
       }
     });
   }
- 
+
   useEffect(() => {
     carregar();
     getAdminCategorias().then(setCategorias);
     carregarConfigMargem();
   }, []);
- 
+
   async function salvarConfigMargem() {
     const dados = {
       margem_minima: String(formConfigMargem.margem_minima).replace(',', '.'),
@@ -129,7 +130,7 @@ export default function AdminProdutos() {
     setConfigMargem(atualizado);
     setMostrarConfigMargem(false);
   }
- 
+
   function abrirNovo() {
     setEditandoId(null);
     setForm(PRODUTO_VAZIO);
@@ -139,7 +140,7 @@ export default function AdminProdutos() {
     setErro('');
     setMostrarForm(true);
   }
- 
+
   async function abrirEdicao(produto) {
     const detalhado = await getAdminProduto(produto.id);
     setEditandoId(produto.id);
@@ -171,6 +172,7 @@ export default function AdminProdutos() {
       caixa_altura_cm: detalhado.caixa_altura_cm || '',
       caixa_largura_cm: detalhado.caixa_largura_cm || '',
       caixa_comprimento_cm: detalhado.caixa_comprimento_cm || '',
+      caixa_peso_cheio_kg: detalhado.caixa_peso_cheio_kg || '',
     });
     setImagens(detalhado.imagens || []);
     setDescontos(detalhado.descontos || []);
@@ -178,7 +180,7 @@ export default function AdminProdutos() {
     setErro('');
     setMostrarForm(true);
   }
- 
+
   async function adicionarFaixaDesconto() {
     setErroDesconto('');
     if (!novoDesconto.quantidade_minima || !novoDesconto.desconto_percentual) {
@@ -197,12 +199,12 @@ export default function AdminProdutos() {
       setErroDesconto(err.message);
     }
   }
- 
+
   async function removerFaixaDesconto(descontoId) {
     await removerDescontoProduto(editandoId, descontoId);
     setDescontos((atual) => atual.filter((d) => d.id !== descontoId));
   }
- 
+
   async function simularFrete() {
     setSimulandoFrete(true);
     setSimulacaoFrete(null);
@@ -222,28 +224,28 @@ export default function AdminProdutos() {
       setSimulandoFrete(false);
     }
   }
- 
+
   async function alternarOferta(produto) {
     const atualizado = await atualizarAdminProduto(produto.id, { ...produto, em_oferta: !produto.em_oferta });
     setProdutos((atual) => atual.map((p) => (p.id === produto.id ? { ...p, em_oferta: atualizado.em_oferta } : p)));
   }
- 
+
   async function excluir(produto) {
-    const confirmado = window.confirm(`Excluir o produto "${produto.nome}"? Essa ação não pode ser desfeita.`);
+    const confirmado = window.confirm(`Excluir o produto "${produto.nome}"? Essa aÃ§Ã£o nÃ£o pode ser desfeita.`);
     if (!confirmado) return;
- 
+
     const resultado = await excluirAdminProduto(produto.id);
     if (resultado?.pausado) {
       window.alert(resultado.aviso);
     }
     carregar();
   }
- 
+
   function normalizarNumero(valor) {
     if (valor === '' || valor == null) return valor;
     return String(valor).replace(',', '.');
   }
- 
+
   async function salvar() {
     setErro('');
     setSalvando(true);
@@ -260,8 +262,9 @@ export default function AdminProdutos() {
         caixa_altura_cm: form.caixa_altura_cm || null,
         caixa_largura_cm: form.caixa_largura_cm || null,
         caixa_comprimento_cm: form.caixa_comprimento_cm || null,
+        caixa_peso_cheio_kg: normalizarNumero(form.caixa_peso_cheio_kg) || null,
       };
- 
+
       if (editandoId) {
         await atualizarAdminProduto(editandoId, dados);
       } else {
@@ -275,7 +278,7 @@ export default function AdminProdutos() {
       setSalvando(false);
     }
   }
- 
+
   function lerComoBase64(arquivo) {
     return new Promise((resolve, reject) => {
       const leitor = new FileReader();
@@ -284,20 +287,20 @@ export default function AdminProdutos() {
       leitor.readAsDataURL(arquivo);
     });
   }
- 
+
   async function handleArquivosSelecionados(e) {
     const arquivos = Array.from(e.target.files || []);
     e.target.value = '';
     if (arquivos.length === 0 || !editandoId) return;
- 
+
     setErroImagem('');
- 
+
     const vagas = MAX_IMAGENS - imagens.length;
     if (vagas <= 0) {
-      setErroImagem(`Máximo de ${MAX_IMAGENS} fotos por produto.`);
+      setErroImagem(`MÃ¡ximo de ${MAX_IMAGENS} fotos por produto.`);
       return;
     }
- 
+
     const selecionados = arquivos.slice(0, vagas);
     setEnviandoImagem(true);
     try {
@@ -312,27 +315,27 @@ export default function AdminProdutos() {
       setEnviandoImagem(false);
     }
   }
- 
+
   async function removerImagem(imagemId) {
     await removerImagemProduto(editandoId, imagemId);
     setImagens(imagens.filter((img) => img.id !== imagemId));
   }
- 
+
   const produtosFiltrados = produtos.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase()));
- 
+
   if (mostrarForm) {
     return (
       <div>
         <div className="admin-panel-head" style={{ marginBottom: '20px' }}>
           <h3 style={{ fontSize: '16px' }}>{editandoId ? 'Editar produto' : 'Novo produto'}</h3>
           <button className="btn btn-outline" onClick={() => setMostrarForm(false)}>
-            ← Voltar para a lista
+            â Voltar para a lista
           </button>
         </div>
- 
+
         <div className="admin-panel">
           {erro && <div className="form-erro">{erro}</div>}
- 
+
           <div className="admin-form-grid">
             <div className="field full">
               <label>Nome do produto</label>
@@ -362,30 +365,30 @@ export default function AdminProdutos() {
               </select>
             </div>
             <div className="field">
-              <label>Preço de custo (R$)</label>
+              <label>PreÃ§o de custo (R$)</label>
               <input
                 type="text"
-                placeholder="Quanto você pagou pelo produto"
+                placeholder="Quanto vocÃª pagou pelo produto"
                 value={form.preco_custo}
                 onChange={(e) => setForm({ ...form, preco_custo: e.target.value })}
               />
               <div className="hint">Usado para calcular a margem abaixo e salvo no cadastro do produto.</div>
             </div>
- 
+
             {(() => {
               const sugestoes = sugestoesPreco(form.preco_custo, configMargem);
               if (!sugestoes) return null;
               return (
                 <div className="field full">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <label style={{ margin: 0 }}>Sugestões de preço de venda</label>
+                    <label style={{ margin: 0 }}>SugestÃµes de preÃ§o de venda</label>
                     <button
                       type="button"
                       className="admin-icon-btn"
                       onClick={() => setMostrarConfigMargem(true)}
                       aria-label="Configurar margens"
                     >
-                      ⚙️
+                      âï¸
                     </button>
                   </div>
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -410,13 +413,13 @@ export default function AdminProdutos() {
                       </button>
                     ))}
                   </div>
-                  <div className="hint">Clique numa sugestão pra preencher o preço original. Você ainda pode editar livremente.</div>
+                  <div className="hint">Clique numa sugestÃ£o pra preencher o preÃ§o original. VocÃª ainda pode editar livremente.</div>
                 </div>
               );
             })()}
- 
+
             <div className="field">
-              <label>Preço original (R$)</label>
+              <label>PreÃ§o original (R$)</label>
               <input
                 type="text"
                 value={form.preco_original}
@@ -424,14 +427,14 @@ export default function AdminProdutos() {
               />
             </div>
             <div className="field">
-              <label>Preço promocional (R$)</label>
+              <label>PreÃ§o promocional (R$)</label>
               <input
                 type="text"
                 value={form.preco_promocional}
                 onChange={(e) => setForm({ ...form, preco_promocional: e.target.value })}
               />
             </div>
- 
+
             {(() => {
               const resultado = calcularMargem(form.preco_custo, form.preco_original, form.preco_promocional);
               if (!resultado) return null;
@@ -445,7 +448,7 @@ export default function AdminProdutos() {
                     <div className="txt">
                       <b>Margem deste produto</b>
                       <span>
-                        Venda R$ {formatPreco(resultado.venda)} − custo R$ {formatPreco(resultado.custo)}
+                        Venda R$ {formatPreco(resultado.venda)} â custo R$ {formatPreco(resultado.custo)}
                       </span>
                     </div>
                     <span className={`badge ${positiva ? 'ok' : 'danger'}`} style={{ fontSize: '13px' }}>
@@ -455,15 +458,15 @@ export default function AdminProdutos() {
                 </div>
               );
             })()}
- 
+
             <div className="field full">
               <div
                 className="admin-toggle-row"
                 style={{ border: '1px solid var(--ro-line)', borderRadius: '10px', padding: '14px 16px' }}
               >
                 <div className="txt">
-                  <b>⭐ Em oferta</b>
-                  <span>Aparece nas Ofertas do dia, na seção "Ofertas relâmpago" e no radar da home. Produtos não marcados ficam de fora dessas áreas.</span>
+                  <b>â­ Em oferta</b>
+                  <span>Aparece nas Ofertas do dia, na seÃ§Ã£o "Ofertas relÃ¢mpago" e no radar da home. Produtos nÃ£o marcados ficam de fora dessas Ã¡reas.</span>
                 </div>
                 <label className="admin-switch">
                   <input
@@ -475,7 +478,7 @@ export default function AdminProdutos() {
                 </label>
               </div>
             </div>
- 
+
             <div className="field">
               <label>Estoque (unidades)</label>
               <input
@@ -493,16 +496,16 @@ export default function AdminProdutos() {
               />
             </div>
             <div className="field full">
-              <label>Descrição</label>
+              <label>DescriÃ§Ã£o</label>
               <textarea
                 rows="4"
                 value={form.descricao}
                 onChange={(e) => setForm({ ...form, descricao: e.target.value })}
               />
             </div>
- 
+
             <div className="field full">
-              <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '4px' }}>Peso e dimensões de 1 unidade</label>
+              <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '4px' }}>Peso e dimensÃµes de 1 unidade</label>
             </div>
             <div className="field">
               <label>Peso (kg)</label>
@@ -521,7 +524,7 @@ export default function AdminProdutos() {
               <input type="number" value={form.comprimento_cm} onChange={(e) => setForm({ ...form, comprimento_cm: e.target.value })} />
               <div className="hint">Medidas de uma unidade avulsa do produto, sem caixa.</div>
             </div>
- 
+
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Venda em caixa fechada</label>
             </div>
@@ -554,7 +557,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, caixa_peso_kg: e.target.value })}
               />
               <div className="hint">
-                Só o peso da caixa/embalagem vazia, sem o produto — o peso dos produtos é somado
+                SÃ³ o peso da caixa/embalagem vazia, sem o produto â o peso dos produtos Ã© somado
                 automaticamente na hora de calcular o frete, conforme a quantidade comprada.
               </div>
             </div>
@@ -582,20 +585,34 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, caixa_comprimento_cm: e.target.value })}
               />
             </div>
- 
+            <div className="field full">
+              <label>Peso da caixa fechada, jÃ¡ com o produto dentro (kg) â opcional</label>
+              <input
+                type="text"
+                placeholder="Ex: 4,37 (pese a caixa fechada numa balanÃ§a)"
+                value={form.caixa_peso_cheio_kg}
+                onChange={(e) => setForm({ ...form, caixa_peso_cheio_kg: e.target.value })}
+              />
+              <div className="hint">
+                Se vocÃª pesar a caixa fechada jÃ¡ pronta (com o produto dentro) numa balanÃ§a e preencher
+                aqui, esse peso Ã© usado direto no cÃ¡lculo do frete â no lugar de somar peso da embalagem
+                vazia + peso de 1 unidade Ã unidades por caixa. Deixe em branco pra manter o cÃ¡lculo automÃ¡tico.
+              </div>
+            </div>
+
             <div className="field full">
               <button type="button" className="btn btn-outline" onClick={simularFrete} disabled={simulandoFrete}>
-                {simulandoFrete ? 'Simulando...' : '📦 Simular frete por região'}
+                {simulandoFrete ? 'Simulando...' : 'ð¦ Simular frete por regiÃ£o'}
               </button>
               <div className="hint">
-                Usa o peso/dimensões de 1 unidade preenchidos acima e cota o frete real (Melhor Envio) pra uma
-                cidade de cada região do país — ajuda a decidir se vale a pena dar frete grátis só pra algumas regiões.
+                Usa o peso/dimensÃµes de 1 unidade preenchidos acima e cota o frete real (Melhor Envio) pra uma
+                cidade de cada regiÃ£o do paÃ­s â ajuda a decidir se vale a pena dar frete grÃ¡tis sÃ³ pra algumas regiÃµes.
               </div>
               {simulacaoFrete && (
                 <table style={{ marginTop: '10px' }}>
                   <thead>
                     <tr>
-                      <th>Região</th>
+                      <th>RegiÃ£o</th>
                       <th>Cidade</th>
                       <th>Transportadora</th>
                       <th>Prazo</th>
@@ -622,7 +639,7 @@ export default function AdminProdutos() {
                 </table>
               )}
             </div>
- 
+
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade</label>
               <div className="hint" style={{ marginBottom: '10px' }}>
@@ -637,12 +654,12 @@ export default function AdminProdutos() {
                     <span style={{ fontSize: '13px', flex: 1 }}>
                       A partir de {d.quantidade_minima} {form.modo_venda === 'caixa_fechada' ? 'caixas' : 'unidades'}: {Number(d.desconto_percentual)}% de desconto
                     </span>
-                    <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>×</button>
+                    <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>Ã</button>
                   </div>
                 ))}
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
                   <div className="field" style={{ margin: 0 }}>
-                    <label>Quantidade mínima</label>
+                    <label>Quantidade mÃ­nima</label>
                     <input
                       type="number"
                       placeholder="Ex: 5"
@@ -667,7 +684,7 @@ export default function AdminProdutos() {
             ) : (
               <div className="field full hint">Salve o produto primeiro para poder adicionar faixas de desconto.</div>
             )}
- 
+
             {editandoId && (
               <div className="field full">
                 <label>Fotos do produto ({imagens.length}/{MAX_IMAGENS})</label>
@@ -678,7 +695,7 @@ export default function AdminProdutos() {
                     <span style={{ fontSize: '12px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {img.principal ? 'Foto de capa' : 'Foto do produto'}
                     </span>
-                    <button className="admin-icon-btn" onClick={() => removerImagem(img.id)}>×</button>
+                    <button className="admin-icon-btn" onClick={() => removerImagem(img.id)}>Ã</button>
                   </div>
                 ))}
                 <input
@@ -699,27 +716,27 @@ export default function AdminProdutos() {
                     ? 'Enviando...'
                     : imagens.length >= MAX_IMAGENS
                     ? 'Limite de fotos atingido'
-                    : '📷 Escolher fotos do computador'}
+                    : 'ð· Escolher fotos do computador'}
                 </button>
-                <div className="hint">Até {MAX_IMAGENS} fotos por produto.</div>
+                <div className="hint">AtÃ© {MAX_IMAGENS} fotos por produto.</div>
               </div>
             )}
             {!editandoId && (
               <div className="field full hint">Salve o produto primeiro para poder adicionar fotos.</div>
             )}
           </div>
- 
+
           <div style={{ marginTop: '6px', marginBottom: '6px' }}>
-            <h3 style={{ fontFamily: "'Montserrat'", fontWeight: 800, fontSize: '13px', marginBottom: '4px' }}>Condições deste produto</h3>
+            <h3 style={{ fontFamily: "'Montserrat'", fontWeight: 800, fontSize: '13px', marginBottom: '4px' }}>CondiÃ§Ãµes deste produto</h3>
             <p style={{ fontSize: '12px', color: '#8A93A6' }}>
-              Cada produto pode ter regras diferentes de frete, devolução e garantia.
+              Cada produto pode ter regras diferentes de frete, devoluÃ§Ã£o e garantia.
             </p>
           </div>
- 
+
           <div className="admin-toggle-row">
             <div className="txt">
-              <b>Frete grátis acima de um valor</b>
-              <span>Aplica frete grátis quando o pedido atinge o valor mínimo</span>
+              <b>Frete grÃ¡tis acima de um valor</b>
+              <span>Aplica frete grÃ¡tis quando o pedido atinge o valor mÃ­nimo</span>
             </div>
             <label className="admin-switch">
               <input
@@ -733,7 +750,7 @@ export default function AdminProdutos() {
           {form.frete_gratis_ativo && (
             <div className="admin-toggle-extra show">
               <div className="field">
-                <label>Valor mínimo (R$)</label>
+                <label>Valor mÃ­nimo (R$)</label>
                 <input
                   type="text"
                   value={form.frete_gratis_valor_minimo}
@@ -742,11 +759,11 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
- 
+
           <div className="admin-toggle-row">
             <div className="txt">
-              <b>Devolução grátis</b>
-              <span>Permite devolução sem custo dentro do prazo definido</span>
+              <b>DevoluÃ§Ã£o grÃ¡tis</b>
+              <span>Permite devoluÃ§Ã£o sem custo dentro do prazo definido</span>
             </div>
             <label className="admin-switch">
               <input
@@ -769,7 +786,7 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
- 
+
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Garantia do vendedor</b>
@@ -795,7 +812,7 @@ export default function AdminProdutos() {
                 />
               </div>
               <div className="field">
-                <label>Descrição da garantia</label>
+                <label>DescriÃ§Ã£o da garantia</label>
                 <input
                   type="text"
                   value={form.garantia_descricao}
@@ -804,7 +821,7 @@ export default function AdminProdutos() {
               </div>
             </div>
           )}
- 
+
           <div className="admin-toggle-row">
             <div className="txt">
               <b>Compra 100% segura</b>
@@ -812,7 +829,7 @@ export default function AdminProdutos() {
             </div>
             <span style={{ fontSize: '12px', color: '#8A93A6', fontWeight: 700 }}>Sempre ativo</span>
           </div>
- 
+
           <div className="admin-form-actions">
             <button className="btn btn-outline" onClick={() => setMostrarForm(false)}>
               Cancelar
@@ -822,16 +839,16 @@ export default function AdminProdutos() {
             </button>
           </div>
         </div>
- 
+
         {mostrarConfigMargem && (
           <div className="admin-modal-overlay" onClick={() => setMostrarConfigMargem(false)}>
             <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
-              <h3>Configurar margens padrão da loja</h3>
+              <h3>Configurar margens padrÃ£o da loja</h3>
               <p className="hint" style={{ marginBottom: '16px' }}>
-                Essas margens valem pra todos os produtos — usadas só pra sugerir preço de venda.
+                Essas margens valem pra todos os produtos â usadas sÃ³ pra sugerir preÃ§o de venda.
               </p>
               <div className="field">
-                <label>Margem mínima (%)</label>
+                <label>Margem mÃ­nima (%)</label>
                 <input
                   type="text"
                   value={formConfigMargem.margem_minima}
@@ -839,7 +856,7 @@ export default function AdminProdutos() {
                 />
               </div>
               <div className="field">
-                <label>Margem padrão (%)</label>
+                <label>Margem padrÃ£o (%)</label>
                 <input
                   type="text"
                   value={formConfigMargem.margem_padrao}
@@ -864,7 +881,7 @@ export default function AdminProdutos() {
       </div>
     );
   }
- 
+
   return (
     <>
       <div className="admin-toolbar">
@@ -879,7 +896,7 @@ export default function AdminProdutos() {
         </div>
         <button className="btn btn-yellow" onClick={abrirNovo}>+ Novo produto</button>
       </div>
- 
+
       <div className="admin-panel" style={{ padding: 0 }}>
         {produtosFiltrados.length === 0 ? (
           <p className="empty-state" style={{ padding: '20px' }}>Nenhum produto cadastrado.</p>
@@ -888,7 +905,7 @@ export default function AdminProdutos() {
             <thead>
               <tr>
                 <th>Produto</th>
-                <th>Preço</th>
+                <th>PreÃ§o</th>
                 <th>Estoque</th>
                 <th>Status</th>
                 <th>Oferta</th>
@@ -901,7 +918,7 @@ export default function AdminProdutos() {
                   <td>
                     <div className="admin-cell-prod">
                       <div className="thumb">
-                        {produto.imagem_capa ? <img src={produto.imagem_capa} alt="" /> : '🛒'}
+                        {produto.imagem_capa ? <img src={produto.imagem_capa} alt="" /> : 'ð'}
                       </div>
                       <div>
                         <div className="name">{produto.nome}</div>
@@ -929,15 +946,15 @@ export default function AdminProdutos() {
                       onClick={() => alternarOferta(produto)}
                       title="Clique para marcar/desmarcar como oferta"
                     >
-                      {produto.em_oferta ? '⭐ Em oferta' : 'Marcar'}
+                      {produto.em_oferta ? 'â­ Em oferta' : 'Marcar'}
                     </button>
                   </td>
                   <td>
                     <button className="admin-icon-btn" onClick={() => abrirEdicao(produto)} aria-label="Editar">
-                      ✏️
+                      âï¸
                     </button>
                     <button className="admin-icon-btn" onClick={() => excluir(produto)} aria-label="Excluir">
-                      🗑️
+                      ðï¸
                     </button>
                   </td>
                 </tr>
@@ -949,4 +966,3 @@ export default function AdminProdutos() {
     </>
   );
 }
- 
