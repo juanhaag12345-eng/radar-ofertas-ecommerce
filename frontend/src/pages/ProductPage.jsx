@@ -151,6 +151,7 @@ const temDesconto = produto.preco_promocional != null;
 const percentual = temDesconto
 ? Math.round((1 - produto.preco_promocional / produto.preco_original) * 100)
 : 0;
+const precoUnitario = precoFinal / multiplicadorCaixa;
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
@@ -224,6 +225,9 @@ R$ {formatPreco(precoComDesconto * quantidade)}
 {descontoQtd > 0 && <span className="off">-{descontoQtd}%</span>}
 {descontoQtd === 0 && temDesconto && <span className="off">-{percentual}%</span>}
 </div>
+{multiplicadorCaixa > 1 && (
+<div className="pix-note">📦 Caixa com {multiplicadorCaixa} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
+)}
 {quantidade > 1 && (
 <div className="installments">R$ {formatPreco(precoComDesconto)} cada {unidadeVenda}</div>
 )}
