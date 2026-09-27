@@ -13,6 +13,12 @@ function apenasNumeros(valor) {
   return (valor || '').replace(/\D/g, '');
 }
 
+function extrairDiasPrazo(prazoTexto) {
+  if (!prazoTexto) return null;
+  const match = String(prazoTexto).match(/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
 export default function CheckoutPagamento() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -160,6 +166,9 @@ export default function CheckoutPagamento() {
     );
   }
 
+  const diasPrazoFrete = extrairDiasPrazo(frete.prazo);
+  const previsaoEntregaDias = diasPrazoFrete != null ? diasPrazoFrete + 2 : null;
+
   return (
     <div className="checkout-page">
       <CheckoutHeader />
@@ -233,6 +242,11 @@ export default function CheckoutPagamento() {
             <div className="result-icon ok">✓</div>
             <h2>Pedido confirmado!</h2>
             <p>Recebemos seu pagamento e já estamos preparando tudo.</p>
+{previsaoEntregaDias != null && (
+<p style={{ fontSize: '13px', color: '#46536B', marginTop: '-6px', marginBottom: '10px' }}>
+📦 Previsão de chegada: até {previsaoEntregaDias} dias úteis
+</p>
+)}
             <div className="order-number">#{resultado.numero || resultado.pedidoNumero}</div>
             <div className="result-actions">
               <button className="btn-primary" style={{ marginTop: 0 }} onClick={() => navigate('/')}>
