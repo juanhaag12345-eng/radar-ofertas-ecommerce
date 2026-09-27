@@ -15,6 +15,7 @@ import Header from '../components/Header';
 import CategoryNav from '../components/CategoryNav';
 import ProductSection from '../components/ProductSection';
 import Footer from '../components/Footer';
+import { EMPRESA } from '../constants/empresa';
  
 function formatPreco(valor) {
 return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -308,6 +309,11 @@ onClick={alternarFavorito}
 {produto.garantia_ativo && (
 <div>✅ Garantia: {produto.garantia_descricao || `${produto.garantia_dias} dias`}</div>
 )}
+<div>
+<a href={`https://wa.me/${EMPRESA.whatsapp}`} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>
+💬 Dúvidas? Fale conosco no WhatsApp
+</a>
+</div>
 </div>
 <p style={{ fontSize: '11.5px', color: '#8A93A6', marginTop: '10px' }}>
 Você pode desistir da compra em até 7 dias após o recebimento, sem justificativa.{' '}
