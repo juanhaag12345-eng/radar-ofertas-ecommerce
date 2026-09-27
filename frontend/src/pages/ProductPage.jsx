@@ -151,13 +151,13 @@ const temDesconto = produto.preco_promocional != null;
 const percentual = temDesconto
 ? Math.round((1 - produto.preco_promocional / produto.preco_original) * 100)
 : 0;
-const precoUnitario = precoFinal / multiplicadorCaixa;
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
 const unidadeVenda = produto.modo_venda === 'caixa_fechada' ? 'caixa' : 'unidade';
 const descontoQtd = melhorDesconto(produto.descontos, quantidade);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
+const precoUnitario = precoComDesconto / multiplicadorCaixa;
 const proxima = proximaFaixa(produto.descontos, quantidade);
  
 return (
