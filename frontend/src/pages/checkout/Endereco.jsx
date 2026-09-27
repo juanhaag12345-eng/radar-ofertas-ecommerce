@@ -229,6 +229,11 @@ onClick={salvarNovoEndereco}
 >
 {salvandoEndereco ? 'Salvando...' : 'Usar este endereço'}
 </button>
+{!enderecoValido && (novoEndereco.rua || novoEndereco.cep) && (
+<p className="empty-state" style={{ marginTop: '8px' }}>
+Preencha rua, número, bairro, cidade e estado para continuar.
+</p>
+)}
 </div>
 )}
  
