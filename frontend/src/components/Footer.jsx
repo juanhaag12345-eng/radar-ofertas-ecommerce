@@ -14,6 +14,7 @@ export default function Footer() {
           <div className="foot-badges">
             <span>🔒 Compra segura</span>
             <span>💳 Pix e cartão</span>
+            <a href={`https://wa.me/${EMPRESA.whatsapp}`} target="_blank" rel="noreferrer" style={{color:"inherit"}}><span>💬 WhatsApp: {EMPRESA.whatsappExibicao}</span></a>
           </div>
         </div>
         <div>
@@ -21,7 +22,7 @@ export default function Footer() {
           <ul>
             <li><a href="/pedidos">Meus pedidos</a></li>
             <li><a href="/trocas-devolucoes">Trocas e devoluções</a></li>
-            <li><a href="/contato">Fale conosco</a></li>
+            <li><a href={`https://wa.me/${EMPRESA.whatsapp}`} target="_blank" rel="noreferrer">Fale conosco no WhatsApp</a></li>
             <li><a href="/termos-de-uso">Termos de uso</a></li>
             <li><a href="/politica-de-privacidade">Política de privacidade</a></li>
           </ul>
