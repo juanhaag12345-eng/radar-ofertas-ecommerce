@@ -536,6 +536,7 @@ footer li a:hover{color:var(--ro-yellow);}
 
 .checkout-page .btn{height:44px; padding:0 20px; border-radius:8px; font-size:13.5px; font-weight:700; border:0; cursor:pointer;}
 .checkout-page .btn-yellow{background:var(--ro-yellow); color:var(--ro-black);}
+.checkout-page .btn-yellow:disabled{opacity:0.4; cursor:not-allowed;}
 .checkout-page .btn-dark{background:var(--ro-black); color:var(--ro-yellow); width:100%; height:48px; margin-top:4px;}
 .checkout-page .btn-dark:disabled{opacity:0.4; cursor:not-allowed;}
 
