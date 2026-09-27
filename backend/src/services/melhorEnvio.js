@@ -179,7 +179,6 @@ async function chamarCalculo({ cepDestino, produtos }) {
     body: JSON.stringify({
       from: { postal_code: process.env.MELHOR_ENVIO_CEP_ORIGEM.replace(/\D/g, '') },
       to: { postal_code: cepDestino.replace(/\D/g, '') },
-      services: SERVICOS,
       products: construirVolumes(produtos),
     }),
   });
