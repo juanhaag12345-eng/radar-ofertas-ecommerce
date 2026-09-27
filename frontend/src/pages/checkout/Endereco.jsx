@@ -232,7 +232,7 @@ onClick={salvarNovoEndereco}
 </div>
 )}
  
-{enderecoSelecionado && (
+{enderecoSelecionado && !mostrarForm && (
 <button className="btn btn-dark" onClick={handleCalcularFrete} disabled={calculando}>
 {calculando ? 'Calculando...' : 'Calcular frete para este endereço'}
 </button>
