@@ -2,7 +2,7 @@ const pool = require('../db');
 const { estimarCaixaParcial } = require('./embalagem');
 
 const BASE_URL = 'https://melhorenvio.com.br';
-const SERVICOS = '1,2,3,4,15,16,17,22,31,32';
+const SERVICOS = '1,2,3,4,12,15,16,17,22,27,31,32,33,34,35';
 
 // Cache em memória do access/refresh token do Melhor Envio. Carregado do banco (se já foi
 // renovado antes) ou das variáveis de ambiente na primeira chamada do processo.
@@ -179,6 +179,7 @@ async function chamarCalculo({ cepDestino, produtos }) {
     body: JSON.stringify({
       from: { postal_code: process.env.MELHOR_ENVIO_CEP_ORIGEM.replace(/\D/g, '') },
       to: { postal_code: cepDestino.replace(/\D/g, '') },
+      services: SERVICOS,
       products: construirVolumes(produtos),
     }),
   });
@@ -215,18 +216,4 @@ async function calcularFrete({ cepDestino, produtos }) {
     }));
 }
 
-// Lista as transportadoras/serviços habilitados na conta do Melhor Envio (uso: depuração).
-async function listarServicosContratados() {
-await carregarTokens();
-const response = await fetch(`${BASE_URL}/api/v2/me/shipment/companies`, {
-headers: {
-Accept: 'application/json',
-Authorization: `Bearer ${accessTokenCache}`,
-'User-Agent': process.env.MELHOR_ENVIO_USER_AGENT,
-},
-});
-const data = await response.json().catch(() => null);
-return { status: response.status, data };
-}
-
-module.exports = { calcularFrete, listarServicosContratados };
+module.exports = { calcularFrete };
