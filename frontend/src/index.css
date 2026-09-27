@@ -756,3 +756,8 @@ footer li a:hover{color:var(--ro-yellow);}
 @media (max-width:600px){
 .pedido-info-extra{grid-template-columns:1fr;}
 }
+
+
+.whatsapp-float{position:fixed; bottom:22px; right:22px; width:58px; height:58px; background:#25D366; color:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(0,0,0,0.25); z-index:999; transition:transform 0.15s ease;}
+.whatsapp-float:hover{transform:scale(1.08);}
+@media (max-width: 600px){.whatsapp-float{bottom:16px; right:16px; width:52px; height:52px;}}
