@@ -156,6 +156,7 @@ nav.cats a:hover{color:var(--ro-yellow);}
 .card .price-old{font-size:11px; color:#8A93A6; text-decoration:line-through; font-family:'Inter';}
 .card .price-new{font-family:'Inter'; font-weight:700; font-size:17px; color:var(--ro-black);}
 .card .price-new small{font-size:11px; font-weight:400;}
+.card .price-unit{font-family:'Inter'; font-weight:700; font-size:11px; color:#B35900; background:var(--ro-cream); display:inline-block; padding:2px 7px; border-radius:5px; margin-top:3px;}
 .card .installments{font-size:10.5px; color:#6B7690; margin-top:2px;}
 .card .radar-found{display:flex; align-items:center; gap:4px; font-size:10px; color:var(--ro-gold); font-weight:700; margin-top:8px;}
 
