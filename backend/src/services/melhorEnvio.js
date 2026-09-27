@@ -215,4 +215,18 @@ async function calcularFrete({ cepDestino, produtos }) {
     }));
 }
 
-module.exports = { calcularFrete };
+// Lista as transportadoras/serviços habilitados na conta do Melhor Envio (uso: depuração).
+async function listarServicosContratados() {
+await carregarTokens();
+const response = await fetch(`${BASE_URL}/api/v2/me/shipment/companies`, {
+headers: {
+Accept: 'application/json',
+Authorization: `Bearer ${accessTokenCache}`,
+'User-Agent': process.env.MELHOR_ENVIO_USER_AGENT,
+},
+});
+const data = await response.json().catch(() => null);
+return { status: response.status, data };
+}
+
+module.exports = { calcularFrete, listarServicosContratados };
