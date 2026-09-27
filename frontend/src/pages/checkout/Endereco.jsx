@@ -102,6 +102,7 @@ const resultado = await calcularFrete(
 items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
 enderecoSelecionado.cep
 );
+resultado.opcoes = [...resultado.opcoes].sort((a, b) => a.valor - b.valor);
 setOpcoesFrete(resultado);
 setFreteSelecionado(resultado.opcoes[0]);
 } catch (err) {
