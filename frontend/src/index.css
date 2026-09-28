@@ -590,6 +590,7 @@ footer li a:hover{color:var(--ro-yellow);}
 .checkout-page .method-card .ic{width:38px; height:38px; border-radius:8px; background:var(--ro-bg-checkout); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;}
 .checkout-page .method-card .txt b{font-size:13.5px; display:block;}
 .checkout-page .method-card .txt span{font-size:11.5px; color:#8A93A6;}
+.checkout-page .method-card .txt{flex:1; min-width:0;}
 .checkout-page .method-card .radio{margin-left:auto; width:20px; height:20px; border-radius:50%; border:2px solid #D6DEE8; flex-shrink:0; position:relative;}
 .checkout-page .method-card.selected .radio{border-color:var(--ro-gold);}
 .checkout-page .method-card.selected .radio::after{content:''; position:absolute; inset:3px; border-radius:50%; background:var(--ro-gold);}
