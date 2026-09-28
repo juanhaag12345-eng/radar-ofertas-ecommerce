@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { enviarEmailConfirmacaoPedido } = require('./email');
  
 function melhorDesconto(descontos, quantidade) {
   const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
@@ -91,12 +92,41 @@ const STATUS_MAP = {
  
 async function atualizarPedidoComPagamento(pedidoId, resultado) {
   const status = STATUS_MAP[resultado.status] || 'pagamento_pendente';
+
+  const { rows: antesRows } = await pool.query('SELECT status FROM pedidos WHERE id = $1', [pedidoId]);
+  const statusAnterior = antesRows[0]?.status;
+
   const { rows } = await pool.query(
     `UPDATE pedidos SET status = $1, gateway_transacao_id = $2, gateway_status = $3, atualizado_em = now()
      WHERE id = $4 RETURNING *`,
     [status, String(resultado.id), resultado.status, pedidoId]
   );
-  return rows[0];
+  const pedido = rows[0];
+
+  if (statusAnterior !== 'pago' && pedido && pedido.status === 'pago') {
+    enviarConfirmacaoPedidoPago(pedido).catch((err) => {
+      console.error('Erro ao preparar e-mail de confirmacao do pedido:', err.message);
+    });
+  }
+
+  return pedido;
+}
+
+async function enviarConfirmacaoPedidoPago(pedido) {
+  const [{ rows: usuarioRows }, { rows: enderecoRows }, { rows: itensRows }] = await Promise.all([
+    pool.query('SELECT nome, email FROM usuarios WHERE id = $1', [pedido.usuario_id]),
+    pool.query('SELECT * FROM enderecos WHERE id = $1', [pedido.endereco_entrega_id]),
+    pool.query(
+      `SELECT ip.quantidade, ip.preco_unitario, ip.subtotal_item, p.nome AS produto_nome
+       FROM itens_pedido ip JOIN produtos p ON p.id = ip.produto_id
+       WHERE ip.pedido_id = $1`,
+      [pedido.id]
+    ),
+  ]);
+  const usuario = usuarioRows[0];
+  const endereco = enderecoRows[0];
+  if (!usuario) return;
+  await enviarEmailConfirmacaoPedido({ pedido, usuario, endereco, itens: itensRows });
 }
  
 module.exports = { criarPedido, atualizarPedidoComPagamento };
