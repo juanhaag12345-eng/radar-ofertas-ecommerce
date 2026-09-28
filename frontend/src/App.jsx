@@ -13,6 +13,7 @@ import MaisBuscados from './pages/MaisBuscados';
 import Cupons from './pages/Cupons';
 import TermosDeUso from './pages/TermosDeUso';
 import PoliticaDePrivacidade from './pages/PoliticaDePrivacidade';
+import PoliticaDeTrocasDevolucoes from './pages/PoliticaDeTrocasDevolucoes';
 import MeusPedidos from './pages/MeusPedidos';
 import Favoritos from './pages/Favoritos';
 import Busca from './pages/Busca';
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/cupons" element={<Cupons />} />
             <Route path="/termos-de-uso" element={<TermosDeUso />} />
             <Route path="/politica-de-privacidade" element={<PoliticaDePrivacidade />} />
+            <Route path="/trocas-devolucoes" element={<PoliticaDeTrocasDevolucoes />} />
             <Route path="/pedidos" element={<MeusPedidos />} />
             <Route path="/favoritos" element={<Favoritos />} />
             <Route path="/busca" element={<Busca />} />
