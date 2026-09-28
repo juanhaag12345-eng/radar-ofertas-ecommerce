@@ -89,6 +89,7 @@ router.post('/cartao', async (req, res) => {
       statusDetail: resultado.status_detail,
     });
   } catch (err) {
+    console.error('[MP] Erro ao processar pagamento com cartao:', err?.cause ?? err);
     await pool.query("UPDATE pedidos SET status = 'cancelado' WHERE id = $1", [pedido.id]);
     res.status(400).json({ erro: 'Pagamento recusado.', detalhe: err.message });
   }
