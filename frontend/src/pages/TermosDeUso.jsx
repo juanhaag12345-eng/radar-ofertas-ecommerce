@@ -18,6 +18,12 @@ export default function TermosDeUso() {
         {EMPRESA.cnpj ? ` CNPJ: ${EMPRESA.cnpj}.` : ''}
       </p>
 
+      {EMPRESA.cnpj && (
+        <p>
+          <b>Identificação legal:</b> {EMPRESA.nomeEmpresarial} — CNPJ {EMPRESA.cnpj} — Endereço: {EMPRESA.enderecoCompleto}.
+        </p>
+      )}
+
       <h2>3. Cadastro e conta do usuário</h2>
       <p>
         Para comprar, favoritar produtos ou acompanhar pedidos, é necessário criar uma conta com
