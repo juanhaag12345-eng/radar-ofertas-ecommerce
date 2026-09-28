@@ -175,7 +175,7 @@ footer ul{list-style:none;}
 footer li{font-size:13px; margin-bottom:9px;}
 footer li a:hover{color:var(--ro-yellow);}
 .footer-bottom{border-top:1px solid var(--ro-line); text-align:center; padding:16px; font-size:11.5px; color:#8A93A6;}
-.foot-badges{display:flex; gap:10px; margin-top:14px;}
+.foot-badges{display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; justify-content:center;}
 .foot-badges span{background:rgba(255,255,255,0.06); font-size:10.5px; padding:6px 10px; border-radius:6px;}
 
 @media (max-width:900px){
@@ -266,7 +266,7 @@ footer li a:hover{color:var(--ro-yellow);}
 /* ---------- CART DRAWER ---------- */
 .overlay{position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:90; opacity:0; pointer-events:none; transition:opacity .25s;}
 .overlay.open{opacity:1; pointer-events:auto;}
-.cart-drawer{position:fixed; top:0; right:0; height:100vh; width:400px; background:var(--ro-cream); z-index:100; transform:translateX(100%); transition:transform .3s ease; display:flex; flex-direction:column;}
+.cart-drawer{position:fixed; top:0; right:0; height:100vh; width:min(400px, 100vw); background:var(--ro-cream); z-index:100; transform:translateX(100%); transition:transform .3s ease; display:flex; flex-direction:column;}
 .cart-drawer.open{transform:translateX(0);}
 .cart-head{background:var(--ro-black); color:#fff; padding:20px 22px; display:flex; align-items:center; justify-content:space-between;}
 .cart-head h3{font-family:'Montserrat'; font-weight:800; font-size:15px; color:var(--ro-yellow);}
@@ -577,8 +577,9 @@ footer li a:hover{color:var(--ro-yellow);}
 @media (max-width:760px){
   .checkout-page .checkout-grid{grid-template-columns:1fr;}
   .checkout-page .field-row, .checkout-page .field-row-3{grid-template-columns:1fr;}
-  .checkout-page .steps{font-size:11px;}
-  .checkout-page .step-sep{width:20px;}
+  .checkout-page .steps{font-size:11px; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; -webkit-overflow-scrolling:touch;}
+  .checkout-page .step{flex-shrink:0; white-space:nowrap;}
+  .checkout-page .step-sep{width:20px; flex-shrink:0;}
 }
 
 /* ---------- PAYMENT METHOD ---------- */
