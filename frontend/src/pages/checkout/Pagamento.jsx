@@ -368,7 +368,7 @@ export default function CheckoutPagamento() {
                     <div className="field">
                       <label>Parcelas</label>
                       <select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
-                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                        {Array.from({ length: Math.max(1, Math.min(6, Math.floor(total / 5))) }, (_, i) => i + 1).map((n) => (
                           <option key={n} value={n}>
                             {n}x de R$ {formatPreco(total / n)} sem juros
                           </option>
