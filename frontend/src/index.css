@@ -653,7 +653,7 @@ footer li a:hover{color:var(--ro-yellow);}
 
 /* ---------- TRUST BAR ---------- */
 .trustbar{background:#fff; border-bottom:1px solid rgba(0,0,0,0.06);}
-.trustbar-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:20px; padding:20px 24px;}
+.trustbar-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:20px; padding:20px 24px;}
 .trustbar-item{display:flex; align-items:center; gap:12px;}
 .trustbar-item svg{width:26px; height:26px; color:var(--ro-gold); flex-shrink:0;}
 .trustbar-item b{display:block; font-size:13px; font-weight:700; color:var(--ro-ink);}
