@@ -24,6 +24,11 @@ import { EMPRESA } from '../constants/empresa';
 function formatPreco(valor) {
 return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+function formatPercentual(valor) {
+const arredondado = Math.round(valor * 100) / 100;
+return String(arredondado).replace('.', ',');
+}
  
 function melhorDesconto(descontos, quantidade) {
 if (!descontos || descontos.length === 0) return 0;
@@ -188,7 +193,7 @@ const temDesconto = produto.preco_promocional != null;
 const precoFinalCents = Math.round(precoFinal * 100) / 100;
 const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
 const percentual = temDesconto
-? Math.round((1 - precoFinalCents / precoOriginalCents) * 100)
+? (1 - precoFinalCents / precoOriginalCents) * 100
 : 0;
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
@@ -197,6 +202,11 @@ const unidadeVenda = produto.modo_venda === 'caixa_fechada' ? 'caixa' : 'unidade
 const descontoQtd = melhorDesconto(produto.descontos, quantidade);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
 const precoUnitario = precoComDesconto / multiplicadorCaixa;
+const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
+const temDescontoTotal = temDesconto || descontoQtd > 0;
+const percentualTotal = temDescontoTotal && precoOriginalCents > 0
+? (1 - precoComDescontoCents / precoOriginalCents) * 100
+: 0;
 const proxima = proximaFaixa(produto.descontos, quantidade);
  
 return (
@@ -216,7 +226,7 @@ return (
 <div className="wrap product-grid">
 <div>
 <div className="gallery-main">
-{temDesconto && <span className="discount-flag">-{percentual}% OFF</span>}
+{temDesconto && <span className="discount-flag">-{formatPercentual(percentual)}% OFF</span>}
 {produto.imagens.length > 0 ? (
 <img src={produto.imagens[imagemAtiva].url} alt={produto.nome} />
 ) : (
@@ -261,8 +271,7 @@ onClick={() => setImagemAtiva(i)}
 )}
 <div className="price-new">
 R$ {formatPreco(precoComDesconto * quantidade)}
-{descontoQtd > 0 && <span className="off">-{descontoQtd}%</span>}
-{descontoQtd === 0 && temDesconto && <span className="off">-{percentual}%</span>}
+{temDescontoTotal && <span className="off">-{formatPercentual(percentualTotal)}%</span>}
 </div>
 {multiplicadorCaixa > 1 && (
 <div className="pix-note">📦 Caixa com {multiplicadorCaixa} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
