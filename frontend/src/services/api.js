@@ -160,3 +160,20 @@ export async function buscarCep(cep) {
   }
   return data;
 }
+
+
+export function getUltimoCep() {
+  try {
+    return localStorage.getItem('ultimoCepFrete') || '';
+  } catch {
+    return '';
+  }
+}
+
+export function salvarUltimoCep(cep) {
+  try {
+    if (cep) localStorage.setItem('ultimoCepFrete', cep);
+  } catch {
+    // ignora
+  }
+}
