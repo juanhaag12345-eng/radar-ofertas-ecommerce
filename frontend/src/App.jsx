@@ -24,6 +24,7 @@ import CheckoutPagamento from './pages/checkout/Pagamento';
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminLayout from './components/admin/AdminLayout';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminAnalytics from './pages/admin/AdminAnalytics';
 import AdminProdutos from './pages/admin/AdminProdutos';
 import AdminCategorias from './pages/admin/AdminCategorias';
 import AdminPedidos from './pages/admin/AdminPedidos';
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
+          <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="produtos" element={<AdminProdutos />} />
               <Route path="categorias" element={<AdminCategorias />} />
               <Route path="pedidos" element={<AdminPedidos />} />
