@@ -32,6 +32,11 @@ export default function CheckoutPagamento() {
   const [cpf, setCpf] = useState('');
   const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
   const [parcelas, setParcelas] = useState(1);
+  const [installmentOptions, setInstallmentOptions] = useState([]);
+  const [paymentMethodId, setPaymentMethodId] = useState(null);
+  const [issuerId, setIssuerId] = useState(null);
+  const [carregandoParcelas, setCarregandoParcelas] = useState(false);
+  const mpRef = useRef(null);
 
   const [etapa, setEtapa] = useState('form'); // form | processando | pix-aguardando | cartao-pendente | boleto-gerado | success | failure
   const [erro, setErro] = useState('');
@@ -40,6 +45,53 @@ export default function CheckoutPagamento() {
 
   const valorFrete = Number(frete?.valor || 0);
   const total = subtotal - desconto + valorFrete;
+
+  const numeroCartaoDigitos = apenasNumeros(cartao.numero);
+  const cartaoBin = numeroCartaoDigitos.slice(0, 6);
+
+  function getMp() {
+    if (!mpRef.current) {
+      mpRef.current = new window.MercadoPago(import.meta.env.VITE_MERCADOPAGO_PUBLIC_KEY, { locale: 'pt-BR' });
+    }
+    return mpRef.current;
+  }
+
+  useEffect(() => {
+    if (cartaoBin.length < 6) {
+      setInstallmentOptions([]);
+      setPaymentMethodId(null);
+      setIssuerId(null);
+      return;
+    }
+    let cancelado = false;
+    setCarregandoParcelas(true);
+    const mp = getMp();
+    Promise.all([
+      mp.getPaymentMethods({ bin: cartaoBin }),
+      mp.getInstallments({ bin: cartaoBin, amount: String(total) }),
+    ])
+      .then(([metodosResp, parcelasResp]) => {
+        if (cancelado) return;
+        setPaymentMethodId(metodosResp.results?.[0]?.id || null);
+        const opcoes = parcelasResp?.[0]?.payer_costs || [];
+        setInstallmentOptions(opcoes);
+        setIssuerId(parcelasResp?.[0]?.issuer?.id || null);
+        setParcelas((atual) => (opcoes.some((o) => o.installments === atual) ? atual : opcoes[0]?.installments || 1));
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setInstallmentOptions([]);
+          setPaymentMethodId(null);
+          setIssuerId(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelado) setCarregandoParcelas(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [cartaoBin, total]);
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -97,35 +149,32 @@ export default function CheckoutPagamento() {
   async function pagarComCartao(e) {
     e.preventDefault();
     setErro('');
+    if (!paymentMethodId) {
+      setErro('Não foi possível identificar a bandeira do cartão.');
+      return;
+    }
     setEtapa('processando');
     try {
       const [mes, ano] = cartao.validade.split('/').map((s) => s.trim());
       const numeroCartao = apenasNumeros(cartao.numero);
-      const mp = new window.MercadoPago(import.meta.env.VITE_MERCADOPAGO_PUBLIC_KEY, { locale: 'pt-BR' });
+      const mp = getMp();
 
-      const [tokenResp, metodosResp] = await Promise.all([
-        mp.createCardToken({
-          cardNumber: numeroCartao,
-          cardholderName: cartao.nome,
-          cardExpirationMonth: mes,
-          cardExpirationYear: ano?.length === 2 ? `20${ano}` : ano,
-          securityCode: cartao.cvv,
-          identificationType: 'CPF',
-          identificationNumber: apenasNumeros(cpf),
-        }),
-        mp.getPaymentMethods({ bin: numeroCartao.slice(0, 6) }),
-      ]);
-
-      const paymentMethodId = metodosResp.results?.[0]?.id;
-      if (!paymentMethodId) {
-        throw new Error('Não foi possível identificar a bandeira do cartão.');
-      }
+      const tokenResp = await mp.createCardToken({
+        cardNumber: numeroCartao,
+        cardholderName: cartao.nome,
+        cardExpirationMonth: mes,
+        cardExpirationYear: ano?.length === 2 ? `20${ano}` : ano,
+        securityCode: cartao.cvv,
+        identificationType: 'CPF',
+        identificationNumber: apenasNumeros(cpf),
+      });
 
       const res = await pagarCartao({
         ...dadosBase(),
         token: tokenResp.id,
         installments: parcelas,
         paymentMethodId,
+        issuerId,
       });
       setResultado(res);
 
@@ -367,12 +416,25 @@ export default function CheckoutPagamento() {
                     </div>
                     <div className="field">
                       <label>Parcelas</label>
-                      <select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
-                        {Array.from({ length: Math.max(1, Math.min(6, Math.floor(total / 5))) }, (_, i) => i + 1).map((n) => (
-                          <option key={n} value={n}>
-                            {n}x de R$ {formatPreco(total / n)} sem juros
+                      <select
+                        value={parcelas}
+                        onChange={(e) => setParcelas(Number(e.target.value))}
+                        disabled={carregandoParcelas || installmentOptions.length === 0}
+                      >
+                        {installmentOptions.length === 0 ? (
+                          <option value={1}>
+                            {carregandoParcelas ? 'Calculando parcelas...' : 'Digite o número do cartão'}
                           </option>
-                        ))}
+                        ) : (
+                          installmentOptions.map((opt) => (
+                            <option key={opt.installments} value={opt.installments}>
+                              {opt.installments}x de R$ {formatPreco(opt.installment_amount)}
+                              {opt.installment_rate > 0
+                                ? ` (com juros — total R$ ${formatPreco(opt.total_amount)})`
+                                : ' sem juros'}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <button className="btn-primary" type="submit" disabled={!cpf}>
