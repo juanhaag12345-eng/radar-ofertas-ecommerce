@@ -67,6 +67,10 @@ export function login(dados) {
   return post('/auth/login', dados);
 }
 
+export function confirmarEmail(token) {
+  return post('/auth/confirmar-email', { token });
+}
+
 export function getMe() {
   return request('/auth/me');
 }
