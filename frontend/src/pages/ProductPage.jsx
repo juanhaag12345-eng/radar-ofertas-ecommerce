@@ -8,6 +8,9 @@ verificarFavorito,
 adicionarFavorito,
 removerFavorito,
 registrarEvento,
+calcularFrete,
+getUltimoCep,
+salvarUltimoCep,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useUser } from '../context/UserContext';
@@ -51,6 +54,10 @@ const [quantidade, setQuantidade] = useState(1);
 const [tab, setTab] = useState('desc');
 const [imagemAtiva, setImagemAtiva] = useState(0);
 const [favoritado, setFavoritado] = useState(false);
+const [cepFrete, setCepFrete] = useState(() => getUltimoCep());
+const [calculandoFrete, setCalculandoFrete] = useState(false);
+const [resultadoFrete, setResultadoFrete] = useState(null);
+const [erroFrete, setErroFrete] = useState('');
  
 useEffect(() => {
 setProduto(null);
@@ -105,6 +112,27 @@ navigate('/checkout/endereco');
 function adicionarAoCarrinho() {
 addItem(produto, quantidade);
 showToast(`${produto.nome} adicionado ao carrinho`);
+}
+
+async function calcularFreteProduto() {
+const cepLimpo = cepFrete.replace(/\D/g, '');
+if (cepLimpo.length !== 8) {
+setErroFrete('Digite um CEP válido (8 dígitos).');
+setResultadoFrete(null);
+return;
+}
+setCalculandoFrete(true);
+setErroFrete('');
+try {
+const resp = await calcularFrete([{ produtoId: produto.id, quantidade }], cepLimpo);
+setResultadoFrete(resp);
+salvarUltimoCep(cepLimpo);
+} catch (err) {
+setErroFrete(err.message || 'Não foi possível calcular o frete agora.');
+setResultadoFrete(null);
+} finally {
+setCalculandoFrete(false);
+}
 }
  
 if (naoEncontrado) {
@@ -257,6 +285,47 @@ ou 2x de R$ {formatPreco((precoComDesconto * quantidade) / 2)} sem juros
 )}
 </div>
  
+<div className="pix-note" style={{ marginBottom: '10px' }}>
+🚚 Despachado em até 1-2 dias úteis após a confirmação do pedido
+</div>
+
+<div style={{ marginBottom: '16px' }}>
+<div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+<input
+type="text"
+placeholder="Seu CEP"
+value={cepFrete}
+onChange={(e) => setCepFrete(e.target.value)}
+maxLength={9}
+style={{
+flex: '1 1 140px', padding: '10px 12px', borderRadius: '8px',
+border: '1px solid #D8DEE9', fontSize: '13px',
+}}
+/>
+<button
+type="button"
+className="btn-secondary"
+onClick={calcularFreteProduto}
+disabled={calculandoFrete}
+style={{ padding: '10px 16px' }}
+>
+{calculandoFrete ? 'Calculando...' : 'Calcular frete'}
+</button>
+</div>
+{erroFrete && (
+<p style={{ color: '#C0392B', fontSize: '12.5px', marginTop: '6px' }}>{erroFrete}</p>
+)}
+{resultadoFrete && (
+<div style={{ marginTop: '8px' }}>
+{resultadoFrete.opcoes.map((op) => (
+<div key={op.id} className="pix-note" style={{ fontSize: '12.5px' }}>
+📦 {op.transportadora}: R$ {formatPreco(op.valor)} — até {op.prazo} dia(s) útil(eis)
+</div>
+))}
+</div>
+)}
+</div>
+
 {proxima && (
 <div
 style={{
