@@ -185,8 +185,10 @@ const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produ
 const precoFinal = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
 const precoOriginalFinal = Number(produto.preco_original) * multiplicadorCaixa;
 const temDesconto = produto.preco_promocional != null;
+const precoFinalCents = Math.round(precoFinal * 100) / 100;
+const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
 const percentual = temDesconto
-? Math.round((1 - produto.preco_promocional / produto.preco_original) * 100)
+? Math.round((1 - precoFinalCents / precoOriginalCents) * 100)
 : 0;
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
