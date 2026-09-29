@@ -16,24 +16,9 @@ function melhorDesconto(descontos, quantidade) {
   return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
 }
 
-function multiplicadorDescontoQtd(descontos, quantidade) {
-  if (!descontos || descontos.length === 0) return 1;
-  const ordenados = [...descontos].sort((a, b) => Number(a.quantidade_minima) - Number(b.quantidade_minima));
-  let anteriorPercentual = 0;
-  let multiplicador = 1;
-  for (const d of ordenados) {
-    if (quantidade >= Number(d.quantidade_minima)) {
-      const incremento = Number(d.desconto_percentual) - anteriorPercentual;
-      if (incremento > 0) multiplicador *= (1 - incremento / 100);
-      anteriorPercentual = Number(d.desconto_percentual);
-    }
-  }
-  return multiplicador;
-}
-
 export function precoComDescontoQtd(item) {
-  const multiplicador = multiplicadorDescontoQtd(item.descontos, item.quantidade);
-  return item.preco * multiplicador;
+  const desconto = melhorDesconto(item.descontos, item.quantidade);
+  return item.preco * (1 - desconto / 100);
 }
 
 export function CartProvider({ children }) {
