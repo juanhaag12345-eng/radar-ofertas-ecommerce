@@ -134,6 +134,12 @@ setResultadoFrete(null);
 setCalculandoFrete(false);
 }
 }
+
+useEffect(() => {
+if (resultadoFrete) {
+calcularFreteProduto();
+}
+}, [quantidade]);
  
 if (naoEncontrado) {
 return (
