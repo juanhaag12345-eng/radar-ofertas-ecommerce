@@ -5,7 +5,10 @@ import { getAdminMe } from '../../services/adminApi';
 const ITENS_NAV = [
   {
     grupo: 'Visão geral',
-    itens: [{ to: '/admin', label: 'Dashboard', fim: true }],
+    itens: [
+{ to: '/admin', label: 'Dashboard', fim: true },
+{ to: '/admin/analytics', label: 'Analytics' },
+],
   },
   {
     grupo: 'Catálogo',
