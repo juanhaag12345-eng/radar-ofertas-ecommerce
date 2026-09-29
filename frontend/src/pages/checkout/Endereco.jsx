@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart, precoComDescontoQtd } from '../../context/CartContext';
-import { getEnderecos, criarEndereco, calcularFrete, buscarCep } from '../../services/api';
+import { getEnderecos, criarEndereco, calcularFrete, buscarCep, getUltimoCep, salvarUltimoCep } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
  
@@ -44,9 +44,20 @@ if (lista.length > 0) {
 setEnderecoSelecionado(lista.find((e) => e.padrao) || lista[0]);
 } else {
 setMostrarForm(true);
+const cepSalvo = getUltimoCep();
+if (cepSalvo) {
+setNovoEndereco((atual) => ({ ...atual, cep: cepSalvo }));
+handleBuscarCep(cepSalvo);
+}
 }
 });
 }, []);
+
+useEffect(() => {
+if (enderecoSelecionado && !opcoesFrete && !calculando) {
+handleCalcularFrete();
+}
+}, [enderecoSelecionado]);
  
 async function handleBuscarCep(cep) {
 setErroCep('');
@@ -105,6 +116,7 @@ enderecoSelecionado.cep
 resultado.opcoes = [...resultado.opcoes].sort((a, b) => a.valor - b.valor);
 setOpcoesFrete(resultado);
 setFreteSelecionado(resultado.opcoes[0]);
+salvarUltimoCep(enderecoSelecionado.cep);
 } catch (err) {
 setErroFrete(err.message);
 } finally {
@@ -331,6 +343,7 @@ onClick={irParaPagamento}
 >
 Ir para o pagamento
 </button>
+<div className="trust-mini">🚚 Despacho do pedido em até 1-2 dias úteis</div>
 <div className="trust-mini">🔒 Seus dados estão protegidos</div>
 </div>
 </div>
