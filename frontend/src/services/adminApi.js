@@ -54,6 +54,18 @@ export function getAdminDashboard(periodo) {
   return request(periodo ? `/admin/dashboard?periodo=${periodo}` : '/admin/dashboard');
 }
  
+export function getAdminAnalytics(periodo) {
+return request(periodo ? `/admin/analytics?periodo=${periodo}` : '/admin/analytics');
+}
+
+export function getAdminContas({ busca, pagina } = {}) {
+const params = new URLSearchParams();
+if (busca) params.set('busca', busca);
+if (pagina) params.set('pagina', pagina);
+const query = params.toString();
+return request(`/admin/analytics/contas${query ? `?${query}` : ''}`);
+}
+
 export function getAdminCategorias() {
   return request('/admin/categorias');
 }
