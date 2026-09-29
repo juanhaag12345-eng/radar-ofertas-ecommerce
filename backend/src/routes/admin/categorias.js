@@ -47,4 +47,31 @@ router.put('/:id', async (req, res) => {
   res.json(rows[0]);
 });
 
+router.delete('/:id', async (req, res) => {
+try {
+const { rowCount } = await pool.query('DELETE FROM categorias WHERE id = $1', [req.params.id]);
+if (rowCount === 0) {
+return res.status(404).json({ erro: 'Categoria não encontrada.' });
+}
+return res.status(204).send();
+} catch (err) {
+if (err.code === '23503') {
+const { rows } = await pool.query(
+"UPDATE categorias SET status = 'pausada' WHERE id = $1 RETURNING *",
+[req.params.id]
+);
+if (rows.length === 0) {
+return res.status(404).json({ erro: 'Categoria não encontrada.' });
+}
+return res.json({
+excluida: false,
+pausada: true,
+aviso: 'Esta categoria tem produtos cadastrados, então não pode ser excluída — ela foi pausada e não aparece mais na loja.',
+categoria: rows[0],
+});
+}
+throw err;
+}
+});
+
 module.exports = router;
