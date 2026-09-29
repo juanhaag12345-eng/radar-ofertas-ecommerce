@@ -8,8 +8,10 @@ export default function ProductCard({ produto }) {
   const precoOriginalFinal = produto.preco_original * multiplicadorCaixa;
 const precoUnitario = precoFinal / multiplicadorCaixa;
   const temDesconto = produto.preco_promocional != null;
+  const precoFinalCents = Math.round(precoFinal * 100) / 100;
+  const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
   const percentualDesconto = temDesconto
-    ? Math.round((1 - produto.preco_promocional / produto.preco_original) * 100)
+    ? Math.round((1 - precoFinalCents / precoOriginalCents) * 100)
     : 0;
 
   return (
