@@ -54,7 +54,7 @@ router.post('/pix', async (req, res) => {
 });
 
 router.post('/cartao', async (req, res) => {
-  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId } = req.body;
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId, issuerId } = req.body;
 
   let pedido;
   try {
@@ -69,6 +69,7 @@ router.post('/cartao', async (req, res) => {
         transaction_amount: Number(pedido.valor_total),
         token,
         payment_method_id: paymentMethodId,
+        ...(issuerId ? { issuer_id: Number(issuerId) } : {}),
         description: `Pedido ${pedido.numero} — Radar Ofertas`,
         installments: Number(installments) || 1,
         payer: {
