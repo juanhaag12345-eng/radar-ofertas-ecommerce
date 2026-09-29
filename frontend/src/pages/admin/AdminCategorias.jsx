@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getAdminCategorias, criarAdminCategoria, atualizarAdminCategoria } from '../../services/adminApi';
+import { getAdminCategorias, criarAdminCategoria, atualizarAdminCategoria, excluirAdminCategoria } from '../../services/adminApi';
 import CategoryIcon, { CATEGORY_ICONS } from '../../components/CategoryIcon';
 
 const CATEGORIA_VAZIA = { nome: '', icone: CATEGORY_ICONS[0].key, status: 'ativa', ordem_exibicao: 0 };
@@ -54,7 +54,18 @@ export default function AdminCategorias() {
     }
   }
 
-  const categoriasFiltradas = categorias.filter((c) =>
+  async function excluir(categoria) {
+const confirmado = window.confirm(`Excluir a categoria "${categoria.nome}"? Essa ação não pode ser desfeita.`);
+if (!confirmado) return;
+
+const resultado = await excluirAdminCategoria(categoria.id);
+if (resultado?.pausada) {
+window.alert(resultado.aviso);
+}
+carregar();
+}
+
+const categoriasFiltradas = categorias.filter((c) =>
     c.nome.toLowerCase().includes(busca.toLowerCase())
   );
 
@@ -106,6 +117,9 @@ export default function AdminCategorias() {
                   <td>
                     <button className="admin-icon-btn" onClick={() => abrirEdicao(categoria)} aria-label="Editar">
                       ✏️
+                    </button>
+          <button className="admin-icon-btn" onClick={() => excluir(categoria)} aria-label="Excluir">
+                      🗑️
                     </button>
                   </td>
                 </tr>
