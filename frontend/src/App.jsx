@@ -4,6 +4,7 @@ import { UserProvider } from './context/UserContext';
 import { ToastProvider } from './context/ToastContext';
 import CartDrawer from './components/CartDrawer';
 import WhatsAppButton from './components/WhatsAppButton';
+import AnalyticsTracker from './components/AnalyticsTracker';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import ProductPage from './pages/ProductPage';
@@ -66,6 +67,7 @@ export default function App() {
           </Routes>
           {!ehAdmin && <CartDrawer />}
           {!ehAdmin && <WhatsAppButton />}
+          {!ehAdmin && <AnalyticsTracker />}
         </ToastProvider>
       </CartProvider>
     </UserProvider>
