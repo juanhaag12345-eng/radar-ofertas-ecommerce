@@ -235,7 +235,6 @@ R$ {formatPreco(precoComDesconto * quantidade)}
 <div className="installments">
 ou 2x de R$ {formatPreco((precoComDesconto * quantidade) / 2)} sem juros
 </div>
-<div className="pix-note">💰 R$ {formatPreco(precoComDesconto * quantidade * 0.95)} no Pix (5% off)</div>
 {descontoQtd > 0 && (
 <div className="pix-note" style={{ color: 'var(--ro-green)' }}>
 🎉 Você está economizando {descontoQtd}% comprando {quantidade} {unidadeVenda}s
