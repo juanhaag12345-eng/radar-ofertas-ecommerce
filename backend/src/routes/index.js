@@ -35,9 +35,9 @@ router.use('/admin/categorias', adminCategorias);
 router.use('/admin/produtos', adminProdutos);
 router.use('/admin/cupons', adminCupons);
 router.use('/admin/pedidos', adminPedidos);
-routerrouter.use('/admin/config', adminConfig);
+router.use('/admin/dashboard', adminDashboard);
+router.use('/admin/config', adminConfig);
 router.use('/analytics', analytics);
 router.use('/admin/analytics', adminAnalytics);
-router.use('/admin/config', adminConfig);
 
 module.exports = router;
