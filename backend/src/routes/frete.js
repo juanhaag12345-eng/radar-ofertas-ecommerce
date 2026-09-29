@@ -10,6 +10,21 @@ function melhorDesconto(descontos, quantidade) {
   return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
 }
 
+function multiplicadorDescontoQtd(descontos, quantidade) {
+  if (!descontos || descontos.length === 0) return 1;
+  const ordenados = [...descontos].sort((a, b) => Number(a.quantidade_minima) - Number(b.quantidade_minima));
+  let anteriorPercentual = 0;
+  let multiplicador = 1;
+  for (const d of ordenados) {
+    if (quantidade >= Number(d.quantidade_minima)) {
+      const incremento = Number(d.desconto_percentual) - anteriorPercentual;
+      if (incremento > 0) multiplicador *= (1 - incremento / 100);
+      anteriorPercentual = Number(d.desconto_percentual);
+    }
+  }
+  return multiplicador;
+}
+
 router.post('/calcular', async (req, res) => {
   const { itens, cep } = req.body;
 
@@ -41,8 +56,9 @@ router.post('/calcular', async (req, res) => {
 
     const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
-    const desconto = melhorDesconto(descontosProduto, item.quantidade);
-    const preco = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa * (1 - desconto / 100);
+    const multiplicadorQtd = multiplicadorDescontoQtd(descontosProduto, item.quantidade);
+
+    const preco = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa * multiplicadorQtd;
     subtotal += preco * item.quantidade;
     produtosComQuantidade.push({ ...produto, quantidade: item.quantidade });
 
