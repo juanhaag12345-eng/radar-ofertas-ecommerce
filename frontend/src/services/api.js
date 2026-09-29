@@ -123,6 +123,35 @@ export function removerFavorito(produtoId) {
   return del(`/favoritos/${produtoId}`);
 }
 
+function getSessaoId() {
+  try {
+    let id = localStorage.getItem('sessaoId');
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem('sessaoId', id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+function getDispositivo() {
+  return /Mobi|Android/i.test(navigator.userAgent) ? 'mobile' : 'desktop';
+}
+
+export function registrarEvento(tipo, extras = {}) {
+  const sessaoId = getSessaoId();
+  if (!sessaoId) return;
+  post('/analytics/evento', {
+    tipo,
+    sessaoId,
+    pagina: window.location.pathname,
+    dispositivo: getDispositivo(),
+    ...extras,
+  }).catch(() => {});
+}
+
 export async function buscarCep(cep) {
   const response = await fetch(`https://viacep.com.br/ws/${cep.replace(/\D/g, '')}/json/`);
   const data = await response.json();
