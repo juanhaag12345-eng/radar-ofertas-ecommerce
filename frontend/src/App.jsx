@@ -7,6 +7,7 @@ import WhatsAppButton from './components/WhatsAppButton';
 import AnalyticsTracker from './components/AnalyticsTracker';
 import Home from './pages/Home';
 import Login from './pages/Login';
+import ConfirmarEmail from './pages/ConfirmarEmail';
 import ProductPage from './pages/ProductPage';
 import Categoria from './pages/Categoria';
 import OfertasDoDia from './pages/OfertasDoDia';
@@ -41,6 +42,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/confirmar-email" element={<ConfirmarEmail />} />
             <Route path="/produto/:id" element={<ProductPage />} />
             <Route path="/categoria/:id" element={<Categoria />} />
             <Route path="/ofertas-do-dia" element={<OfertasDoDia />} />
