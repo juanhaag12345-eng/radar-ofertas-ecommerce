@@ -37,6 +37,21 @@ if (aplicaveis.length === 0) return 0;
 return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
 }
  
+function multiplicadorDescontoQtd(descontos, quantidade) {
+if (!descontos || descontos.length === 0) return 1;
+const ordenados = [...descontos].sort((a, b) => Number(a.quantidade_minima) - Number(b.quantidade_minima));
+let anteriorPercentual = 0;
+let multiplicador = 1;
+for (const d of ordenados) {
+if (quantidade >= Number(d.quantidade_minima)) {
+const incremento = Number(d.desconto_percentual) - anteriorPercentual;
+if (incremento > 0) multiplicador *= (1 - incremento / 100);
+anteriorPercentual = Number(d.desconto_percentual);
+}
+}
+return multiplicador;
+}
+ 
 function proximaFaixa(descontos, quantidade) {
 if (!descontos || descontos.length === 0) return null;
 const futuras = descontos
@@ -200,7 +215,9 @@ const mediaNota = avaliacoes.length
 : 0;
 const unidadeVenda = produto.modo_venda === 'caixa_fechada' ? 'caixa' : 'unidade';
 const descontoQtd = melhorDesconto(produto.descontos, quantidade);
-const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
+const multiplicadorQtd = multiplicadorDescontoQtd(produto.descontos, quantidade);
+const percentualQtdEfetivo = (1 - multiplicadorQtd) * 100;
+const precoComDesconto = precoFinal * multiplicadorQtd;
 const precoUnitario = precoComDesconto / multiplicadorCaixa;
 const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
 const temDescontoTotal = temDesconto || descontoQtd > 0;
@@ -284,7 +301,7 @@ ou 2x de R$ {formatPreco((precoComDesconto * quantidade) / 2)} sem juros
 </div>
 {descontoQtd > 0 && (
 <div className="pix-note" style={{ color: 'var(--ro-green)' }}>
-🎉 Você está economizando {descontoQtd}% comprando {quantidade} {unidadeVenda}s
+🎉 Você está economizando {formatPercentual(percentualQtdEfetivo)}% comprando {quantidade} {unidadeVenda}s
 </div>
 )}
 </div>
