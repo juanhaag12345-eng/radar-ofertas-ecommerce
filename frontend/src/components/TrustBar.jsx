@@ -1,17 +1,5 @@
 const ITENS = [
   {
-    titulo: 'Frete grátis',
-    texto: 'Em compras acima de R$ 99',
-    icon: (
-      <>
-        <rect x="1.5" y="7" width="13" height="9" rx="1.5" />
-        <path d="M14.5 10h4l3.5 3.5V16h-7.5" />
-        <circle cx="6.5" cy="18.5" r="2" />
-        <circle cx="17.5" cy="18.5" r="2" />
-      </>
-    ),
-  },
-  {
     titulo: 'Compra 100% segura',
     texto: 'Seus dados sempre protegidos',
     icon: (
