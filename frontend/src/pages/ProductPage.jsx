@@ -7,6 +7,7 @@ getAvaliacoes,
 verificarFavorito,
 adicionarFavorito,
 removerFavorito,
+registrarEvento,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useUser } from '../context/UserContext';
@@ -63,6 +64,7 @@ getProduto(id)
 .then((data) => {
 setProduto(data);
 getProdutos({ categoria_id: data.categoria_id, excluir_id: data.id }).then(setRelacionados);
+registrarEvento('view_produto', { produtoId: data.id });
 })
 .catch(() => setNaoEncontrado(true));
  
