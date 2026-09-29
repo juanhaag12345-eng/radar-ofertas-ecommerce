@@ -78,6 +78,10 @@ export function atualizarAdminCategoria(id, dados) {
   return put(`/admin/categorias/${id}`, dados);
 }
  
+export function excluirAdminCategoria(id) {
+return del(`/admin/categorias/${id}`);
+}
+
 export function getAdminProdutos() {
   return request('/admin/produtos');
 }
