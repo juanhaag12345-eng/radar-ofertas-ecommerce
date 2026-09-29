@@ -291,6 +291,35 @@ ou 2x de R$ {formatPreco((precoComDesconto * quantidade) / 2)} sem juros
 )}
 </div>
  
+{proxima && (
+<div
+style={{
+display: 'inline-flex', alignItems: 'center', gap: '8px',
+background: 'rgba(255,122,0,0.12)', border: '1px solid var(--ro-yellow)',
+color: '#B35900', fontSize: '12.5px', padding: '8px 14px', borderRadius: '20px',
+fontWeight: 700, marginBottom: '16px',
+}}
+>
+🎯 Compre mais {Number(proxima.quantidade_minima) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
+</div>
+)}
+ 
+{produto.descontos && produto.descontos.length > 0 && (
+<div className="trust-badges" style={{ marginBottom: '16px' }}>
+<div style={{ fontWeight: 700, marginBottom: '4px' }}>💰 Compre mais e economize</div>
+{produto.descontos.map((d) => (
+<div
+key={d.id}
+style={descontoQtd === Number(d.desconto_percentual) ? { color: 'var(--ro-green)', fontWeight: 700 } : undefined}
+>
+A partir de {d.quantidade_minima} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
+</div>
+))}
+</div>
+)}
+ 
+
+
 <div className="pix-note" style={{ marginBottom: '10px' }}>
 🚚 Despachado em até 1-2 dias úteis após a confirmação do pedido
 </div>
@@ -332,33 +361,6 @@ style={{ padding: '10px 16px' }}
 )}
 </div>
 
-{proxima && (
-<div
-style={{
-display: 'inline-flex', alignItems: 'center', gap: '8px',
-background: 'rgba(255,122,0,0.12)', border: '1px solid var(--ro-yellow)',
-color: '#B35900', fontSize: '12.5px', padding: '8px 14px', borderRadius: '20px',
-fontWeight: 700, marginBottom: '16px',
-}}
->
-🎯 Compre mais {Number(proxima.quantidade_minima) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
-</div>
-)}
- 
-{produto.descontos && produto.descontos.length > 0 && (
-<div className="trust-badges" style={{ marginBottom: '16px' }}>
-<div style={{ fontWeight: 700, marginBottom: '4px' }}>💰 Compre mais e economize</div>
-{produto.descontos.map((d) => (
-<div
-key={d.id}
-style={descontoQtd === Number(d.desconto_percentual) ? { color: 'var(--ro-green)', fontWeight: 700 } : undefined}
->
-A partir de {d.quantidade_minima} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
-</div>
-))}
-</div>
-)}
- 
 <div className="action-row">
 <button className="btn-secondary" onClick={adicionarAoCarrinho}>
 Adicionar ao carrinho
