@@ -2,6 +2,11 @@ function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function formatPercentual(valor) {
+  const arredondado = Math.round(valor * 100) / 100;
+  return String(arredondado).replace('.', ',');
+}
+
 export default function ProductCard({ produto }) {
   const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
   const precoFinal = (produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
@@ -11,14 +16,14 @@ const precoUnitario = precoFinal / multiplicadorCaixa;
   const precoFinalCents = Math.round(precoFinal * 100) / 100;
   const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
   const percentualDesconto = temDesconto
-    ? Math.round((1 - precoFinalCents / precoOriginalCents) * 100)
+    ? (1 - precoFinalCents / precoOriginalCents) * 100
     : 0;
 
   return (
     <a className="card" href={`/produto/${produto.id}`}>
       <div className="thumb">
         {produto.imagem_capa ? <img src={produto.imagem_capa} alt={produto.nome} /> : '🛒'}
-        {temDesconto && <span className="discount">-{percentualDesconto}%</span>}
+        {temDesconto && <span className="discount">-{formatPercentual(percentualDesconto)}%</span>}
         <div className="fav">♡</div>
       </div>
       <div className="body">
