@@ -92,7 +92,7 @@ function SignupForm({ onSwitchTab }) {
 const navigate = useNavigate();
 const [searchParams] = useSearchParams();
 const { recarregar } = useUser();
-const [form, setForm] = useState({ nome: '', email: '', telefone: '', senha: '', confirmarSenha: '' });
+const [form, setForm] = useState({ nome: '', email: '', telefone: '', cpf: '', senha: '', confirmarSenha: '' });
 const [erro, setErro] = useState('');
 const [carregando, setCarregando] = useState(false);
 const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -155,6 +155,15 @@ placeholder="(00) 00000-0000"
 value={form.telefone}
 onChange={(e) => setForm({ ...form, telefone: e.target.value })}
 />
+</div>
+<div className="field">
+  <label>CPF (opcional)</label>
+  <input
+    type="text"
+    placeholder="000.000.000-00"
+    value={form.cpf}
+    onChange={(e) => setForm({ ...form, cpf: e.target.value })}
+  />
 </div>
 <div className="field-row">
 <div className="field">
