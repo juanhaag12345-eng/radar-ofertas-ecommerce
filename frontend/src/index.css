@@ -44,7 +44,7 @@ header.main .wrap{display:flex; align-items:center; gap:28px; height:82px;}
 .search-bar form{display:flex; width:100%; height:100%; border-radius:6px; overflow:hidden;}
 .search-bar input{flex:1; min-width:0; border:0; outline:0; padding:0 16px; font-size:14px; font-family:'Inter'; background:#fff; color:var(--ro-ink);}
 .search-bar input::placeholder{color:#8A93A6;}
-.search-bar button{width:52px; flex-shrink:0; background:var(--ro-yellow); border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--ro-black);}
+.search-bar form button{width:52px; flex-shrink:0; background:var(--ro-yellow); border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--ro-black);}
 
 .search-bar-mobile{display:none; padding:10px 0; background:var(--ro-black);}
 .search-bar-mobile .search-bar{border-width:1.5px;}
