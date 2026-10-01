@@ -64,6 +64,8 @@ export function CartProvider({ children }) {
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,
           quantidade,
           tipoVenda: modoEfetivo,
+          unidadesPorCaixa: Number(produto.unidades_por_caixa) || 0,
+          produtoModoVenda: produto.modo_venda,
         },
       ]
     })
