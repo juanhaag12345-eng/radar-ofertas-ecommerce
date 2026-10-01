@@ -31,3 +31,15 @@ export function precoItem(produto, tipoVenda) {
   const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
   return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
 }
+
+// Converte a quantidade comprada pra base de comparacao dos descontos por quantidade
+// (produto_descontos_quantidade.quantidade_minima). Veja a explicacao completa na
+// versao do backend (services/precificacao.js) -- essa e a mesma regra espelhada aqui.
+export function quantidadeParaDesconto(produto, quantidade, modoEfetivo) {
+  if (modoEfetivo === 'caixa_fechada') return quantidade
+  if (produto.modo_venda === 'ambos') {
+    const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
+    if (unidadesPorCaixa > 0) return Math.floor(quantidade / unidadesPorCaixa)
+  }
+  return quantidade
+}
