@@ -1,5 +1,6 @@
 const pool = require('../db');
 const { enviarEmailConfirmacaoPedido } = require('./email');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } = require('./precificacao');
  
 function melhorDesconto(descontos, quantidade) {
   const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
@@ -22,14 +23,15 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
   const itensDetalhados = itens.map((item) => {
     const produto = produtos.find((p) => p.id === item.produtoId);
     if (!produto) throw new Error(`Produto ${item.produtoId} não encontrado.`);
-    const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
-    const precoBase = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
+    const modoEfetivo = modoVendaEfetivo(produto, item.tipoVenda);
+    const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
+    const precoBase = precoUnitarioBase(produto, modoEfetivo) * multiplicador;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, item.quantidade);
     const precoUnitario = precoBase * (1 - desconto / 100);
-    const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicadorCaixa : null;
+    const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicador : null;
     subtotal += precoUnitario * item.quantidade;
-    return { produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoCustoUnitario };
+    return { produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoCustoUnitario, tipoVenda: modoEfetivo };
   });
  
   let desconto = 0;
@@ -69,9 +71,9 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
  
   for (const item of itensDetalhados) {
     await pool.query(
-      `INSERT INTO itens_pedido (pedido_id, produto_id, quantidade, preco_unitario, preco_custo_unitario, subtotal_item)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
-      [pedido.id, item.produtoId, item.quantidade, item.precoUnitario, item.precoCustoUnitario, item.precoUnitario * item.quantidade]
+      `INSERT INTO itens_pedido (pedido_id, produto_id, quantidade, preco_unitario, preco_custo_unitario, subtotal_item, tipo_venda)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [pedido.id, item.produtoId, item.quantidade, item.precoUnitario, item.precoCustoUnitario, item.precoUnitario * item.quantidade, item.tipoVenda]
     );
   }
  
