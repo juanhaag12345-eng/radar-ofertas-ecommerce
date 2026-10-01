@@ -45,7 +45,7 @@ router.post('/calcular', async (req, res) => {
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
 
-    const preco = precoUnitarioBase(produto, modoEfetivo) * multiplicador * (1 - desconto / 100);
+    const preco = precoUnitarioBase(produto, modoEfetivo, item.quantidade) * multiplicador * (1 - desconto / 100);
     subtotal += preco * item.quantidade;
     produtosComQuantidade.push({ ...produto, quantidade: item.quantidade, tipo_venda: modoEfetivo });
 
