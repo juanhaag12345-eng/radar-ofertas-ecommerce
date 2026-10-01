@@ -13,7 +13,7 @@ getUltimoCep,
 salvarUltimoCep,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { modoVendaEfetivo } from '../utils/precoProduto';
+import { modoVendaEfetivo, quantidadeParaDesconto } from '../utils/precoProduto';
 import { useUser } from '../context/UserContext';
 import { useToast } from '../context/ToastContext';
 import Header from '../components/Header';
@@ -203,7 +203,7 @@ const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
 const unidadeVenda = modoEfetivo === 'caixa_fechada' ? 'caixa' : 'unidade';
-const descontoQtd = melhorDesconto(produto.descontos, quantidade);
+const descontoQtd = melhorDesconto(produto.descontos, quantidadeParaDesconto(produto, quantidade, modoEfetivo));
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
 const precoUnitario = precoComDesconto / multiplicadorCaixa;
 const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
@@ -270,26 +270,23 @@ onClick={() => setImagemAtiva(i)}
 )}
  
 {produto.modo_venda === 'ambos' && (
-<div className="qty-row" style={{ marginBottom: '10px', gap: '8px' }}>
+<div className="venda-modo-toggle">
 <button
 type="button"
-className="btn-secondary"
+className={`venda-modo-btn${tipoVenda === 'unidade' ? ' active' : ''}`}
 onClick={() => { setTipoVenda('unidade'); setQuantidade(1); }}
-style={tipoVenda === 'unidade' ? { borderColor: 'var(--ro-yellow)', background: 'var(--ro-cream)', fontWeight: 700 } : undefined}
 >
 Unidade avulsa
 </button>
 <button
 type="button"
-className="btn-secondary"
+className={`venda-modo-btn${tipoVenda === 'caixa_fechada' ? ' active' : ''}`}
 onClick={() => { setTipoVenda('caixa_fechada'); setQuantidade(1); }}
-style={tipoVenda === 'caixa_fechada' ? { borderColor: 'var(--ro-yellow)', background: 'var(--ro-cream)', fontWeight: 700 } : undefined}
 >
 Caixa fechada ({produto.unidades_por_caixa} un.)
 </button>
 </div>
-)}
-<div className="price-block">
+)}<div className="price-block">
 {(temDesconto || descontoQtd > 0) && (
 <div className="price-old">R$ {formatPreco(precoOriginalFinal * quantidade)}</div>
 )}
@@ -339,14 +336,20 @@ fontWeight: 700, marginBottom: '16px',
 {produto.descontos && produto.descontos.length > 0 && (
 <div className="trust-badges" style={{ marginBottom: '16px' }}>
 <div style={{ fontWeight: 700, marginBottom: '4px' }}>💰 Compre mais e economize</div>
-{produto.descontos.map((d) => (
+{produto.descontos.map((d) => {
+const unidadesPorCaixaNum = Number(produto.unidades_por_caixa) || 0;
+const quantidadeMinimaExibida = (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && unidadesPorCaixaNum > 0)
+? d.quantidade_minima * unidadesPorCaixaNum
+: d.quantidade_minima;
+return (
 <div
 key={d.id}
 style={descontoQtd === Number(d.desconto_percentual) ? { color: 'var(--ro-green)', fontWeight: 700 } : undefined}
 >
-A partir de {d.quantidade_minima} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
+A partir de {quantidadeMinimaExibida} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
 </div>
-))}
+);
+})}
 </div>
 )}
  
