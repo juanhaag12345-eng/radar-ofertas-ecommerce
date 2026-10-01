@@ -41,4 +41,19 @@ function precoItem(produto, tipoVenda) {
   return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
 }
 
-module.exports = { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, precoItem }
+// Converte a quantidade comprada pra base de comparacao dos descontos por quantidade
+// (produto_descontos_quantidade.quantidade_minima). Quando o produto vende "ambos" e o
+// cliente esta comprando unidade avulsa, a quantidade minima cadastrada e em CAIXAS --
+// entao convertemos a quantidade de unidades avulsas pra caixas equivalentes (arredondando
+// pra baixo: so caixas completas contam) antes de comparar. Em caixa fechada, ou em produtos
+// que so vendem por unidade (sem "ambos"), a quantidade ja esta na base certa.
+function quantidadeParaDesconto(produto, quantidade, modoEfetivo) {
+  if (modoEfetivo === 'caixa_fechada') return quantidade
+  if (produto.modo_venda === 'ambos') {
+    const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
+    if (unidadesPorCaixa > 0) return Math.floor(quantidade / unidadesPorCaixa)
+  }
+  return quantidade
+}
+
+module.exports = { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto }
