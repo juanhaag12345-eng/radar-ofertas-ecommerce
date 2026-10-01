@@ -65,6 +65,7 @@ function camposProduto(body) {
     body.caixa_largura_cm || null,
     body.caixa_comprimento_cm || null,
     body.caixa_peso_cheio_kg || null,
+    body.preco_unidade_avulsa || null,
   ];
 }
 
@@ -85,8 +86,8 @@ router.post('/', async (req, res) => {
       garantia_ativo, garantia_dias, garantia_descricao,
       modo_venda, unidades_por_caixa,
       caixa_peso_kg, caixa_altura_cm, caixa_largura_cm, caixa_comprimento_cm,
-      caixa_peso_cheio_kg
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+      caixa_peso_cheio_kg, preco_unidade_avulsa
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
     RETURNING *`,
     camposProduto(req.body)
   );
@@ -109,8 +110,9 @@ router.put('/:id', async (req, res) => {
       modo_venda = $22, unidades_por_caixa = $23,
       caixa_peso_kg = $24, caixa_altura_cm = $25, caixa_largura_cm = $26, caixa_comprimento_cm = $27,
       caixa_peso_cheio_kg = $28,
+      preco_unidade_avulsa = $29,
       atualizado_em = now()
-    WHERE id = $29
+    WHERE id = $30
     RETURNING *`,
     [...camposProduto(req.body), req.params.id]
   );
