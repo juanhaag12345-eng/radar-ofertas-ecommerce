@@ -95,7 +95,7 @@ function construirVolumes(produtos) {
 
   produtos.forEach((produto) => {
     const modoEfetivo = modoVendaEfetivo(produto, produto.tipo_venda);
-    const precoUnitario = precoUnitarioBase(produto, modoEfetivo);
+    const precoUnitario = precoUnitarioBase(produto, modoEfetivo, produto.quantidade);
     const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0;
     const temEmbalagemFechada = unidadesPorCaixa > 0 && produto.caixa_altura_cm;
 
