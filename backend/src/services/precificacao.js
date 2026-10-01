@@ -17,12 +17,14 @@ function modoVendaEfetivo(produto, tipoVenda) {
 // unidades por caixa. Quando o produto vende dos dois jeitos e o cliente está comprando
 // unidade avulsa, usa o preço específico de unidade avulsa (se o lojista cadastrou um) --
 // assim dá pra cobrar mais caro por unidade avulsa e incentivar a compra da caixa fechada.
-function precoUnitarioBase(produto, modoEfetivo) {
+function precoUnitarioBase(produto, modoEfetivo, quantidade) {
   const temPrecoAvulsa =
     produto.preco_unidade_avulsa !== null &&
     produto.preco_unidade_avulsa !== undefined &&
     produto.preco_unidade_avulsa !== ''
-  if (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && temPrecoAvulsa) {
+  const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
+  const atingiuCaixaCompleta = unidadesPorCaixa > 0 && Number(quantidade) >= unidadesPorCaixa
+  if (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && temPrecoAvulsa && !atingiuCaixaCompleta) {
     return Number(produto.preco_unidade_avulsa)
   }
   return Number(produto.preco_promocional ?? produto.preco_original)
@@ -36,9 +38,9 @@ function multiplicadorCaixa(produto, modoEfetivo) {
 }
 
 // Preço final do item (já multiplicado pela caixa quando for o caso), sem desconto por quantidade.
-function precoItem(produto, tipoVenda) {
+function precoItem(produto, tipoVenda, quantidade) {
   const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
-  return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
+  return precoUnitarioBase(produto, modoEfetivo, quantidade) * multiplicadorCaixa(produto, modoEfetivo)
 }
 
 // Converte a quantidade comprada pra base de comparacao dos descontos por quantidade
