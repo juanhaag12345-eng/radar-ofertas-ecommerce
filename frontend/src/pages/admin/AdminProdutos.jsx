@@ -73,6 +73,7 @@ const PRODUTO_VAZIO = {
   caixa_largura_cm: '',
   caixa_comprimento_cm: '',
   caixa_peso_cheio_kg: '',
+  preco_unidade_avulsa: '',
 };
 
 export default function AdminProdutos() {
@@ -152,6 +153,7 @@ export default function AdminProdutos() {
       preco_custo: detalhado.preco_custo != null ? detalhado.preco_custo : '',
       preco_original: detalhado.preco_original,
       preco_promocional: detalhado.preco_promocional || '',
+      preco_unidade_avulsa: detalhado.preco_unidade_avulsa || '',
       estoque_atual: detalhado.estoque_atual,
       estoque_minimo_alerta: detalhado.estoque_minimo_alerta,
       descricao: detalhado.descricao || '',
@@ -255,6 +257,7 @@ export default function AdminProdutos() {
         preco_custo: normalizarNumero(form.preco_custo) || null,
         preco_original: normalizarNumero(form.preco_original),
         preco_promocional: normalizarNumero(form.preco_promocional) || null,
+        preco_unidade_avulsa: normalizarNumero(form.preco_unidade_avulsa) || null,
         peso_kg: normalizarNumero(form.peso_kg),
         frete_gratis_valor_minimo: normalizarNumero(form.frete_gratis_valor_minimo) || null,
         caixa_peso_kg: normalizarNumero(form.caixa_peso_kg) || null,
@@ -434,6 +437,22 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, preco_promocional: e.target.value })}
               />
             </div>
+            {form.modo_venda === 'ambos' && (
+            <div className="field">
+              <label>Preço da unidade avulsa (R$)</label>
+              <input
+                type="text"
+                placeholder="Deixe em branco pra usar o preço de venda acima"
+                value={form.preco_unidade_avulsa}
+                onChange={(e) => setForm({ ...form, preco_unidade_avulsa: e.target.value })}
+              />
+              <div className="hint">
+                Preço cobrado por unidade quando o cliente compra abaixo de 1 caixa fechada. Deixe em
+                branco pra cobrar o mesmo preço da unidade dentro da caixa -- preencha pra dar desconto
+                em quem compra a caixa fechada.
+              </div>
+            </div>
+            )}
 
             {(() => {
               const resultado = calcularMargem(form.preco_custo, form.preco_original, form.preco_promocional);
@@ -533,6 +552,7 @@ export default function AdminProdutos() {
               <select value={form.modo_venda} onChange={(e) => setForm({ ...form, modo_venda: e.target.value })}>
                 <option value="unidade">Unidade avulsa</option>
                 <option value="caixa_fechada">Somente caixa fechada</option>
+                <option value="ambos">Unidade avulsa e caixa fechada</option>
               </select>
             </div>
             <div className="field">
@@ -544,7 +564,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, unidades_por_caixa: e.target.value })}
               />
               <div className="hint">
-                {form.modo_venda === 'caixa_fechada'
+                {form.modo_venda === 'caixa_fechada' || form.modo_venda === 'ambos'
                   ? 'Quantidade de unidades dentro de cada caixa vendida.'
                   : 'Opcional: se preenchido, calculamos o frete certo quando o cliente comprar menos que 1 caixa fechada.'}
               </div>
