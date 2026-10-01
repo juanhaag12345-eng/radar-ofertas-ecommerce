@@ -110,7 +110,7 @@ setOpcoesFrete(null);
 setFreteSelecionado(null);
 try {
 const resultado = await calcularFrete(
-items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, tipoVenda: i.tipoVenda })),
 enderecoSelecionado.cep
 );
 resultado.opcoes = [...resultado.opcoes].sort((a, b) => a.valor - b.valor);
@@ -302,11 +302,11 @@ onClick={() => setFreteSelecionado(opcao)}
 <h3>Resumo do pedido</h3>
 <div className="summary-items">
 {items.map((item) => (
-<div className="summary-item" key={item.produtoId}>
+<div className="summary-item" key={`${item.produtoId}-${item.tipoVenda || 'u'}`}>
 <div className="thumb">🛒</div>
 <div>
 <div className="name">{item.nome}</div>
-<div className="qty">Qtd: {item.quantidade}</div>
+<div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : ''}</div>
 </div>
 <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
 </div>
