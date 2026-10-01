@@ -1,85 +1,94 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react'
+import { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } from '../utils/precoProduto'
 
-const CartContext = createContext(null);
-const STORAGE_KEY = 'radar-ofertas-carrinho';
+const CartContext = createContext(null)
+const STORAGE_KEY = 'radar-ofertas-carrinho'
 
-function precoFinal(produto) {
-  const precoUnitario = Number(produto.preco_promocional ?? produto.preco_original);
-  const multiplicador = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
-  return precoUnitario * multiplicador;
+function precoFinal(produto, tipoVenda) {
+  const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
+  return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
 }
 
 function melhorDesconto(descontos, quantidade) {
-  if (!descontos || descontos.length === 0) return 0;
-  const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
-  if (aplicaveis.length === 0) return 0;
-  return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
+  if (!descontos || descontos.length === 0) return 0
+  const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima))
+  if (aplicaveis.length === 0) return 0
+  return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)))
 }
 
 export function precoComDescontoQtd(item) {
-  const desconto = melhorDesconto(item.descontos, item.quantidade);
-  return item.preco * (1 - desconto / 100);
+  const desconto = melhorDesconto(item.descontos, item.quantidade)
+  return item.preco * (1 - desconto / 100)
 }
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []
     } catch {
-      return [];
+      return []
     }
-  });
-  const [isOpen, setIsOpen] = useState(false);
-  const [cupom, setCupom] = useState(null);
+  })
+  const [isOpen, setIsOpen] = useState(false)
+  const [cupom, setCupom] = useState(null)
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  }, [items]);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+  }, [items])
 
   function removerCupom() {
-    setCupom(null);
+    setCupom(null)
   }
 
-  function addItem(produto, quantidade = 1) {
+  // tipoVenda: 'unidade' ou 'caixa_fechada' -- só importa pra produtos com modo_venda 'ambos',
+  // onde o mesmo produto pode estar no carrinho duas vezes (uma linha por unidade avulsa,
+  // outra por caixa fechada), cada uma com preço e quantidade próprios.
+  function addItem(produto, quantidade = 1, tipoVenda) {
+    const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
     setItems((prev) => {
-      const existente = prev.find((item) => item.produtoId === produto.id);
+      const existente = prev.find((item) => item.produtoId === produto.id && item.tipoVenda === modoEfetivo)
       if (existente) {
         return prev.map((item) =>
-          item.produtoId === produto.id ? { ...item, quantidade: item.quantidade + quantidade } : item
-        );
+          item.produtoId === produto.id && item.tipoVenda === modoEfetivo
+            ? { ...item, quantidade: item.quantidade + quantidade }
+            : item
+        )
       }
       return [
         ...prev,
         {
           produtoId: produto.id,
           nome: produto.nome,
-          preco: precoFinal(produto),
+          preco: precoFinal(produto, tipoVenda),
           descontos: produto.descontos || [],
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,
           quantidade,
+          tipoVenda: modoEfetivo,
         },
-      ];
-    });
-    setIsOpen(true);
+      ]
+    })
+    setIsOpen(true)
   }
 
-  function removeItem(produtoId) {
-    setItems((prev) => prev.filter((item) => item.produtoId !== produtoId));
+  function removeItem(produtoId, tipoVenda) {
+    setItems((prev) => prev.filter((item) => !(item.produtoId === produtoId && item.tipoVenda === tipoVenda)))
   }
 
-  function changeQty(produtoId, delta) {
+  function changeQty(produtoId, delta, tipoVenda) {
     setItems((prev) =>
       prev
         .map((item) =>
-          item.produtoId === produtoId ? { ...item, quantidade: item.quantidade + delta } : item
+          item.produtoId === produtoId && item.tipoVenda === tipoVenda
+            ? { ...item, quantidade: item.quantidade + delta }
+            : item
         )
         .filter((item) => item.quantidade > 0)
-    );
+    )
   }
 
-  const subtotal = items.reduce((soma, item) => soma + precoComDescontoQtd(item) * item.quantidade, 0);
-  const totalItens = items.reduce((soma, item) => soma + item.quantidade, 0);
-  const desconto = cupom?.desconto || 0;
+  const subtotal = items.reduce((soma, item) => soma + precoComDescontoQtd(item) * item.quantidade, 0)
+  const totalItens = items.reduce((soma, item) => soma + item.quantidade, 0)
+  const desconto = cupom?.desconto || 0
 
   return (
     <CartContext.Provider
@@ -101,9 +110,9 @@ export function CartProvider({ children }) {
     >
       {children}
     </CartContext.Provider>
-  );
+  )
 }
 
 export function useCart() {
-  return useContext(CartContext);
+  return useContext(CartContext)
 }
