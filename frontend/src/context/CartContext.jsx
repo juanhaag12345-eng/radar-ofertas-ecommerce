@@ -4,9 +4,9 @@ import { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } from '../util
 const CartContext = createContext(null)
 const STORAGE_KEY = 'radar-ofertas-carrinho'
 
-function precoFinal(produto, tipoVenda) {
+function precoFinal(produto, tipoVenda, quantidade) {
   const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
-  return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
+  return precoUnitarioBase(produto, modoEfetivo, quantidade) * multiplicadorCaixa(produto, modoEfetivo)
 }
 
 function melhorDesconto(descontos, quantidade) {
@@ -59,7 +59,7 @@ export function CartProvider({ children }) {
         {
           produtoId: produto.id,
           nome: produto.nome,
-          preco: precoFinal(produto, tipoVenda),
+          preco: precoFinal(produto, tipoVenda, quantidade),
           descontos: produto.descontos || [],
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,
           quantidade,
