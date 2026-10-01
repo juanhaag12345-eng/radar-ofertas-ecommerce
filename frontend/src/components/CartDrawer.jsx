@@ -50,18 +50,21 @@ return (
 {items.length === 0 && <p className="empty-state">Seu carrinho está vazio.</p>}
  
 {items.map((item) => (
-<div className="cart-item" key={item.produtoId}>
+<div className="cart-item" key={`${item.produtoId}-${item.tipoVenda || 'u'}`}>
 <div className="thumb">
 {item.imagem ? <img src={item.imagem} alt="" /> : '🛒'}
 </div>
 <div className="info">
-<div className="name">{item.nome}</div>
-<div className="qty-stepper" style={{ display: 'inline-flex' }}>
-<button onClick={() => changeQty(item.produtoId, -1)}>–</button>
-<span>{item.quantidade}</span>
-<button onClick={() => changeQty(item.produtoId, 1)}>+</button>
+<div className="name">
+{item.nome}
+{item.tipoVenda === 'caixa_fechada' && <span style={{ color: '#8A93A6', fontWeight: 400 }}> (caixa fechada)</span>}
 </div>
-<button className="remove" onClick={() => removeItem(item.produtoId)}>
+<div className="qty-stepper" style={{ display: 'inline-flex' }}>
+<button onClick={() => changeQty(item.produtoId, -1, item.tipoVenda)}>–</button>
+<span>{item.quantidade}</span>
+<button onClick={() => changeQty(item.produtoId, 1, item.tipoVenda)}>+</button>
+</div>
+<button className="remove" onClick={() => removeItem(item.produtoId, item.tipoVenda)}>
 Remover
 </button>
 </div>
