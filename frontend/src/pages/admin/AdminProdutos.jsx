@@ -663,7 +663,7 @@ export default function AdminProdutos() {
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade</label>
               <div className="hint" style={{ marginBottom: '10px' }}>
-                Quanto desconto dar quando o cliente comprar {form.modo_venda === 'caixa_fechada' ? 'mais caixas' : 'mais unidades'} de uma vez.
+                Quanto desconto dar quando o cliente comprar {form.modo_venda !== 'unidade' ? 'mais caixas' : 'mais unidades'} de uma vez.
               </div>
             </div>
             {editandoId ? (
@@ -672,7 +672,7 @@ export default function AdminProdutos() {
                 {descontos.map((d) => (
                   <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
                     <span style={{ fontSize: '13px', flex: 1 }}>
-                      A partir de {d.quantidade_minima} {form.modo_venda === 'caixa_fechada' ? 'caixas' : 'unidades'}: {Number(d.desconto_percentual)}% de desconto
+                      A partir de {d.quantidade_minima} {form.modo_venda !== 'unidade' ? 'caixas' : 'unidades'}: {Number(d.desconto_percentual)}% de desconto
                     </span>
                     <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>×</button>
                   </div>
@@ -686,6 +686,12 @@ export default function AdminProdutos() {
                       value={novoDesconto.quantidade_minima}
                       onChange={(e) => setNovoDesconto({ ...novoDesconto, quantidade_minima: e.target.value })}
                     />
+                  {form.modo_venda === 'ambos' && (
+                    <div className="hint" style={{ marginTop: '4px' }}>
+                      Em caixas fechadas. Quem compra unidade avulsa so entra nessa faixa ao atingir
+                      o equivalente em unidades (ex: {form.unidades_por_caixa || 'X'} un. por caixa).
+                    </div>
+                  )}
                   </div>
                   <div className="field" style={{ margin: 0 }}>
                     <label>Desconto (%)</label>
