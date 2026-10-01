@@ -13,6 +13,7 @@ getUltimoCep,
 salvarUltimoCep,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
+import { modoVendaEfetivo } from '../utils/precoProduto';
 import { useUser } from '../context/UserContext';
 import { useToast } from '../context/ToastContext';
 import Header from '../components/Header';
@@ -56,6 +57,7 @@ const [naoEncontrado, setNaoEncontrado] = useState(false);
 const [relacionados, setRelacionados] = useState([]);
 const [avaliacoes, setAvaliacoes] = useState([]);
 const [quantidade, setQuantidade] = useState(1);
+const [tipoVenda, setTipoVenda] = useState('unidade');
 const [tab, setTab] = useState('desc');
 const [imagemAtiva, setImagemAtiva] = useState(0);
 const [favoritado, setFavoritado] = useState(false);
@@ -110,12 +112,12 @@ if (!usuario) {
 navigate(`/login?redirect=/produto/${id}`);
 return;
 }
-addItem(produto, quantidade);
+addItem(produto, quantidade, tipoVenda);
 navigate('/checkout/endereco');
 }
  
 function adicionarAoCarrinho() {
-addItem(produto, quantidade);
+addItem(produto, quantidade, tipoVenda);
 showToast(`${produto.nome} adicionado ao carrinho`);
 }
 
@@ -129,7 +131,7 @@ return;
 setCalculandoFrete(true);
 setErroFrete('');
 try {
-const resp = await calcularFrete([{ produtoId: produto.id, quantidade }], cepLimpo);
+const resp = await calcularFrete([{ produtoId: produto.id, quantidade, tipoVenda }], cepLimpo);
 setResultadoFrete(resp);
 salvarUltimoCep(cepLimpo);
 } catch (err) {
@@ -144,7 +146,7 @@ useEffect(() => {
 if (resultadoFrete) {
 calcularFreteProduto();
 }
-}, [quantidade]);
+}, [quantidade, tipoVenda]);
  
 if (naoEncontrado) {
 return (
@@ -186,10 +188,12 @@ return (
 );
 }
  
-const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
-const precoFinal = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
-const precoOriginalFinal = Number(produto.preco_original) * multiplicadorCaixa;
-const temDesconto = produto.preco_promocional != null;
+const modoEfetivo = modoVendaEfetivo(produto, tipoVenda);
+const usaPrecoAvulsa = modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && produto.preco_unidade_avulsa !== null && produto.preco_unidade_avulsa !== undefined && produto.preco_unidade_avulsa !== '';
+const multiplicadorCaixa = modoEfetivo === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
+const precoFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_promocional ?? produto.preco_original)) * multiplicadorCaixa;
+const precoOriginalFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_original)) * multiplicadorCaixa;
+const temDesconto = usaPrecoAvulsa ? false : produto.preco_promocional != null;
 const precoFinalCents = Math.round(precoFinal * 100) / 100;
 const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
 const percentual = temDesconto
@@ -198,7 +202,7 @@ const percentual = temDesconto
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
-const unidadeVenda = produto.modo_venda === 'caixa_fechada' ? 'caixa' : 'unidade';
+const unidadeVenda = modoEfetivo === 'caixa_fechada' ? 'caixa' : 'unidade';
 const descontoQtd = melhorDesconto(produto.descontos, quantidade);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
 const precoUnitario = precoComDesconto / multiplicadorCaixa;
@@ -265,6 +269,26 @@ onClick={() => setImagemAtiva(i)}
 </div>
 )}
  
+{produto.modo_venda === 'ambos' && (
+<div className="qty-row" style={{ marginBottom: '10px', gap: '8px' }}>
+<button
+type="button"
+className="btn-secondary"
+onClick={() => { setTipoVenda('unidade'); setQuantidade(1); }}
+style={tipoVenda === 'unidade' ? { borderColor: 'var(--ro-yellow)', background: 'var(--ro-cream)', fontWeight: 700 } : undefined}
+>
+Unidade avulsa
+</button>
+<button
+type="button"
+className="btn-secondary"
+onClick={() => { setTipoVenda('caixa_fechada'); setQuantidade(1); }}
+style={tipoVenda === 'caixa_fechada' ? { borderColor: 'var(--ro-yellow)', background: 'var(--ro-cream)', fontWeight: 700 } : undefined}
+>
+Caixa fechada ({produto.unidades_por_caixa} un.)
+</button>
+</div>
+)}
 <div className="price-block">
 {(temDesconto || descontoQtd > 0) && (
 <div className="price-old">R$ {formatPreco(precoOriginalFinal * quantidade)}</div>
