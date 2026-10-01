@@ -1,5 +1,6 @@
 const pool = require('../db');
 const { estimarCaixaParcial } = require('./embalagem');
+const { modoVendaEfetivo, precoUnitarioBase } = require('./precificacao');
 
 const BASE_URL = 'https://melhorenvio.com.br';
 const SERVICOS = '1,2,3,4,12,15,16,17,22,27,31,32,33,34,35';
@@ -93,12 +94,13 @@ function construirVolumes(produtos) {
   const volumes = [];
 
   produtos.forEach((produto) => {
-    const precoUnitario = Number(produto.preco_promocional ?? produto.preco_original);
+    const modoEfetivo = modoVendaEfetivo(produto, produto.tipo_venda);
+    const precoUnitario = precoUnitarioBase(produto, modoEfetivo);
     const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0;
     const temEmbalagemFechada = unidadesPorCaixa > 0 && produto.caixa_altura_cm;
 
-    if (produto.modo_venda === 'caixa_fechada' || !temEmbalagemFechada) {
-      const dims = produto.modo_venda === 'caixa_fechada'
+    if (modoEfetivo === 'caixa_fechada' || !temEmbalagemFechada) {
+      const dims = modoEfetivo === 'caixa_fechada'
         ? {
             largura: produto.caixa_largura_cm,
             altura: produto.caixa_altura_cm,
