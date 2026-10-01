@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const pool = require('../db');
 const melhorEnvio = require('../services/melhorEnvio');
-const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } = require('../services/precificacao');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, quantidadeParaDesconto } = require('../services/precificacao');
 
 const router = Router();
 
@@ -43,7 +43,7 @@ router.post('/calcular', async (req, res) => {
     const modoEfetivo = modoVendaEfetivo(produto, item.tipoVenda);
     const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
-    const desconto = melhorDesconto(descontosProduto, item.quantidade);
+    const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
 
     const preco = precoUnitarioBase(produto, modoEfetivo) * multiplicador * (1 - desconto / 100);
     subtotal += preco * item.quantidade;
