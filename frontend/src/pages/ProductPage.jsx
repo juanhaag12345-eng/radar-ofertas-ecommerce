@@ -189,7 +189,9 @@ return (
 }
  
 const modoEfetivo = modoVendaEfetivo(produto, tipoVenda);
-const usaPrecoAvulsa = modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && produto.preco_unidade_avulsa !== null && produto.preco_unidade_avulsa !== undefined && produto.preco_unidade_avulsa !== '';
+const unidadesPorCaixaPreco = Number(produto.unidades_por_caixa) || 0;
+const atingiuCaixaCompleta = unidadesPorCaixaPreco > 0 && Number(quantidade) >= unidadesPorCaixaPreco;
+const usaPrecoAvulsa = modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && !atingiuCaixaCompleta && produto.preco_unidade_avulsa !== null && produto.preco_unidade_avulsa !== undefined && produto.preco_unidade_avulsa !== '';
 const multiplicadorCaixa = modoEfetivo === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
 const precoFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_promocional ?? produto.preco_original)) * multiplicadorCaixa;
 const precoOriginalFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_original)) * multiplicadorCaixa;
