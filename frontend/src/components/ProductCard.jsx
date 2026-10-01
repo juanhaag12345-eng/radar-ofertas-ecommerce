@@ -8,7 +8,7 @@ function formatPercentual(valor) {
 }
 
 export default function ProductCard({ produto }) {
-  const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
+  const multiplicadorCaixa = (produto.modo_venda === 'caixa_fechada' || produto.modo_venda === 'ambos') ? Number(produto.unidades_por_caixa) || 1 : 1;
   const precoFinal = (produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa;
   const precoOriginalFinal = produto.preco_original * multiplicadorCaixa;
 const precoUnitario = precoFinal / multiplicadorCaixa;
