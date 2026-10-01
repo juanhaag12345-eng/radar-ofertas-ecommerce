@@ -203,7 +203,8 @@ const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
 const unidadeVenda = modoEfetivo === 'caixa_fechada' ? 'caixa' : 'unidade';
-const descontoQtd = melhorDesconto(produto.descontos, quantidadeParaDesconto(produto, quantidade, modoEfetivo));
+const quantidadeEquivalenteDesconto = quantidadeParaDesconto(produto, quantidade, modoEfetivo);
+const descontoQtd = melhorDesconto(produto.descontos, quantidadeEquivalenteDesconto);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
 const precoUnitario = precoComDesconto / multiplicadorCaixa;
 const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
@@ -211,7 +212,7 @@ const temDescontoTotal = temDesconto || descontoQtd > 0;
 const percentualTotal = temDescontoTotal && precoOriginalCents > 0
 ? (1 - precoComDescontoCents / precoOriginalCents) * 100
 : 0;
-const proxima = proximaFaixa(produto.descontos, quantidade);
+const proxima = proximaFaixa(produto.descontos, quantidadeEquivalenteDesconto);
  
 return (
 <>
@@ -329,7 +330,7 @@ color: '#B35900', fontSize: '12.5px', padding: '8px 14px', borderRadius: '20px',
 fontWeight: 700, marginBottom: '16px',
 }}
 >
-🎯 Compre mais {Number(proxima.quantidade_minima) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
+🎯 Compre mais {(modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && Number(produto.unidades_por_caixa) > 0 ? Number(proxima.quantidade_minima) * Number(produto.unidades_por_caixa) : Number(proxima.quantidade_minima)) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
 </div>
 )}
  
