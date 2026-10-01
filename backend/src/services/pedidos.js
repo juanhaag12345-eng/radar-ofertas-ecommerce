@@ -25,7 +25,7 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     if (!produto) throw new Error(`Produto ${item.produtoId} não encontrado.`);
     const modoEfetivo = modoVendaEfetivo(produto, item.tipoVenda);
     const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
-    const precoBase = precoUnitarioBase(produto, modoEfetivo) * multiplicador;
+    const precoBase = precoUnitarioBase(produto, modoEfetivo, item.quantidade) * multiplicador;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
     const precoUnitario = precoBase * (1 - desconto / 100);
