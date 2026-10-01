@@ -1,6 +1,6 @@
 const pool = require('../db');
 const { enviarEmailConfirmacaoPedido } = require('./email');
-const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } = require('./precificacao');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, quantidadeParaDesconto } = require('./precificacao');
  
 function melhorDesconto(descontos, quantidade) {
   const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
@@ -27,7 +27,7 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
     const precoBase = precoUnitarioBase(produto, modoEfetivo) * multiplicador;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
-    const desconto = melhorDesconto(descontosProduto, item.quantidade);
+    const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
     const precoUnitario = precoBase * (1 - desconto / 100);
     const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicador : null;
     subtotal += precoUnitario * item.quantidade;
