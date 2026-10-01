@@ -111,7 +111,7 @@ export default function CheckoutPagamento() {
 
   function dadosBase() {
     return {
-      itens: items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+      itens: items.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, tipoVenda: i.tipoVenda })),
       enderecoId: endereco.id,
       frete: { valor: valorFrete, transportadora: frete.transportadora, prazo: frete.prazo },
       cupomCodigo: cupom?.codigo,
@@ -465,11 +465,11 @@ export default function CheckoutPagamento() {
                 <h3>Resumo do pedido</h3>
                 <div className="summary-items">
                   {items.map((item) => (
-                    <div className="summary-item" key={item.produtoId}>
+                    <div className="summary-item" key={`${item.produtoId}-${item.tipoVenda || 'u'}`}>
                       <div className="thumb">🛒</div>
                       <div>
                         <div className="name">{item.nome}</div>
-                        <div className="qty">Qtd: {item.quantidade}</div>
+                        <div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : ''}</div>
                       </div>
                       <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
                     </div>
