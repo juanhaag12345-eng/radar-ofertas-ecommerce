@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const pool = require('../db');
 const melhorEnvio = require('../services/melhorEnvio');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } = require('../services/precificacao');
 
 const router = Router();
 
@@ -39,13 +40,14 @@ router.post('/calcular', async (req, res) => {
     const produto = produtos.find((p) => p.id === item.produtoId);
     if (!produto) continue;
 
-    const multiplicadorCaixa = produto.modo_venda === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
+    const modoEfetivo = modoVendaEfetivo(produto, item.tipoVenda);
+    const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, item.quantidade);
 
-    const preco = Number(produto.preco_promocional ?? produto.preco_original) * multiplicadorCaixa * (1 - desconto / 100);
+    const preco = precoUnitarioBase(produto, modoEfetivo) * multiplicador * (1 - desconto / 100);
     subtotal += preco * item.quantidade;
-    produtosComQuantidade.push({ ...produto, quantidade: item.quantidade });
+    produtosComQuantidade.push({ ...produto, quantidade: item.quantidade, tipo_venda: modoEfetivo });
 
     if (!produto.frete_gratis_ativo) {
       freteGratisElegivel = false;
