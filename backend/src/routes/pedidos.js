@@ -31,7 +31,7 @@ router.get('/:id', async (req, res) => {
     `SELECT itens_pedido.produto_id, itens_pedido.quantidade, itens_pedido.preco_unitario, itens_pedido.subtotal_item,
       produtos.nome AS produto_nome,
       (SELECT url FROM produto_imagens
-        WHERE produto_imagens.produto_id = produtos.id
+        WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
         ORDER BY principal DESC, ordem ASC LIMIT 1) AS produto_imagem
      FROM itens_pedido
      JOIN produtos ON produtos.id = itens_pedido.produto_id
