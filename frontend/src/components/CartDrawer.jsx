@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useCart, precoComDescontoQtd } from '../context/CartContext';
+import { useCart, precoComDescontoQtd } from '../context/CartContext'
+import { precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../utils/precoProduto';
 import { validarCupom } from '../services/api';
 import { EMPRESA } from '../constants/empresa';
  
@@ -108,8 +109,12 @@ Cupom {cupom.codigo} aplicado!
 <span>A calcular</span>
 </div>
 <div className="summary-row total">
-<span>Total</span>
+<span>Total no Pix</span>
 <span>R$ {formatPreco(total)}</span>
+</div>
+<div className="summary-row" style={{ fontSize: '12px', color: '#6B7690' }}>
+<span>ou em {PARCELAS_PADRAO_CARTAO}x no cartão</span>
+<span>R$ {formatPreco(precoComTaxaCartao(total))}</span>
 </div>
  
 <div className="checkout-legal">
