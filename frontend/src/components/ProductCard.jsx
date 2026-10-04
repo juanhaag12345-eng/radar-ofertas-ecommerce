@@ -1,3 +1,5 @@
+import { precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../utils/precoProduto';
+
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -29,7 +31,8 @@ const precoUnitario = precoFinal / multiplicadorCaixa;
       <div className="body">
         <div className="name">{produto.nome}</div>
         {temDesconto && <div className="price-old">R$ {formatPreco(precoOriginalFinal)}</div>}
-        <div className="price-new">R$ {formatPreco(precoFinal)}</div>
+        <div className="price-new">R$ {formatPreco(precoFinal)} <small>no PIX</small></div>
+<div className="price-cartao">R$ {formatPreco(precoComTaxaCartao(precoFinal))} em {PARCELAS_PADRAO_CARTAO}x sem juros</div>
 {multiplicadorCaixa > 1 && (
 <div className="price-unit">R$ {formatPreco(precoUnitario)} a unidade</div>
 )}
