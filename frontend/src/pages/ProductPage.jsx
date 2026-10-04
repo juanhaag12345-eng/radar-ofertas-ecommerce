@@ -215,6 +215,10 @@ const percentualTotal = temDescontoTotal && precoOriginalCents > 0
 ? (1 - precoComDescontoCents / precoOriginalCents) * 100
 : 0;
 const proxima = proximaFaixa(produto.descontos, quantidadeEquivalenteDesconto);
+const fotosCaixa = produto.imagens.filter((img) => img.tipo !== 'unidade');
+const fotosAvulsa = produto.imagens.filter((img) => img.tipo === 'unidade');
+const fotosAtivas = tipoVenda === 'unidade' && fotosAvulsa.length > 0 ? fotosAvulsa : fotosCaixa;
+const nomeExibido = tipoVenda === 'unidade' && produto.nome_unidade_avulsa ? produto.nome_unidade_avulsa : produto.nome;
  
 return (
 <>
@@ -234,15 +238,15 @@ return (
 <div>
 <div className="gallery-main">
 {temDesconto && <span className="discount-flag">-{formatPercentual(percentual)}% OFF</span>}
-{produto.imagens.length > 0 ? (
-<img src={produto.imagens[imagemAtiva].url} alt={produto.nome} />
+{fotosAtivas.length > 0 ? (
+<img src={fotosAtivas[imagemAtiva]?.url} alt={nomeExibido} />
 ) : (
 '🛒'
 )}
 </div>
-{produto.imagens.length > 1 && (
+{fotosAtivas.length > 1 && (
 <div className="gallery-thumbs">
-{produto.imagens.map((imagem, i) => (
+{fotosAtivas.map((imagem, i) => (
 <div
 key={imagem.id}
 className={`thumb${i === imagemAtiva ? ' active' : ''}`}
@@ -257,7 +261,7 @@ onClick={() => setImagemAtiva(i)}
  
 <div className="product-info">
 <div className="eyebrow">{produto.categoria_nome}</div>
-<h1>{produto.nome}</h1>
+<h1>{nomeExibido}</h1>
  
 {avaliacoes.length > 0 && (
 <div className="rating-row">
@@ -277,14 +281,14 @@ onClick={() => setImagemAtiva(i)}
 <button
 type="button"
 className={`venda-modo-btn${tipoVenda === 'unidade' ? ' active' : ''}`}
-onClick={() => { setTipoVenda('unidade'); setQuantidade(1); }}
+onClick={() => { setTipoVenda('unidade'); setQuantidade(1); setImagemAtiva(0); }}
 >
 Unidade avulsa
 </button>
 <button
 type="button"
 className={`venda-modo-btn${tipoVenda === 'caixa_fechada' ? ' active' : ''}`}
-onClick={() => { setTipoVenda('caixa_fechada'); setQuantidade(1); }}
+onClick={() => { setTipoVenda('caixa_fechada'); setQuantidade(1); setImagemAtiva(0); }}
 >
 Caixa fechada ({produto.unidades_por_caixa} un.)
 </button>
