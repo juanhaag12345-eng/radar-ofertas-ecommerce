@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useCart, precoComDescontoQtd } from '../../context/CartContext';
+import { precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../../utils/precoProduto';
 import { getMe, pagarPix, pagarCartao, pagarBoleto, statusPagamento } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
@@ -45,6 +46,7 @@ export default function CheckoutPagamento() {
 
   const valorFrete = Number(frete?.valor || 0);
   const total = subtotal - desconto + valorFrete;
+const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) : total;
 
   const numeroCartaoDigitos = apenasNumeros(cartao.numero);
   const cartaoBin = numeroCartaoDigitos.slice(0, 6);
@@ -426,14 +428,15 @@ export default function CheckoutPagamento() {
                             {carregandoParcelas ? 'Calculando parcelas...' : 'Digite o número do cartão'}
                           </option>
                         ) : (
-                          installmentOptions.map((opt) => (
-                            <option key={opt.installments} value={opt.installments}>
-                              {opt.installments}x de R$ {formatPreco(opt.installment_amount)}
-                              {opt.installment_rate > 0
-                                ? ` (com juros — total R$ ${formatPreco(opt.total_amount)})`
-                                : ' sem juros'}
-                            </option>
-                          ))
+                          installmentOptions.map((opt) => {
+                            const totalParcela = precoComTaxaCartao(total, opt.installments);
+                            const valorParcela = totalParcela / opt.installments;
+                            return (
+                              <option key={opt.installments} value={opt.installments}>
+                                {opt.installments}x de R$ {formatPreco(valorParcela)} — total R$ {formatPreco(totalParcela)}
+                              </option>
+                            );
+                          })
                         )}
                       </select>
                     </div>
@@ -492,9 +495,15 @@ export default function CheckoutPagamento() {
                   </div>
                 )}
                 <div className="summary-row total">
-                  <span>Total</span>
-                  <span>R$ {formatPreco(total)}</span>
+                  <span>Total{metodo === 'cartao' ? ` (no cartão, ${parcelas}x)` : metodo === 'pix' ? ' no Pix' : ' no boleto'}</span>
+                  <span>R$ {formatPreco(totalExibido)}</span>
                 </div>
+                {metodo === 'cartao' && (
+                  <div className="summary-row" style={{ fontSize: '12px', color: '#6B7690' }}>
+                    <span>Taxa do cartão ({parcelas}x)</span>
+                    <span>+ R$ {formatPreco(totalExibido - total)}</span>
+                  </div>
+                )}
                 <div className="trust-mini">🔒 Seus dados estão protegidos</div>
               </div>
             </div>
