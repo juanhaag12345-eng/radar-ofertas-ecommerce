@@ -67,6 +67,7 @@ const PRODUTO_VAZIO = {
   garantia_dias: '30',
   garantia_descricao: '',
   modo_venda: 'unidade',
+  nome_unidade_avulsa: '',
   unidades_por_caixa: '',
   caixa_peso_kg: '',
   caixa_altura_cm: '',
@@ -86,6 +87,7 @@ export default function AdminProdutos() {
   const [enviandoImagem, setEnviandoImagem] = useState(false);
   const [erroImagem, setErroImagem] = useState('');
   const fileInputRef = useRef(null);
+  const fileInputAvulsaRef = useRef(null);
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -169,6 +171,7 @@ export default function AdminProdutos() {
       garantia_dias: detalhado.garantia_dias || '',
       garantia_descricao: detalhado.garantia_descricao || '',
       modo_venda: detalhado.modo_venda || 'unidade',
+      nome_unidade_avulsa: detalhado.nome_unidade_avulsa || '',
       unidades_por_caixa: detalhado.unidades_por_caixa || '',
       caixa_peso_kg: detalhado.caixa_peso_kg || '',
       caixa_altura_cm: detalhado.caixa_altura_cm || '',
@@ -258,6 +261,7 @@ export default function AdminProdutos() {
         preco_original: normalizarNumero(form.preco_original),
         preco_promocional: normalizarNumero(form.preco_promocional) || null,
         preco_unidade_avulsa: normalizarNumero(form.preco_unidade_avulsa) || null,
+        nome_unidade_avulsa: form.nome_unidade_avulsa || null,
         peso_kg: normalizarNumero(form.peso_kg),
         frete_gratis_valor_minimo: normalizarNumero(form.frete_gratis_valor_minimo) || null,
         caixa_peso_kg: normalizarNumero(form.caixa_peso_kg) || null,
@@ -291,14 +295,15 @@ export default function AdminProdutos() {
     });
   }
 
-  async function handleArquivosSelecionados(e) {
+  async function handleArquivosSelecionados(e, tipo = 'caixa') {
     const arquivos = Array.from(e.target.files || []);
     e.target.value = '';
     if (arquivos.length === 0 || !editandoId) return;
 
     setErroImagem('');
 
-    const vagas = MAX_IMAGENS - imagens.length;
+    const imagensDoTipo = imagens.filter((img) => (tipo === 'unidade' ? img.tipo === 'unidade' : img.tipo !== 'unidade'));
+    const vagas = MAX_IMAGENS - imagensDoTipo.length;
     if (vagas <= 0) {
       setErroImagem(`Máximo de ${MAX_IMAGENS} fotos por produto.`);
       return;
@@ -309,7 +314,7 @@ export default function AdminProdutos() {
     try {
       for (const arquivo of selecionados) {
         const base64 = await lerComoBase64(arquivo);
-        const imagem = await adicionarImagemProduto(editandoId, base64);
+        const imagem = await adicionarImagemProduto(editandoId, base64, tipo);
         setImagens((atual) => [...atual, imagem]);
       }
     } catch (err) {
@@ -325,6 +330,9 @@ export default function AdminProdutos() {
   }
 
   const produtosFiltrados = produtos.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase()));
+
+  const imagensCaixa = imagens.filter((img) => img.tipo !== 'unidade');
+  const imagensAvulsa = imagens.filter((img) => img.tipo === 'unidade');
 
   if (mostrarForm) {
     return (
@@ -450,6 +458,21 @@ export default function AdminProdutos() {
                 Preço cobrado por unidade quando o cliente compra abaixo de 1 caixa fechada. Deixe em
                 branco pra cobrar o mesmo preço da unidade dentro da caixa -- preencha pra dar desconto
                 em quem compra a caixa fechada.
+              </div>
+            </div>
+            )}
+
+            {form.modo_venda === 'ambos' && (
+            <div className="field">
+              <label>Nome do produto (unidade avulsa)</label>
+              <input
+                type="text"
+                placeholder="Deixe em branco pra usar o mesmo nome do produto"
+                value={form.nome_unidade_avulsa}
+                onChange={(e) => setForm({ ...form, nome_unidade_avulsa: e.target.value })}
+              />
+              <div className="hint">
+                Nome mostrado na página do produto quando o cliente seleciona unidade avulsa. Deixe em branco pra usar o nome cadastrado acima.
               </div>
             </div>
             )}
@@ -713,9 +736,9 @@ export default function AdminProdutos() {
 
             {editandoId && (
               <div className="field full">
-                <label>Fotos do produto ({imagens.length}/{MAX_IMAGENS})</label>
+                <label>Fotos da caixa fechada ({imagensCaixa.length}/{MAX_IMAGENS})</label>
                 {erroImagem && <div className="form-erro">{erroImagem}</div>}
-                {imagens.map((img) => (
+                {imagensCaixa.map((img) => (
                   <div key={img.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
                     <img src={img.url} alt="" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px' }} />
                     <span style={{ fontSize: '12px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -730,17 +753,17 @@ export default function AdminProdutos() {
                   multiple
                   ref={fileInputRef}
                   style={{ display: 'none' }}
-                  onChange={handleArquivosSelecionados}
+                  onChange={(e) => handleArquivosSelecionados(e, 'caixa')}
                 />
                 <button
                   type="button"
                   className="btn btn-outline"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={enviandoImagem || imagens.length >= MAX_IMAGENS}
+                  disabled={enviandoImagem || imagensCaixa.length >= MAX_IMAGENS}
                 >
                   {enviandoImagem
                     ? 'Enviando...'
-                    : imagens.length >= MAX_IMAGENS
+                    : imagensCaixa.length >= MAX_IMAGENS
                     ? 'Limite de fotos atingido'
                     : '📷 Escolher fotos do computador'}
                 </button>
@@ -749,6 +772,43 @@ export default function AdminProdutos() {
             )}
             {!editandoId && (
               <div className="field full hint">Salve o produto primeiro para poder adicionar fotos.</div>
+            )}
+
+            {form.modo_venda === 'ambos' && editandoId && (
+            <div className="field full">
+              <label>Fotos da unidade avulsa ({imagensAvulsa.length}/{MAX_IMAGENS})</label>
+              {erroImagem && <div className="form-erro">{erroImagem}</div>}
+              {imagensAvulsa.map((img) => (
+                <div key={img.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                  <img src={img.url} alt="" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px' }} />
+                  <span style={{ fontSize: '12px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Foto da unidade avulsa
+                  </span>
+                  <button className="admin-icon-btn" onClick={() => removerImagem(img.id)}>×</button>
+                </div>
+              ))}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                ref={fileInputAvulsaRef}
+                style={{ display: 'none' }}
+                onChange={(e) => handleArquivosSelecionados(e, 'unidade')}
+              />
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => fileInputAvulsaRef.current?.click()}
+                disabled={enviandoImagem || imagensAvulsa.length >= MAX_IMAGENS}
+              >
+                {enviandoImagem
+                  ? 'Enviando...'
+                  : imagensAvulsa.length >= MAX_IMAGENS
+                    ? 'Limite de fotos atingido'
+                    : '📷 Escolher fotos do computador'}
+              </button>
+              <div className="hint">Fotos mostradas quando o cliente escolhe "Unidade avulsa" no produto. Se nenhuma for cadastrada, serão usadas as fotos da caixa.</div>
+            </div>
             )}
           </div>
 
