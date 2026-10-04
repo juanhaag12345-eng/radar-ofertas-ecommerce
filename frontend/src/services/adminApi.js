@@ -102,8 +102,8 @@ export function excluirAdminProduto(id) {
   return del(`/admin/produtos/${id}`);
 }
  
-export function adicionarImagemProduto(id, url) {
-  return post(`/admin/produtos/${id}/imagens`, { url });
+export function adicionarImagemProduto(id, url, tipo = 'caixa') {
+  return post(`/admin/produtos/${id}/imagens`, { url, tipo });
 }
  
 export function removerImagemProduto(id, imagemId) {
