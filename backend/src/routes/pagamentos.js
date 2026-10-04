@@ -58,7 +58,7 @@ router.post('/cartao', async (req, res) => {
 
   let pedido;
   try {
-    pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'cartao' });
+    pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'cartao', parcelas: Number(installments) || 1 });
   } catch (err) {
     return res.status(400).json({ erro: err.message });
   }
