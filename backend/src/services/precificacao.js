@@ -58,4 +58,26 @@ function quantidadeParaDesconto(produto, quantidade, modoEfetivo) {
   return quantidade
 }
 
-module.exports = { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto }
+
+// Taxa do Mercado Pago repassada ao cliente quando o pagamento e no cartao (a vista ou
+// parcelado). O Pix e o boleto mantem o preco cheio -- essa taxa e assumida pela loja.
+// Baseado na tabela publica de taxas do Mercado Pago para vendas online (loja virtual/link
+// de pagamento): ~4,99% no cartao a vista (1x) e ~1,69% adicional por parcela a partir de 2x
+// (ex.: 2x = 3,38%, 3x = 5,07%, ... 6x = 10,14%). Ajuste os dois valores abaixo se a taxa
+// negociada na sua conta Mercado Pago for diferente.
+const TAXA_CARTAO_1X = 0.0499
+const TAXA_CARTAO_POR_PARCELA = 0.0169
+const PARCELAS_PADRAO_CARTAO = 6
+
+function taxaCartao(parcelas) {
+const n = Math.max(1, Number(parcelas) || 1)
+return n <= 1 ? TAXA_CARTAO_1X : n * TAXA_CARTAO_POR_PARCELA
+}
+
+// Aplica a taxa do cartao sobre um valor (unidade, caixa ou total). Usado tanto para cobrar
+// o valor correto no pedido quanto para exibir o preco com a taxa ja embutida no site.
+function precoComTaxaCartao(valor, parcelas = PARCELAS_PADRAO_CARTAO) {
+return Number(valor) * (1 + taxaCartao(parcelas))
+}
+
+module.exports = { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
