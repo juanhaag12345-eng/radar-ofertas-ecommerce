@@ -10,7 +10,7 @@ router.get('/', async (req, res) => {
   const { rows } = await pool.query(`
     SELECT produtos.*, categorias.nome AS categoria_nome,
       (SELECT url FROM produto_imagens
-        WHERE produto_imagens.produto_id = produtos.id
+        WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
         ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
     FROM produtos
     JOIN categorias ON categorias.id = produtos.categoria_id
@@ -66,6 +66,7 @@ function camposProduto(body) {
     body.caixa_comprimento_cm || null,
     body.caixa_peso_cheio_kg || null,
     body.preco_unidade_avulsa || null,
+    body.nome_unidade_avulsa || null,
   ];
 }
 
@@ -86,8 +87,8 @@ router.post('/', async (req, res) => {
       garantia_ativo, garantia_dias, garantia_descricao,
       modo_venda, unidades_por_caixa,
       caixa_peso_kg, caixa_altura_cm, caixa_largura_cm, caixa_comprimento_cm,
-      caixa_peso_cheio_kg, preco_unidade_avulsa
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
+      caixa_peso_cheio_kg, preco_unidade_avulsa, nome_unidade_avulsa
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
     RETURNING *`,
     camposProduto(req.body)
   );
@@ -111,8 +112,9 @@ router.put('/:id', async (req, res) => {
       caixa_peso_kg = $24, caixa_altura_cm = $25, caixa_largura_cm = $26, caixa_comprimento_cm = $27,
       caixa_peso_cheio_kg = $28,
       preco_unidade_avulsa = $29,
+      nome_unidade_avulsa = $30,
       atualizado_em = now()
-    WHERE id = $30
+    WHERE id = $31
     RETURNING *`,
     [...camposProduto(req.body), req.params.id]
   );
@@ -160,21 +162,23 @@ router.delete('/:id', async (req, res) => {
 });
 
 router.post('/:id/imagens', async (req, res) => {
-  const { url } = req.body;
+  const { url, tipo } = req.body;
 
   if (!url) {
     return res.status(400).json({ erro: 'URL da imagem é obrigatória.' });
   }
 
+  const tipoImagem = tipo === 'unidade' ? 'unidade' : 'caixa';
+
   const { rows: existentes } = await pool.query(
-    'SELECT COUNT(*)::int AS total FROM produto_imagens WHERE produto_id = $1',
-    [req.params.id]
+    'SELECT COUNT(*)::int AS total FROM produto_imagens WHERE produto_id = $1 AND tipo = $2',
+    [req.params.id, tipoImagem]
   );
 
   const { rows } = await pool.query(
-    `INSERT INTO produto_imagens (produto_id, url, ordem, principal)
-     VALUES ($1, $2, $3, $4) RETURNING *`,
-    [req.params.id, url, existentes[0].total, existentes[0].total === 0]
+    `INSERT INTO produto_imagens (produto_id, url, ordem, principal, tipo)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [req.params.id, url, existentes[0].total, tipoImagem === 'caixa' && existentes[0].total === 0, tipoImagem]
   );
 
   res.status(201).json(rows[0]);
