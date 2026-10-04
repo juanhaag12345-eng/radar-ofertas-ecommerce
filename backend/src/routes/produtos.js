@@ -8,7 +8,7 @@ router.get('/', async (req, res) => {
   const params = ['ativo'];
   let query = `SELECT produtos.*,
       (SELECT url FROM produto_imagens
-       WHERE produto_imagens.produto_id = produtos.id
+       WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
        ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
     FROM produtos WHERE status = $1`;
 
