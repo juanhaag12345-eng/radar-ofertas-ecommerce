@@ -9,7 +9,7 @@ router.get('/', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT favoritos.id AS favorito_id, produtos.*,
        (SELECT url FROM produto_imagens
-        WHERE produto_imagens.produto_id = produtos.id
+        WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
         ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
      FROM favoritos
      JOIN produtos ON produtos.id = favoritos.produto_id
