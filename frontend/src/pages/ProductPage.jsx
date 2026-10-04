@@ -303,7 +303,7 @@ R$ {formatPreco(precoComDesconto * quantidade)}
 {temDescontoTotal && <span className="off">-{formatPercentual(percentualTotal)}%</span>}
 </div>
 <div className="price-cartao">
-R$ {formatPreco(precoComTaxaCartao(precoComDesconto * quantidade))} em {PARCELAS_PADRAO_CARTAO}x sem juros no cartão
+R$ {formatPreco(precoComTaxaCartao(precoComDesconto * quantidade))} em {PARCELAS_PADRAO_CARTAO}x no cartão
 </div>
 {multiplicadorCaixa > 1 && (
 <div className="pix-note">📦 Caixa com {multiplicadorCaixa} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
