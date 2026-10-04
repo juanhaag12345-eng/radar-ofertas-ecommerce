@@ -13,7 +13,7 @@ getUltimoCep,
 salvarUltimoCep,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { modoVendaEfetivo, quantidadeParaDesconto } from '../utils/precoProduto';
+import { modoVendaEfetivo, quantidadeParaDesconto, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../utils/precoProduto';
 import { useUser } from '../context/UserContext';
 import { useToast } from '../context/ToastContext';
 import Header from '../components/Header';
@@ -299,7 +299,11 @@ Caixa fechada ({produto.unidades_por_caixa} un.)
 )}
 <div className="price-new">
 R$ {formatPreco(precoComDesconto * quantidade)}
+<span className="pix-label">no PIX</span>
 {temDescontoTotal && <span className="off">-{formatPercentual(percentualTotal)}%</span>}
+</div>
+<div className="price-cartao">
+R$ {formatPreco(precoComTaxaCartao(precoComDesconto * quantidade))} em {PARCELAS_PADRAO_CARTAO}x sem juros no cartão
 </div>
 {multiplicadorCaixa > 1 && (
 <div className="pix-note">📦 Caixa com {multiplicadorCaixa} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
