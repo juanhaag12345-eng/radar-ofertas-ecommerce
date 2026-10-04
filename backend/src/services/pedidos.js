@@ -1,6 +1,6 @@
 const pool = require('../db');
 const { enviarEmailConfirmacaoPedido } = require('./email');
-const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, quantidadeParaDesconto } = require('./precificacao');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, quantidadeParaDesconto, taxaCartao } = require('./precificacao');
  
 function melhorDesconto(descontos, quantidade) {
   const aplicaveis = descontos.filter((d) => quantidade >= Number(d.quantidade_minima));
@@ -8,7 +8,7 @@ function melhorDesconto(descontos, quantidade) {
   return Math.max(...aplicaveis.map((d) => Number(d.desconto_percentual)));
 }
  
-async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento }) {
+async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento, parcelas }) {
   const produtoIds = itens.map((i) => i.produtoId);
   const { rows: produtos } = await pool.query(
     'SELECT * FROM produtos WHERE id = ANY($1::uuid[])',
@@ -19,6 +19,8 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     [produtoIds]
   );
  
+  const taxaCartaoAplicada = formaPagamento === 'cartao' ? taxaCartao(parcelas) : 0;
+
   let subtotal = 0;
   const itensDetalhados = itens.map((item) => {
     const produto = produtos.find((p) => p.id === item.produtoId);
@@ -28,7 +30,8 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     const precoBase = precoUnitarioBase(produto, modoEfetivo, item.quantidade) * multiplicador;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
     const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
-    const precoUnitario = precoBase * (1 - desconto / 100);
+    const precoUnitarioPix = precoBase * (1 - desconto / 100);
+const precoUnitario = taxaCartaoAplicada > 0 ? precoUnitarioPix * (1 + taxaCartaoAplicada) : precoUnitarioPix;
     const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicador : null;
     subtotal += precoUnitario * item.quantidade;
     return { produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoCustoUnitario, tipoVenda: modoEfetivo };
