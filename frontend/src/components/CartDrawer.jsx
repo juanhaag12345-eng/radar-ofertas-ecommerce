@@ -28,10 +28,8 @@ setErroCupom(err.message);
 }
  
 function finalizarCompra() {
-closeCart();
-if (!localStorage.getItem('token')) {
-navigate('/login?redirect=/checkout/endereco');
-return;
+  closeCart();
+  navigate(localStorage.getItem('token') ? '/checkout/endereco' : '/checkout/dados');
 }
 navigate('/checkout/endereco');
 }
