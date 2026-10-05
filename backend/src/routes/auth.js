@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { Resend } = require('resend');
 const pool = require('../db');
 const autenticar = require('../middlewares/auth');
@@ -63,6 +64,46 @@ router.post('/registro', async (req, res) => {
   const usuario = rows[0];
   enviarEmailConfirmacao(usuario);
   res.status(201).json({ usuario: semSenha(usuario), token: gerarToken(usuario) });
+});
+
+router.post('/convidado', async (req, res) => {
+  const { nome, sobrenome, email, cpf, telefone, razaoSocial, cnpj, aceitaPromocoes } = req.body;
+
+  if (!nome || !email) {
+    return res.status(400).json({ error: 'Nome e e-mail são obrigatórios.' });
+  }
+
+  const nomeCompleto = `${nome} ${sobrenome || ''}`.trim();
+
+  const { rows: existentes } = await pool.query('SELECT * FROM usuarios WHERE email = $1', [email]);
+  let usuario = existentes[0];
+
+  if (usuario && !usuario.conta_convidado) {
+    return res.status(409).json({
+      error: 'Já existe uma conta com este e-mail. Faça login para continuar.',
+      contaExistente: true,
+    });
+  }
+
+  if (usuario) {
+    const { rows } = await pool.query(
+      `UPDATE usuarios SET nome = $1, telefone = $2, cpf = $3, razao_social = $4, cnpj = $5, aceita_promocoes = $6, atualizado_em = now()
+       WHERE id = $7 RETURNING *`,
+      [nomeCompleto, telefone || null, cpf || null, razaoSocial || null, cnpj || null, !!aceitaPromocoes, usuario.id]
+    );
+    usuario = rows[0];
+  } else {
+    const senhaAleatoria = crypto.randomBytes(32).toString('hex');
+    const senhaHash = await bcrypt.hash(senhaAleatoria, 10);
+    const { rows } = await pool.query(
+      `INSERT INTO usuarios (nome, email, senha_hash, telefone, cpf, razao_social, cnpj, conta_convidado, aceita_promocoes, email_confirmado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,true,$8,true) RETURNING *`,
+      [nomeCompleto, email, senhaHash, telefone || null, cpf || null, razaoSocial || null, cnpj || null, !!aceitaPromocoes]
+    );
+    usuario = rows[0];
+  }
+
+  res.json({ usuario: semSenha(usuario), token: gerarToken(usuario) });
 });
 
 router.post('/confirmar-email', async (req, res) => {
