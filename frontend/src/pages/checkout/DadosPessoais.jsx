@@ -92,7 +92,7 @@ export default function CheckoutDadosPessoais() {
               <h3 style={{ margin: 0 }}>Dados pessoais</h3>
             </div>
             <p className="hint" style={{ marginBottom: 18 }}>
-              Solicitamos apenas as informações essenciais para fazer seu pedido — sem necessidade de criar senha.
+              Solicitamos apenas as informações essenciais para fazer seu pedido.
             </p>
 
             {erro && (
