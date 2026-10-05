@@ -31,9 +31,7 @@ function finalizarCompra() {
   closeCart();
   navigate(localStorage.getItem('token') ? '/checkout/endereco' : '/checkout/dados');
 }
-navigate('/checkout/endereco');
-}
- 
+
 const total = subtotal - desconto;
  
 return (
