@@ -16,6 +16,7 @@ const PERIODOS = [
 export default function AdminDashboard() {
   const [dados, setDados] = useState(null);
   const [periodo, setPeriodo] = useState('30d');
+  const [emailsCopiados, setEmailsCopiados] = useState(false);
  
   useEffect(() => {
     setDados(null);
@@ -76,6 +77,11 @@ export default function AdminDashboard() {
           <div className="delta" style={{ color: 'var(--ro-red)' }}>
             {dados.estoqueBaixo.length} com estoque baixo
           </div>
+        </div>
+        <div className="admin-kpi-card">
+          <div className="label">E-mails para promoções</div>
+          <div className="value">{dados.emailsPromocionais?.total || 0}</div>
+          <div className="delta">cadastros e convidados que aceitaram receber ofertas</div>
         </div>
       </div>
  
@@ -227,6 +233,54 @@ export default function AdminDashboard() {
                   <td>
                     <span className="badge info">{p.status}</span>
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="admin-panel">
+        <div className="admin-panel-head">
+          <h3>E-mails para promoções</h3>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              const emails = (dados.emailsPromocionais?.lista || []).map((e) => e.email).join(', ');
+              navigator.clipboard.writeText(emails);
+              setEmailsCopiados(true);
+              setTimeout(() => setEmailsCopiados(false), 2000);
+            }}
+          >
+            {emailsCopiados ? 'Copiado!' : 'Copiar e-mails'}
+          </button>
+        </div>
+        {(!dados.emailsPromocionais || dados.emailsPromocionais.lista.length === 0) ? (
+          <p className="empty-state">Ninguém optou por receber promoções ainda.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>E-mail</th>
+                <th>Telefone</th>
+                <th>Origem</th>
+                <th>Data</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.emailsPromocionais.lista.map((e, i) => (
+                <tr key={i}>
+                  <td>{e.nome}</td>
+                  <td className="mono">{e.email}</td>
+                  <td className="mono">{e.telefone || '-'}</td>
+                  <td>
+                    <span className={`badge ${e.origem === 'checkout_convidado' ? 'info' : 'ok'}`}>
+                      {e.origem === 'checkout_convidado' ? 'Convidado' : 'Cadastro'}
+                    </span>
+                  </td>
+                  <td className="mono">{new Date(e.criadoEm).toLocaleDateString('pt-BR')}</td>
                 </tr>
               ))}
             </tbody>
