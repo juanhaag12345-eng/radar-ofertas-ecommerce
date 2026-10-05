@@ -13,6 +13,16 @@ function nomeSobrenome(nome) {
   return { first_name: partes[0] || nome, last_name: partes.slice(1).join(' ') || '-' };
 }
 
+function mensagemErroPedido(err) {
+  if (err.code === '23505') {
+    return 'Não foi possível gerar seu pedido agora. Tente novamente em instantes.';
+  }
+  if (err.message && /não encontrado/i.test(err.message)) {
+    return err.message;
+  }
+  return 'Não foi possível processar seu pedido. Tente novamente em instantes.';
+}
+
 router.post('/pix', async (req, res) => {
   const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf } = req.body;
 
@@ -20,7 +30,7 @@ router.post('/pix', async (req, res) => {
   try {
     pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'pix' });
   } catch (err) {
-    return res.status(400).json({ erro: err.message });
+    return res.status(400).json({ erro: mensagemErroPedido(err) });
   }
 
   try {
@@ -60,7 +70,7 @@ router.post('/cartao', async (req, res) => {
   try {
     pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'cartao', parcelas: Number(installments) || 1 });
   } catch (err) {
-    return res.status(400).json({ erro: err.message });
+    return res.status(400).json({ erro: mensagemErroPedido(err) });
   }
 
   try {
@@ -103,7 +113,7 @@ router.post('/boleto', async (req, res) => {
   try {
     pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'boleto' });
   } catch (err) {
-    return res.status(400).json({ erro: err.message });
+    return res.status(400).json({ erro: mensagemErroPedido(err) });
   }
 
   try {
