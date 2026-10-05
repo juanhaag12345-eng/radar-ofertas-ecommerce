@@ -136,6 +136,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
 
   async function pagarComPix() {
     setErro('');
+    if (apenasNumeros(cpf).length !== 11) {
+      setErro('Informe um CPF válido para continuar.');
+      return;
+    }
     setEtapa('processando');
     try {
       const res = await pagarPix(dadosBase());
@@ -151,6 +155,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
   async function pagarComCartao(e) {
     e.preventDefault();
     setErro('');
+    if (apenasNumeros(cpf).length !== 11) {
+      setErro('Informe um CPF válido para continuar.');
+      return;
+    }
     if (!paymentMethodId) {
       setErro('Não foi possível identificar a bandeira do cartão.');
       return;
@@ -196,6 +204,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
 
   async function pagarComBoleto() {
     setErro('');
+    if (apenasNumeros(cpf).length !== 11) {
+      setErro('Informe um CPF válido para continuar.');
+      return;
+    }
     setEtapa('processando');
     try {
       const res = await pagarBoleto({ ...dadosBase(), endereco });
@@ -366,7 +378,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                     <p style={{ fontSize: '13px', color: '#46536B', marginBottom: '14px' }}>
                       Ao confirmar, vamos gerar um QR Code Pix para você pagar.
                     </p>
-                    <button className="btn-primary" onClick={pagarComPix} disabled={!cpf}>
+                    <button className="btn-primary" onClick={pagarComPix}>
                       Gerar Pix
                     </button>
                   </div>
@@ -440,7 +452,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                         )}
                       </select>
                     </div>
-                    <button className="btn-primary" type="submit" disabled={!cpf}>
+                    <button className="btn-primary" type="submit">
                       Pagar com cartão
                     </button>
                   </form>
@@ -454,7 +466,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                         O boleto será gerado após a confirmação e enviado para seu e-mail. O pedido é
                         liberado assim que o pagamento for compensado.
                       </p>
-                      <button className="btn-outline-dark" onClick={pagarComBoleto} disabled={!cpf}>
+                      <button className="btn-outline-dark" onClick={pagarComBoleto}>
                         Gerar boleto
                       </button>
                     </div>
