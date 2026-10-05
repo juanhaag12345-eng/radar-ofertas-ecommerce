@@ -16,7 +16,7 @@ async function request(path, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data?.erro || `Erro ao chamar ${path}: ${response.status}`);
+    throw new Error(data?.erro || data?.error || `Erro ao chamar ${path}: ${response.status}`);
   }
 
   return data;
