@@ -25,6 +25,15 @@ router.get('/', async (req, res) => {
   );
  
   const produtosAtivos = await pool.query("SELECT COUNT(*)::int AS total FROM produtos WHERE status = 'ativo'");
+
+const emailsPromocionaisTotal = await pool.query(
+  'SELECT COUNT(*)::int AS total FROM usuarios WHERE aceita_promocoes = true'
+);
+
+const emailsPromocionaisLista = await pool.query(
+  `SELECT nome, email, telefone, conta_convidado, criado_em FROM usuarios
+   WHERE aceita_promocoes = true ORDER BY criado_em DESC LIMIT 50`
+);
  
   const estoqueBaixo = await pool.query(
     `SELECT id, nome, estoque_atual FROM produtos
@@ -137,6 +146,16 @@ router.get('/', async (req, res) => {
   }
  
   res.json({
+  emailsPromocionais: {
+    total: emailsPromocionaisTotal.rows[0].total,
+    lista: emailsPromocionaisLista.rows.map((r) => ({
+      nome: r.nome,
+      email: r.email,
+      telefone: r.telefone,
+      origem: r.conta_convidado ? 'checkout_convidado' : 'cadastro',
+      criadoEm: r.criado_em,
+    })),
+  },
     vendasHoje: Number(vendasHoje.rows[0].total),
     pedidosHoje: vendasHoje.rows[0].pedidos,
     pedidosPendentes: pedidosPendentes.rows[0].total,
