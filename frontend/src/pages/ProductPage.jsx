@@ -108,15 +108,11 @@ showToast('Adicionado aos favoritos ♥');
 }
  
 function comprarAgora() {
-if (!usuario) {
-navigate(`/login?redirect=/produto/${id}`);
-return;
-}
-addItem(produto, quantidade, tipoVenda);
-navigate('/checkout/endereco');
-}
- 
-function adicionarAoCarrinho() {
+    addItem(produto, quantidade, tipoVenda);
+    navigate(usuario ? '/checkout/endereco' : '/checkout/dados');
+  }
+
+  function adicionarAoCarrinho() {
 addItem(produto, quantidade, tipoVenda);
 showToast(`${produto.nome} adicionado ao carrinho`);
 }
