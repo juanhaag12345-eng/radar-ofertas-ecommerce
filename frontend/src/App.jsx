@@ -21,6 +21,7 @@ import Favoritos from './pages/Favoritos';
 import Busca from './pages/Busca';
 import NotFound from './pages/NotFound';
 import CheckoutEndereco from './pages/checkout/Endereco';
+import CheckoutDadosPessoais from './pages/checkout/DadosPessoais';
 import CheckoutPagamento from './pages/checkout/Pagamento';
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminLayout from './components/admin/AdminLayout';
@@ -54,7 +55,8 @@ export default function App() {
             <Route path="/pedidos" element={<MeusPedidos />} />
             <Route path="/favoritos" element={<Favoritos />} />
             <Route path="/busca" element={<Busca />} />
-            <Route path="/checkout/endereco" element={<CheckoutEndereco />} />
+            <Route path="/checkout/dados" element={<CheckoutDadosPessoais />} />
+        <Route path="/checkout/endereco" element={<CheckoutEndereco />} />
             <Route path="/checkout/pagamento" element={<CheckoutPagamento />} />
 
             <Route path="/admin/login" element={<AdminLogin />} />
