@@ -67,6 +67,10 @@ export function login(dados) {
   return post('/auth/login', dados);
 }
 
+export function criarContaConvidado(dados) {
+  return post('/auth/convidado', dados);
+}
+
 export function confirmarEmail(token) {
   return post('/auth/confirmar-email', { token });
 }
