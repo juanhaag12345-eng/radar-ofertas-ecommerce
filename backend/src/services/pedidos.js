@@ -62,8 +62,8 @@ const precoUnitario = taxaCartaoAplicada > 0 ? precoUnitarioPix * (1 + taxaCarta
   const valorFrete = Number(frete?.valor || 0);
   const valorTotal = subtotal - desconto + valorFrete;
  
-  const { rows: countRows } = await pool.query('SELECT COUNT(*)::int AS total FROM pedidos');
-  const numero = `RO-${1000 + countRows[0].total + 1}`;
+  const { rows: numeroRows } = await pool.query("SELECT 'RO-' || nextval('pedidos_numero_seq') AS numero");
+  const numero = numeroRows[0].numero;
  
   const { rows: pedidoRows } = await pool.query(
     `INSERT INTO pedidos (numero, usuario_id, endereco_entrega_id, cupom_id, subtotal, valor_frete, valor_desconto, valor_total, status, forma_pagamento, frete_transportadora, frete_prazo)
