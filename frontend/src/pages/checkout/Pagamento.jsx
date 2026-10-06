@@ -43,6 +43,30 @@ export default function CheckoutPagamento() {
   const [erro, setErro] = useState('');
   const [resultado, setResultado] = useState(null);
   const pollRef = useRef(null);
+  const conversionFiredRef = useRef(false);
+
+  useEffect(() => {
+  return () => clearInterval(pollRef.current);
+}, []);
+
+  useEffect(() => {
+  if (etapa === 'success' && !conversionFiredRef.current) {
+    conversionFiredRef.current = true;
+    if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
+      window.gtag('event', 'purchase', {
+        transaction_id: String(resultado?.numero || resultado?.pedidoNumero || ''),
+        value: Number(total) || 0,
+        currency: 'BRL',
+        items: items.map((i) => ({
+          item_id: i.produtoId,
+          item_name: i.nome,
+          quantity: i.quantidade,
+          price: precoComDescontoQtd(i),
+        })),
+      });
+    }
+  }
+}, [etapa]);
 
   const valorFrete = Number(frete?.valor || 0);
   const total = subtotal - desconto + valorFrete;
