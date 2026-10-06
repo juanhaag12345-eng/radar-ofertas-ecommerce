@@ -36,10 +36,29 @@ export default function CheckoutDadosPessoais() {
     }
   }, []);
 
+  function camposFaltando() {
+    const faltando = [];
+    if (!form.email.trim()) faltando.push('E-mail');
+    if (!form.primeiroNome.trim()) faltando.push('Primeiro nome');
+    if (!form.ultimoNome.trim()) faltando.push('Último nome');
+    if (form.pessoaJuridica) {
+      if (!form.razaoSocial.trim()) faltando.push('Razão social');
+      if (!form.cnpj.trim()) faltando.push('CNPJ');
+    }
+    return faltando;
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setErro('');
     setContaExistente(false);
+
+    const faltando = camposFaltando();
+    if (faltando.length > 0) {
+      setErro(`Preencha os campos obrigatórios para continuar: ${faltando.join(', ')}.`);
+      return;
+    }
+
     setCarregando(true);
     try {
       const { token } = await criarContaConvidado({
@@ -62,8 +81,6 @@ export default function CheckoutDadosPessoais() {
       setCarregando(false);
     }
   }
-
-  const valido = form.email && form.primeiroNome && form.ultimoNome;
 
   return (
     <div className="checkout-page">
@@ -117,7 +134,6 @@ export default function CheckoutDadosPessoais() {
                   placeholder="seuemail@exemplo.com"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  required
                 />
               </div>
 
@@ -129,7 +145,6 @@ export default function CheckoutDadosPessoais() {
                     placeholder="Seu nome"
                     value={form.primeiroNome}
                     onChange={(e) => setForm({ ...form, primeiroNome: e.target.value })}
-                    required
                   />
                 </div>
                 <div className="field">
@@ -139,7 +154,6 @@ export default function CheckoutDadosPessoais() {
                     placeholder="Seu sobrenome"
                     value={form.ultimoNome}
                     onChange={(e) => setForm({ ...form, ultimoNome: e.target.value })}
-                    required
                   />
                 </div>
               </div>
@@ -205,7 +219,7 @@ export default function CheckoutDadosPessoais() {
                 Quero receber e-mails com promoções e novidades do Radar de Ofertas.
               </label>
 
-              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={!valido || carregando}>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={carregando}>
                 {carregando ? 'Avançando...' : 'Ir para a entrega'}
               </button>
             </form>
