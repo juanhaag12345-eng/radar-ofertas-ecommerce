@@ -64,6 +64,14 @@ export default function CheckoutPagamento() {
           price: precoComDescontoQtd(i),
         })),
       });
+      // Conversão "Compra" do Google Ads (necessária para o Google Ads reconhecer
+      // a conversão; o evento "purchase" acima alimenta o GA4, não o Google Ads)
+      window.gtag('event', 'conversion', {
+        send_to: 'AW-18483620778/jpf8CIy7zpIdEKrX1u1E',
+        value: Number(total) || 0,
+        currency: 'BRL',
+        transaction_id: String(resultado?.numero || resultado?.pedidoNumero || ''),
+      });
     }
   }
 }, [etapa]);
