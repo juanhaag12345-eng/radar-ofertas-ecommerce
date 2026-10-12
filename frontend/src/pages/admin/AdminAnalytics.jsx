@@ -3,6 +3,7 @@ import { getAdminAnalytics, getAdminContas } from '../../services/adminApi';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const PERIODOS = [
+  { valor: 'hoje', label: 'Hoje' },
   { valor: '7d', label: '7 dias' },
   { valor: '30d', label: '30 dias' },
   { valor: '90d', label: '90 dias' },

@@ -5,12 +5,14 @@ const autenticarAdmin = require('../../middlewares/autenticarAdmin');
 const router = Router();
 router.use(autenticarAdmin);
 
-const PERIODOS_DIAS = { '7d': 7, '30d': 30, '90d': 90 };
+const PERIODOS_DIAS = { hoje: 1, '7d': 7, '30d': 30, '90d': 90 };
 
 router.get('/', async (req, res) => {
   const periodoQuery = req.query.periodo && PERIODOS_DIAS[req.query.periodo] ? req.query.periodo : '30d';
   const dias = PERIODOS_DIAS[periodoQuery];
-  const dataInicioPeriodo = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+  const dataInicioPeriodo = periodoQuery === 'hoje'
+    ? new Date(new Date().setHours(0, 0, 0, 0))
+    : new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
 
   const totalContas = await pool.query('SELECT COUNT(*)::int AS total FROM usuarios');
 
