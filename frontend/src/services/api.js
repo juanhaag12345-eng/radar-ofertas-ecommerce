@@ -103,6 +103,10 @@ export function pagarBoleto(dados) {
   return post('/pagamentos/boleto', dados);
 }
 
+export function confirmarPedidoCombinar(dados) {
+  return post('/pagamentos/combinar', dados);
+}
+
 export function statusPagamento(pedidoId) {
   return request(`/pagamentos/status/${pedidoId}`);
 }

@@ -63,6 +63,21 @@ router.post('/pix', async (req, res) => {
   }
 });
 
+// Pedido com "pagar na entrega": usado quando o cliente escolhe a opção de
+// combinar a retirada/entrega direto com a loja (ver frete 'combinar' no
+// checkout). O pedido é criado normalmente, mas sem cobrança pelo Mercado
+// Pago — o pagamento (Pix) é combinado e feito pessoalmente na entrega.
+router.post('/combinar', async (req, res) => {
+  const { itens, enderecoId, frete, cupomCodigo } = req.body;
+
+  try {
+    const pedido = await criarPedido({ usuarioId: req.usuarioId, itens, enderecoId, frete, cupomCodigo, formaPagamento: 'pix' });
+    res.json({ pedidoId: pedido.id, pedidoNumero: pedido.numero, status: pedido.status });
+  } catch (err) {
+    res.status(400).json({ erro: mensagemErroPedido(err) });
+  }
+});
+
 router.post('/cartao', async (req, res) => {
   const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId, issuerId } = req.body;
 
