@@ -30,7 +30,10 @@ router.get('/:id', async (req, res) => {
   }
 
   const itens = await pool.query(
-    `SELECT itens_pedido.*, produtos.nome AS produto_nome
+    `SELECT itens_pedido.*,
+      CASE WHEN itens_pedido.tipo_venda = 'unidade' AND produtos.nome_unidade_avulsa IS NOT NULL AND produtos.nome_unidade_avulsa <> ''
+        THEN produtos.nome_unidade_avulsa
+        ELSE produtos.nome END AS produto_nome
      FROM itens_pedido
      JOIN produtos ON produtos.id = itens_pedido.produto_id
      WHERE pedido_id = $1`,

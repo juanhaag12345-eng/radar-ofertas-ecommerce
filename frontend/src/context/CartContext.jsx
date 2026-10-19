@@ -58,7 +58,11 @@ export function CartProvider({ children }) {
         ...prev,
         {
           produtoId: produto.id,
-          nome: produto.nome,
+          // Quando o produto vende nos dois formatos (unidade avulsa e caixa fechada),
+          // cada um pode ter um nome próprio cadastrado (ex.: "Ferrero Rocher 100g" vs
+          // "Ferrero Rocher (8 bombons) CX C/20"). Guarda o nome certo pro modo escolhido
+          // aqui, pra não aparecer a descrição da caixa quando o cliente levou só 1 unidade.
+          nome: modoEfetivo === 'unidade' && produto.nome_unidade_avulsa ? produto.nome_unidade_avulsa : produto.nome,
           preco: precoFinal(produto, tipoVenda, quantidade),
           descontos: produto.descontos || [],
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,

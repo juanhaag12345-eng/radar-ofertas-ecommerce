@@ -29,7 +29,9 @@ router.get('/:id', async (req, res) => {
 
   const itens = await pool.query(
     `SELECT itens_pedido.produto_id, itens_pedido.quantidade, itens_pedido.preco_unitario, itens_pedido.subtotal_item,
-      produtos.nome AS produto_nome,
+      CASE WHEN itens_pedido.tipo_venda = 'unidade' AND produtos.nome_unidade_avulsa IS NOT NULL AND produtos.nome_unidade_avulsa <> ''
+        THEN produtos.nome_unidade_avulsa
+        ELSE produtos.nome END AS produto_nome,
       (SELECT url FROM produto_imagens
         WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
         ORDER BY principal DESC, ordem ASC LIMIT 1) AS produto_imagem

@@ -4,7 +4,7 @@ export default function Footer() {
   return (
     <footer>
       <div className="wrap">
-        <div>
+        <div className="foot-brand">
           <b style={{ fontFamily: "'Montserrat'", fontWeight: 800, color: 'var(--ro-yellow)', fontSize: '15px' }}>
             RADAR DE OFERTAS
           </b>
@@ -14,6 +14,7 @@ export default function Footer() {
           <div className="foot-badges">
             <span>🔒 Compra segura</span>
             <span>💳 Pix e cartão</span>
+            <span>🧾 Boleto</span>
             <a href={`https://wa.me/${EMPRESA.whatsapp}`} target="_blank" rel="noreferrer" style={{color:"inherit"}}><span>💬 WhatsApp: {EMPRESA.whatsappExibicao}</span></a>
           </div>
         </div>
