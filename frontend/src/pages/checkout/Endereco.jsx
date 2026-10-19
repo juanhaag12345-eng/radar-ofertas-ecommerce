@@ -4,7 +4,6 @@ import { useCart, precoComDescontoQtd } from '../../context/CartContext';
 import { getEnderecos, criarEndereco, calcularFrete, buscarCep, getUltimoCep, salvarUltimoCep } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
-import { EMPRESA } from '../../constants/empresa';
 
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -188,10 +187,6 @@ export default function CheckoutEndereco() {
     normalizarTexto(enderecoSelecionado.cidade) === CIDADE_RETIRADA &&
     (enderecoSelecionado.estado || '').trim().toUpperCase() === UF_RETIRADA;
 
-  const linkWhatsappCombinar = `https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(
-    'Olá! Fiz uma compra no site Radar de Ofertas e escolhi combinar a retirada/entrega direto com você. Podemos combinar o melhor dia e horário?'
-  )}`;
-
   return (
     <div className="checkout-page">
       <CheckoutHeader />
@@ -363,15 +358,6 @@ export default function CheckoutEndereco() {
                       </div>
                       <div className="price free">Grátis</div>
                       <div className="radio"></div>
-                    </div>
-                  )}
-
-                  {freteSelecionado?.id === 'combinar' && (
-                    <div className="whatsapp-combine-cta">
-                      <p>Perfeito! Chega em até 2 dias úteis — agora é só combinar com a gente pelo WhatsApp o melhor dia e horário.</p>
-                      <a className="btn-whatsapp" href={linkWhatsappCombinar} target="_blank" rel="noreferrer">
-                        💬 Falar no WhatsApp
-                      </a>
                     </div>
                   )}
                 </div>

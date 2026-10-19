@@ -31,7 +31,6 @@ export default function CheckoutPagamento() {
 
   const [usuario, setUsuario] = useState(null);
   const [metodo, setMetodo] = useState('pix');
-  const [pagamentoCombinarEscolha, setPagamentoCombinarEscolha] = useState('site'); // 'site' | 'entrega'
   const [cpf, setCpf] = useState('');
   const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
   const [parcelas, setParcelas] = useState(1);
@@ -449,43 +448,21 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
 
                 {metodo === 'pix' && (
                   <div className="method-detail show">
-                    {ehEntregaCombinada && (
-                      <div className="method-options" style={{ marginBottom: '14px' }}>
-                        <div
-                          className={`method-card${pagamentoCombinarEscolha === 'site' ? ' selected' : ''}`}
-                          onClick={() => setPagamentoCombinarEscolha('site')}
-                        >
-                          <div className="ic">💰</div>
-                          <div className="txt"><b>Pagar agora pelo Pix</b><span>Geramos o QR Code na hora</span></div>
-                          <div className="radio"></div>
-                        </div>
-                        <div
-                          className={`method-card${pagamentoCombinarEscolha === 'entrega' ? ' selected' : ''}`}
-                          onClick={() => setPagamentoCombinarEscolha('entrega')}
-                        >
-                          <div className="ic">🤝</div>
-                          <div className="txt"><b>Pagar na entrega</b><span>Pix combinado direto com a gente, na hora</span></div>
-                          <div className="radio"></div>
-                        </div>
-                      </div>
-                    )}
+                    <p style={{ fontSize: '13px', color: '#46536B', marginBottom: '14px' }}>
+                      Ao confirmar, vamos gerar um QR Code Pix para você pagar.
+                    </p>
+                    <button className="btn-primary" onClick={pagarComPix}>
+                      Gerar Pix
+                    </button>
 
-                    {ehEntregaCombinada && pagamentoCombinarEscolha === 'entrega' ? (
+                    {ehEntregaCombinada && (
                       <>
+                        <div className="pix-ou-divisor">ou</div>
                         <p style={{ fontSize: '13px', color: '#46536B', marginBottom: '14px' }}>
-                          Seu pedido é confirmado agora e o Pix é combinado direto com a gente pelo WhatsApp, na hora da entrega/retirada.
+                          Pague na hora da entrega/retirada: o Pix é combinado direto com a gente pelo WhatsApp.
                         </p>
-                        <button className="btn-primary" onClick={confirmarPagamentoNaEntrega}>
-                          Confirmar pedido
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p style={{ fontSize: '13px', color: '#46536B', marginBottom: '14px' }}>
-                          Ao confirmar, vamos gerar um QR Code Pix para você pagar.
-                        </p>
-                        <button className="btn-primary" onClick={pagarComPix}>
-                          Gerar Pix
+                        <button className="btn-outline-dark" onClick={confirmarPagamentoNaEntrega}>
+                          Pagar na entrega
                         </button>
                       </>
                     )}
