@@ -4,6 +4,7 @@ import { useCart, precoComDescontoQtd } from '../../context/CartContext';
 import { getEnderecos, criarEndereco, calcularFrete, buscarCep, getUltimoCep, salvarUltimoCep } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
+import { EMPRESA } from '../../constants/empresa';
 
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -18,6 +19,23 @@ const CAMPOS_ENDERECO = [
   { chave: 'cidade', rotulo: 'Cidade' },
   { chave: 'estado', rotulo: 'Estado' },
 ];
+
+// Grandes e-commerces costumam oferecer retirada/entrega combinada apenas para a região
+// onde a loja está, ao lado das opções de transportadora. Aqui usamos a cidade da loja
+// (ver EMPRESA.endereco) como referência: Blumenau/SC.
+const CIDADE_RETIRADA = 'blumenau';
+const UF_RETIRADA = 'SC';
+
+function normalizarTexto(texto) {
+  return (texto || '').trim().toLowerCase();
+}
+
+const OPCAO_COMBINAR = {
+  id: 'combinar',
+  transportadora: 'Retirar ou combinar comigo',
+  prazo: 'chega em até 2 dias úteis, horário combinado por WhatsApp',
+  valor: 0,
+};
 
 export default function CheckoutEndereco() {
   const navigate = useNavigate();
@@ -165,6 +183,15 @@ export default function CheckoutEndereco() {
   const valorFrete = freteSelecionado?.valor ?? 0;
   const total = subtotal - desconto + valorFrete;
 
+  const elegivelCombinar =
+    !!enderecoSelecionado &&
+    normalizarTexto(enderecoSelecionado.cidade) === CIDADE_RETIRADA &&
+    (enderecoSelecionado.estado || '').trim().toUpperCase() === UF_RETIRADA;
+
+  const linkWhatsappCombinar = `https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(
+    'Olá! Fiz uma compra no site Radar de Ofertas e escolhi combinar a retirada/entrega direto com você. Podemos combinar o melhor dia e horário?'
+  )}`;
+
   return (
     <div className="checkout-page">
       <CheckoutHeader />
@@ -296,17 +323,17 @@ export default function CheckoutEndereco() {
 
               {erroFrete && <div className="form-erro">{erroFrete}</div>}
 
-              {opcoesFrete && (
+              {(opcoesFrete || elegivelCombinar) && (
                 <div className="shipping-options show">
                   <h3 style={{ marginTop: '18px' }}>Escolha a forma de envio</h3>
 
-                  {opcoesFrete.freteGratisElegivel && (
+                  {opcoesFrete?.freteGratisElegivel && (
                     <div className="free-shipping-hint">
                       🎉 Este pedido tem direito a frete grátis!
                     </div>
                   )}
 
-                  {opcoesFrete.opcoes.map((opcao) => (
+                  {(opcoesFrete?.opcoes || []).map((opcao) => (
                     <div
                       key={opcao.id}
                       className={`ship-card${freteSelecionado?.id === opcao.id ? ' selected' : ''}`}
@@ -323,6 +350,30 @@ export default function CheckoutEndereco() {
                       <div className="radio"></div>
                     </div>
                   ))}
+
+                  {elegivelCombinar && (
+                    <div
+                      className={`ship-card local-pickup${freteSelecionado?.id === 'combinar' ? ' selected' : ''}`}
+                      onClick={() => setFreteSelecionado(OPCAO_COMBINAR)}
+                    >
+                      <div className="ic">📍</div>
+                      <div className="txt">
+                        <b>Retirar ou combinar comigo</b>
+                        <span>Você é de Blumenau? Chega em até 2 dias úteis, combinando o horário por WhatsApp</span>
+                      </div>
+                      <div className="price free">Grátis</div>
+                      <div className="radio"></div>
+                    </div>
+                  )}
+
+                  {freteSelecionado?.id === 'combinar' && (
+                    <div className="whatsapp-combine-cta">
+                      <p>Perfeito! Chega em até 2 dias úteis — agora é só combinar com a gente pelo WhatsApp o melhor dia e horário.</p>
+                      <a className="btn-whatsapp" href={linkWhatsappCombinar} target="_blank" rel="noreferrer">
+                        💬 Falar no WhatsApp
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

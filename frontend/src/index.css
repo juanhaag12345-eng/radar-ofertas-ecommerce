@@ -567,6 +567,11 @@ footer li a:hover{color:var(--ro-yellow);}
 .checkout-page .ship-card.selected .radio::after{content:''; position:absolute; inset:3px; border-radius:50%; background:var(--ro-gold);}
 
 .checkout-page .free-shipping-hint{background:var(--ro-cream); border:1.5px dashed var(--ro-gold); border-radius:10px; padding:12px 16px; margin-bottom:14px; font-size:12.5px; color:#B35900; font-weight:600;}
+.checkout-page .ship-card.local-pickup{border-style:dashed; border-color:var(--ro-gold);}
+.checkout-page .whatsapp-combine-cta{background:#F0FBF4; border:1.5px solid #25D366; border-radius:10px; padding:14px 16px; margin-top:4px; margin-bottom:14px; text-align:center;}
+.checkout-page .whatsapp-combine-cta p{font-size:12.5px; color:#1C7A41; margin-bottom:10px; font-weight:600;}
+.checkout-page .whatsapp-combine-cta .btn-whatsapp{display:inline-flex; align-items:center; gap:8px; background:#25D366; color:#fff; font-family:'Inter'; font-weight:700; font-size:13.5px; padding:10px 18px; border-radius:8px; text-decoration:none;}
+.checkout-page .whatsapp-combine-cta .btn-whatsapp:hover{background:#1EBE59;}
 
 .checkout-page .summary-items{max-height:200px; overflow-y:auto; margin-bottom:14px;}
 .checkout-page .summary-item{display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--ro-line); font-size:12.5px;}
