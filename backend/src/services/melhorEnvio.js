@@ -1,6 +1,6 @@
 const pool = require('../db');
 const { estimarCaixaParcial } = require('./embalagem');
-const { modoVendaEfetivo, precoUnitarioBase } = require('./precificacao');
+const { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } = require('./precificacao');
 
 const BASE_URL = 'https://melhorenvio.com.br';
 const SERVICOS = '1,2,3,4,12,15,16,17,22,27,31,32,33,34,35';
@@ -90,14 +90,27 @@ function pesoEmbalagemVaziaEfetiva(produto, unidadesPorCaixa) {
 
 // Monta os volumes (pacotes) que serão cotados no Melhor Envio a partir dos produtos do carrinho.
 // Produtos sem embalagem fechada cadastrada mantêm o comportamento antigo: dimensão da unidade x quantidade.
+//
+// Só a caixa fechada tem embalagem própria cadastrada (caixa_altura_cm etc.). Unidade avulsa e
+// conjunto não têm embalagem dedicada -- pra efeito de frete, os dois são tratados como "N
+// unidades soltas": se o produto tem embalagem de caixa fechada cadastrada, estimamos quantas
+// caixas cheias + quanto sobra (igual já fazíamos pra unidade avulsa); senão, usa a dimensão da
+// unidade x a quantidade real de unidades. `produto.quantidade` no carrinho é sempre a
+// quantidade de "pacotes" do modo escolhido (caixas, conjuntos ou unidades soltas) -- aqui
+// convertemos isso pra unidades físicas reais antes de calcular o volume.
 function construirVolumes(produtos) {
   const volumes = [];
 
   produtos.forEach((produto) => {
     const modoEfetivo = modoVendaEfetivo(produto, produto.tipo_venda);
-    const precoUnitario = precoUnitarioBase(produto, modoEfetivo, produto.quantidade);
+    const precoUnitario = precoUnitarioBase(produto, modoEfetivo);
     const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0;
     const temEmbalagemFechada = unidadesPorCaixa > 0 && produto.caixa_altura_cm;
+
+    // Quantidade de unidades físicas reais que esse item representa (conjunto e unidade avulsa
+    // vêm em "pacotes" do tamanho de multiplicadorCaixa; caixa fechada é tratada à parte abaixo).
+    const unidadesPorPacote = multiplicadorCaixa(produto, modoEfetivo);
+    const unidadesReais = Number(produto.quantidade) * unidadesPorPacote;
 
     if (modoEfetivo === 'caixa_fechada' || !temEmbalagemFechada) {
       const dims = modoEfetivo === 'caixa_fechada'
@@ -123,15 +136,16 @@ function construirVolumes(produtos) {
         length: dims.comprimento,
         weight: Number(dims.peso),
         insurance_value: dims.valor,
-        quantity: produto.quantidade,
+        quantity: modoEfetivo === 'caixa_fechada' ? produto.quantidade : unidadesReais,
       });
       return;
     }
 
-    // Venda em unidade avulsa, mas o produto tem embalagem fechada cadastrada: separa em
-    // caixas fechadas inteiras + uma caixa estimada para o restante de unidades avulsas.
-    const caixasFechadas = Math.floor(produto.quantidade / unidadesPorCaixa);
-    const resto = produto.quantidade % unidadesPorCaixa;
+    // Venda em unidade avulsa ou conjunto, mas o produto tem embalagem de caixa fechada
+    // cadastrada: separa em caixas fechadas inteiras + uma caixa estimada para o restante de
+    // unidades, usando a quantidade real de unidades (não a quantidade de pacotes do carrinho).
+    const caixasFechadas = Math.floor(unidadesReais / unidadesPorCaixa);
+    const resto = unidadesReais % unidadesPorCaixa;
 
     if (caixasFechadas > 0) {
       volumes.push({

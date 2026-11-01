@@ -67,6 +67,9 @@ const PRODUTO_VAZIO = {
   garantia_dias: '30',
   garantia_descricao: '',
   modo_venda: 'unidade',
+  vende_unidade: true,
+  vende_conjunto: false,
+  vende_caixa: false,
   nome_unidade_avulsa: '',
   unidades_por_caixa: '',
   caixa_peso_kg: '',
@@ -75,6 +78,10 @@ const PRODUTO_VAZIO = {
   caixa_comprimento_cm: '',
   caixa_peso_cheio_kg: '',
   preco_unidade_avulsa: '',
+  quantidade_conjunto: '',
+  desconto_conjunto_percentual: '',
+  nome_conjunto: '',
+  desconto_caixa_percentual: '',
 };
 
 export default function AdminProdutos() {
@@ -88,6 +95,7 @@ export default function AdminProdutos() {
   const [erroImagem, setErroImagem] = useState('');
   const fileInputRef = useRef(null);
   const fileInputAvulsaRef = useRef(null);
+  const fileInputConjuntoRef = useRef(null);
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -171,6 +179,9 @@ export default function AdminProdutos() {
       garantia_dias: detalhado.garantia_dias || '',
       garantia_descricao: detalhado.garantia_descricao || '',
       modo_venda: detalhado.modo_venda || 'unidade',
+      vende_unidade: detalhado.vende_unidade !== false,
+      vende_conjunto: !!detalhado.vende_conjunto,
+      vende_caixa: !!detalhado.vende_caixa,
       nome_unidade_avulsa: detalhado.nome_unidade_avulsa || '',
       unidades_por_caixa: detalhado.unidades_por_caixa || '',
       caixa_peso_kg: detalhado.caixa_peso_kg || '',
@@ -178,6 +189,10 @@ export default function AdminProdutos() {
       caixa_largura_cm: detalhado.caixa_largura_cm || '',
       caixa_comprimento_cm: detalhado.caixa_comprimento_cm || '',
       caixa_peso_cheio_kg: detalhado.caixa_peso_cheio_kg || '',
+      quantidade_conjunto: detalhado.quantidade_conjunto || '',
+      desconto_conjunto_percentual: detalhado.desconto_conjunto_percentual || '',
+      nome_conjunto: detalhado.nome_conjunto || '',
+      desconto_caixa_percentual: detalhado.desconto_caixa_percentual || '',
     });
     setImagens(detalhado.imagens || []);
     setDescontos(detalhado.descontos || []);
@@ -270,7 +285,20 @@ export default function AdminProdutos() {
         caixa_largura_cm: form.caixa_largura_cm || null,
         caixa_comprimento_cm: form.caixa_comprimento_cm || null,
         caixa_peso_cheio_kg: normalizarNumero(form.caixa_peso_cheio_kg) || null,
+        vende_unidade: !!form.vende_unidade,
+        vende_conjunto: !!form.vende_conjunto,
+        vende_caixa: !!form.vende_caixa,
+        quantidade_conjunto: form.vende_conjunto ? form.quantidade_conjunto || null : null,
+        desconto_conjunto_percentual: normalizarNumero(form.desconto_conjunto_percentual) || 0,
+        nome_conjunto: form.nome_conjunto || null,
+        desconto_caixa_percentual: normalizarNumero(form.desconto_caixa_percentual) || 0,
       };
+
+      if (!dados.vende_unidade && !dados.vende_conjunto && !dados.vende_caixa) {
+        setErro('Escolha pelo menos um modo de venda: unidade avulsa, conjunto ou caixa fechada.');
+        setSalvando(false);
+        return;
+      }
 
       if (editandoId) {
         await atualizarAdminProduto(editandoId, dados);
@@ -302,7 +330,9 @@ export default function AdminProdutos() {
 
     setErroImagem('');
 
-    const imagensDoTipo = imagens.filter((img) => (tipo === 'unidade' ? img.tipo === 'unidade' : img.tipo !== 'unidade'));
+    const imagensDoTipo = imagens.filter((img) =>
+      tipo === 'caixa' ? img.tipo !== 'unidade' && img.tipo !== 'conjunto' : img.tipo === tipo
+    );
     const vagas = MAX_IMAGENS - imagensDoTipo.length;
     if (vagas <= 0) {
       setErroImagem(`Máximo de ${MAX_IMAGENS} fotos por produto.`);
@@ -331,8 +361,9 @@ export default function AdminProdutos() {
 
   const produtosFiltrados = produtos.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase()));
 
-  const imagensCaixa = imagens.filter((img) => img.tipo !== 'unidade');
+  const imagensCaixa = imagens.filter((img) => img.tipo !== 'unidade' && img.tipo !== 'conjunto');
   const imagensAvulsa = imagens.filter((img) => img.tipo === 'unidade');
+  const imagensConjunto = imagens.filter((img) => img.tipo === 'conjunto');
 
   if (mostrarForm) {
     return (
@@ -445,7 +476,7 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, preco_promocional: e.target.value })}
               />
             </div>
-            {form.modo_venda === 'ambos' && (
+            {form.vende_unidade && (form.vende_conjunto || form.vende_caixa) && (
             <div className="field">
               <label>Preço da unidade avulsa (R$)</label>
               <input
@@ -455,14 +486,14 @@ export default function AdminProdutos() {
                 onChange={(e) => setForm({ ...form, preco_unidade_avulsa: e.target.value })}
               />
               <div className="hint">
-                Preço cobrado por unidade quando o cliente compra abaixo de 1 caixa fechada. Deixe em
-                branco pra cobrar o mesmo preço da unidade dentro da caixa -- preencha pra dar desconto
-                em quem compra a caixa fechada.
+                Preço cobrado por unidade quando o cliente compra avulso, em vez de conjunto ou caixa
+                fechada. Deixe em branco pra cobrar o mesmo preço da unidade usado no cálculo do
+                conjunto/caixa -- preencha pra incentivar a compra do conjunto ou da caixa fechada.
               </div>
             </div>
             )}
 
-            {form.modo_venda === 'ambos' && (
+            {form.vende_unidade && (form.vende_conjunto || form.vende_caixa) && (
             <div className="field">
               <label>Nome do produto (unidade avulsa)</label>
               <input
@@ -568,16 +599,98 @@ export default function AdminProdutos() {
             </div>
 
             <div className="field full">
-              <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Venda em caixa fechada</label>
+              <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Modos de venda</label>
+              <div className="hint" style={{ marginBottom: '10px' }}>
+                Marque todos os jeitos que esse produto pode ser vendido. Dá pra marcar só um, dois ou os três --
+                o site mostra automaticamente as opções marcadas na página do produto.
+              </div>
             </div>
-            <div className="field">
-              <label>Modo de venda</label>
-              <select value={form.modo_venda} onChange={(e) => setForm({ ...form, modo_venda: e.target.value })}>
-                <option value="unidade">Unidade avulsa</option>
-                <option value="caixa_fechada">Somente caixa fechada</option>
-                <option value="ambos">Unidade avulsa e caixa fechada</option>
-              </select>
+
+            <div className="field full">
+              <div className="admin-toggle-row" style={{ border: '1px solid var(--ro-line)', borderRadius: '10px', padding: '14px 16px', marginBottom: '10px' }}>
+                <div className="txt">
+                  <b>Unidade avulsa</b>
+                  <span>Vende 1 unidade por vez, no preço normal cadastrado acima.</span>
+                </div>
+                <label className="admin-switch">
+                  <input
+                    type="checkbox"
+                    checked={form.vende_unidade}
+                    onChange={(e) => setForm({ ...form, vende_unidade: e.target.checked })}
+                  />
+                  <span />
+                </label>
+              </div>
+
+              <div className="admin-toggle-row" style={{ border: '1px solid var(--ro-line)', borderRadius: '10px', padding: '14px 16px', marginBottom: '10px' }}>
+                <div className="txt">
+                  <b>Conjunto (kit)</b>
+                  <span>Vende um pacote com uma quantidade fixa de unidades, com desconto próprio.</span>
+                </div>
+                <label className="admin-switch">
+                  <input
+                    type="checkbox"
+                    checked={form.vende_conjunto}
+                    onChange={(e) => setForm({ ...form, vende_conjunto: e.target.checked })}
+                  />
+                  <span />
+                </label>
+              </div>
+
+              <div className="admin-toggle-row" style={{ border: '1px solid var(--ro-line)', borderRadius: '10px', padding: '14px 16px' }}>
+                <div className="txt">
+                  <b>Caixa fechada</b>
+                  <span>Vende a caixa fechada inteira, com desconto próprio.</span>
+                </div>
+                <label className="admin-switch">
+                  <input
+                    type="checkbox"
+                    checked={form.vende_caixa}
+                    onChange={(e) => setForm({ ...form, vende_caixa: e.target.checked })}
+                  />
+                  <span />
+                </label>
+              </div>
             </div>
+
+            {form.vende_conjunto && (
+            <div className="field full" style={{ border: '1.5px dashed var(--ro-yellow)', borderRadius: '10px', padding: '14px 16px', marginTop: '4px' }}>
+              <label style={{ fontSize: '13px', fontWeight: 700 }}>Conjunto (kit)</label>
+              <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '8px' }}>
+                <div className="field" style={{ margin: 0, flex: '1 1 160px' }}>
+                  <label>Quantidade de unidades no conjunto</label>
+                  <input
+                    type="number"
+                    placeholder="Ex: 5"
+                    value={form.quantidade_conjunto}
+                    onChange={(e) => setForm({ ...form, quantidade_conjunto: e.target.value })}
+                  />
+                </div>
+                <div className="field" style={{ margin: 0, flex: '1 1 160px' }}>
+                  <label>Desconto do conjunto (%)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 10"
+                    value={form.desconto_conjunto_percentual}
+                    onChange={(e) => setForm({ ...form, desconto_conjunto_percentual: e.target.value })}
+                  />
+                  <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
+                </div>
+              </div>
+              <div className="field" style={{ margin: '12px 0 0' }}>
+                <label>Nome do produto (conjunto)</label>
+                <input
+                  type="text"
+                  placeholder="Deixe em branco pra usar o mesmo nome do produto"
+                  value={form.nome_conjunto}
+                  onChange={(e) => setForm({ ...form, nome_conjunto: e.target.value })}
+                />
+                <div className="hint">Nome mostrado na página do produto quando o cliente seleciona conjunto.</div>
+              </div>
+            </div>
+            )}
+
+            {form.vende_caixa && (
             <div className="field">
               <label>Unidades por caixa fechada</label>
               <input
@@ -586,12 +699,35 @@ export default function AdminProdutos() {
                 value={form.unidades_por_caixa}
                 onChange={(e) => setForm({ ...form, unidades_por_caixa: e.target.value })}
               />
+              <div className="hint">Quantidade de unidades dentro de cada caixa vendida.</div>
+            </div>
+            )}
+            {form.vende_caixa && (
+            <div className="field">
+              <label>Desconto da caixa fechada (%)</label>
+              <input
+                type="text"
+                placeholder="Ex: 20"
+                value={form.desconto_caixa_percentual}
+                onChange={(e) => setForm({ ...form, desconto_caixa_percentual: e.target.value })}
+              />
+              <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
+            </div>
+            )}
+            {!form.vende_caixa && (
+            <div className="field">
+              <label>Unidades por caixa fechada (opcional)</label>
+              <input
+                type="number"
+                placeholder="Ex: 12"
+                value={form.unidades_por_caixa}
+                onChange={(e) => setForm({ ...form, unidades_por_caixa: e.target.value })}
+              />
               <div className="hint">
-                {form.modo_venda === 'caixa_fechada' || form.modo_venda === 'ambos'
-                  ? 'Quantidade de unidades dentro de cada caixa vendida.'
-                  : 'Opcional: se preenchido, calculamos o frete certo quando o cliente comprar menos que 1 caixa fechada.'}
+                Opcional: se preenchido, calculamos o frete certo quando o cliente comprar menos que 1 caixa fechada.
               </div>
             </div>
+            )}
             <div className="field">
               <label>Peso da embalagem vazia (kg)</label>
               <input
@@ -686,7 +822,8 @@ export default function AdminProdutos() {
             <div className="field full">
               <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade</label>
               <div className="hint" style={{ marginBottom: '10px' }}>
-                Quanto desconto dar quando o cliente comprar {form.modo_venda !== 'unidade' ? 'mais caixas' : 'mais unidades'} de uma vez.
+                Quanto desconto extra dar quando o cliente comprar mais de uma vez. A quantidade mínima é sempre
+                contada na unidade de venda que o cliente escolher (unidades avulsas, conjuntos ou caixas).
               </div>
             </div>
             {editandoId ? (
@@ -695,7 +832,7 @@ export default function AdminProdutos() {
                 {descontos.map((d) => (
                   <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
                     <span style={{ fontSize: '13px', flex: 1 }}>
-                      A partir de {d.quantidade_minima} {form.modo_venda !== 'unidade' ? 'caixas' : 'unidades'}: {Number(d.desconto_percentual)}% de desconto
+                      A partir de {d.quantidade_minima}: {Number(d.desconto_percentual)}% de desconto
                     </span>
                     <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>×</button>
                   </div>
@@ -709,12 +846,6 @@ export default function AdminProdutos() {
                       value={novoDesconto.quantidade_minima}
                       onChange={(e) => setNovoDesconto({ ...novoDesconto, quantidade_minima: e.target.value })}
                     />
-                  {form.modo_venda === 'ambos' && (
-                    <div className="hint" style={{ marginTop: '4px' }}>
-                      Em caixas fechadas. Quem compra unidade avulsa so entra nessa faixa ao atingir
-                      o equivalente em unidades (ex: {form.unidades_por_caixa || 'X'} un. por caixa).
-                    </div>
-                  )}
                   </div>
                   <div className="field" style={{ margin: 0 }}>
                     <label>Desconto (%)</label>
@@ -736,7 +867,7 @@ export default function AdminProdutos() {
 
             {editandoId && (
               <div className="field full">
-                <label>Fotos da caixa fechada ({imagensCaixa.length}/{MAX_IMAGENS})</label>
+                <label>{form.vende_caixa ? 'Fotos da caixa fechada' : 'Fotos principais'} ({imagensCaixa.length}/{MAX_IMAGENS})</label>
                 {erroImagem && <div className="form-erro">{erroImagem}</div>}
                 {imagensCaixa.map((img) => (
                   <div key={img.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
@@ -774,7 +905,7 @@ export default function AdminProdutos() {
               <div className="field full hint">Salve o produto primeiro para poder adicionar fotos.</div>
             )}
 
-            {form.modo_venda === 'ambos' && editandoId && (
+            {form.vende_unidade && (form.vende_conjunto || form.vende_caixa) && editandoId && (
             <div className="field full">
               <label>Fotos da unidade avulsa ({imagensAvulsa.length}/{MAX_IMAGENS})</label>
               {erroImagem && <div className="form-erro">{erroImagem}</div>}
@@ -807,7 +938,44 @@ export default function AdminProdutos() {
                     ? 'Limite de fotos atingido'
                     : '📷 Escolher fotos do computador'}
               </button>
-              <div className="hint">Fotos mostradas quando o cliente escolhe "Unidade avulsa" no produto. Se nenhuma for cadastrada, serão usadas as fotos da caixa.</div>
+              <div className="hint">Fotos mostradas quando o cliente escolhe "Unidade avulsa" no produto. Se nenhuma for cadastrada, usamos a prioridade padrão (unidade → caixa → conjunto).</div>
+            </div>
+            )}
+
+            {form.vende_conjunto && editandoId && (
+            <div className="field full">
+              <label>Fotos do conjunto ({imagensConjunto.length}/{MAX_IMAGENS})</label>
+              {erroImagem && <div className="form-erro">{erroImagem}</div>}
+              {imagensConjunto.map((img) => (
+                <div key={img.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                  <img src={img.url} alt="" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px' }} />
+                  <span style={{ fontSize: '12px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Foto do conjunto
+                  </span>
+                  <button className="admin-icon-btn" onClick={() => removerImagem(img.id)}>×</button>
+                </div>
+              ))}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                ref={fileInputConjuntoRef}
+                style={{ display: 'none' }}
+                onChange={(e) => handleArquivosSelecionados(e, 'conjunto')}
+              />
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => fileInputConjuntoRef.current?.click()}
+                disabled={enviandoImagem || imagensConjunto.length >= MAX_IMAGENS}
+              >
+                {enviandoImagem
+                  ? 'Enviando...'
+                  : imagensConjunto.length >= MAX_IMAGENS
+                    ? 'Limite de fotos atingido'
+                    : '📷 Escolher fotos do computador'}
+              </button>
+              <div className="hint">Fotos mostradas quando o cliente escolhe "Conjunto" no produto. Se nenhuma for cadastrada, usamos a prioridade padrão (unidade → caixa → conjunto).</div>
             </div>
             )}
           </div>

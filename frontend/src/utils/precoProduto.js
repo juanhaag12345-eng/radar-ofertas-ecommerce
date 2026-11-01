@@ -1,48 +1,110 @@
 // Regras de preço e modo de venda do produto, compartilhadas entre a página do produto,
-// o card de catálogo e o carrinho. Produtos com modo_venda 'ambos' podem ser vendidos por
-// unidade avulsa OU por caixa fechada -- o tipoVenda escolhido pelo cliente decide qual vale.
+// o card de catálogo e o carrinho. Um produto pode vender por unidade avulsa, em conjunto
+// (kit com uma quantidade fixa de unidades) e/ou em caixa fechada -- qualquer combinação das
+// 3 é permitida. Conjunto e caixa fechada usam o mesmo mecanismo: uma quantidade de unidades
+// embaladas junto e um desconto percentual próprio sobre o preço normal da unidade.
 
 export function modoVendaEfetivo(produto, tipoVenda) {
-  if (produto.modo_venda === 'ambos') {
-    return tipoVenda === 'caixa_fechada' ? 'caixa_fechada' : 'unidade'
-  }
-  return produto.modo_venda
+  if (tipoVenda === 'conjunto' && produto.vende_conjunto) return 'conjunto'
+  if (tipoVenda === 'caixa_fechada' && produto.vende_caixa) return 'caixa_fechada'
+  return 'unidade'
 }
 
-// Preço por unidade a usar como base, antes de multiplicar pela quantidade de unidades por
-// caixa. Quando o produto vende dos dois jeitos e o cliente está comprando unidade avulsa,
-// usa o preço específico de unidade avulsa (se o lojista cadastrou um).
-export function precoUnitarioBase(produto, modoEfetivo, quantidade) {
+// Modo de venda "padrão" de um produto, usado pro card de catálogo (sem abas) e como aba
+// inicial selecionada na página do produto. Prioriza o maior pacote disponível -- caixa
+// fechada primeiro, depois conjunto, por último unidade avulsa.
+export function modoVendaPadrao(produto) {
+  if (produto.vende_caixa) return 'caixa_fechada'
+  if (produto.vende_conjunto) return 'conjunto'
+  return 'unidade'
+}
+
+// Preço normal da unidade, antes de qualquer desconto de conjunto/caixa -- é a referência usada
+// pra calcular o preço dos 3 modos de venda. Usa o preço promocional quando cadastrado.
+export function precoBaseUnidade(produto) {
+  return Number(produto.preco_promocional ?? produto.preco_original)
+}
+
+// Preço por unidade a usar como base, antes de multiplicar pela quantidade de unidades do
+// conjunto/caixa. Conjunto e caixa fechada aplicam o desconto percentual próprio sobre o preço
+// normal da unidade. Unidade avulsa usa o preço específico de unidade avulsa cadastrado (se
+// houver), pra poder cobrar mais caro por unidade avulsa e incentivar a compra do conjunto ou
+// da caixa fechada.
+export function precoUnitarioBase(produto, modoEfetivo) {
+  if (modoEfetivo === 'conjunto') {
+    const desconto = Number(produto.desconto_conjunto_percentual) || 0
+    return precoBaseUnidade(produto) * (1 - desconto / 100)
+  }
+  if (modoEfetivo === 'caixa_fechada') {
+    const desconto = Number(produto.desconto_caixa_percentual) || 0
+    return precoBaseUnidade(produto) * (1 - desconto / 100)
+  }
   const temPrecoAvulsa =
     produto.preco_unidade_avulsa !== null &&
     produto.preco_unidade_avulsa !== undefined &&
     produto.preco_unidade_avulsa !== ''
-  const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
-  const atingiuCaixaCompleta = unidadesPorCaixa > 0 && Number(quantidade) >= unidadesPorCaixa
-  if (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && temPrecoAvulsa && !atingiuCaixaCompleta) {
-    return Number(produto.preco_unidade_avulsa)
-  }
-  return Number(produto.preco_promocional ?? produto.preco_original)
+  if (temPrecoAvulsa) return Number(produto.preco_unidade_avulsa)
+  return precoBaseUnidade(produto)
 }
 
+// Quantas unidades reais vêm dentro do conjunto ou da caixa fechada. Unidade avulsa é sempre 1.
 export function multiplicadorCaixa(produto, modoEfetivo) {
-  return modoEfetivo === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1
+  if (modoEfetivo === 'conjunto') return Number(produto.quantidade_conjunto) || 1
+  if (modoEfetivo === 'caixa_fechada') return Number(produto.unidades_por_caixa) || 1
+  return 1
 }
 
 export function precoItem(produto, tipoVenda, quantidade) {
   const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
-  return precoUnitarioBase(produto, modoEfetivo, quantidade) * multiplicadorCaixa(produto, modoEfetivo)
+  return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo)
+}
+
+// Desconto percentual cadastrado pro modo de venda efetivo (0 se não houver). Usado pra
+// evidenciar na página do produto quanto o cliente economiza escolhendo conjunto ou caixa
+// fechada em vez de unidade avulsa.
+export function descontoPercentualModo(produto, modoEfetivo) {
+  if (modoEfetivo === 'conjunto') return Number(produto.desconto_conjunto_percentual) || 0
+  if (modoEfetivo === 'caixa_fechada') return Number(produto.desconto_caixa_percentual) || 0
+  return 0
+}
+
+// Nome de exibição do produto pro modo de venda efetivo -- cada modo pode ter um nome próprio
+// cadastrado (ex.: "Ferrero Rocher 100g" pra unidade avulsa vs "Ferrero Rocher CX C/20" pra
+// caixa fechada). Cai no nome padrão do produto quando não há um nome específico cadastrado.
+export function nomeExibidoProduto(produto, modoEfetivo) {
+  if (modoEfetivo === 'unidade' && produto.nome_unidade_avulsa) return produto.nome_unidade_avulsa
+  if (modoEfetivo === 'conjunto' && produto.nome_conjunto) return produto.nome_conjunto
+  return produto.nome
+}
+
+// Fotos a mostrar pro tipo pedido ('unidade' | 'caixa' | 'conjunto' -- os valores de
+// produto_imagens.tipo). Se o tipo pedido não tiver fotos próprias cadastradas, cai pra outro
+// tipo que tenha, sempre priorizando a foto da unidade e, se não tiver, a da caixa.
+export function fotosParaTipo(imagens, tipo) {
+  const porTipo = (t) => (imagens || []).filter((img) => (t === 'caixa' ? img.tipo !== 'unidade' && img.tipo !== 'conjunto' : img.tipo === t))
+  const doTipo = porTipo(tipo)
+  if (doTipo.length > 0) return doTipo
+  for (const t of ['unidade', 'caixa', 'conjunto']) {
+    if (t === tipo) continue
+    const fotos = porTipo(t)
+    if (fotos.length > 0) return fotos
+  }
+  return []
+}
+
+// Converte o modo de venda efetivo ('unidade' | 'conjunto' | 'caixa_fechada') pro valor
+// correspondente de produto_imagens.tipo ('unidade' | 'conjunto' | 'caixa').
+export function tipoImagemParaModo(modoEfetivo) {
+  if (modoEfetivo === 'caixa_fechada') return 'caixa'
+  return modoEfetivo
 }
 
 // Converte a quantidade comprada pra base de comparacao dos descontos por quantidade
-// (produto_descontos_quantidade.quantidade_minima). Veja a explicacao completa na
-// versao do backend (services/precificacao.js) -- essa e a mesma regra espelhada aqui.
-export function quantidadeParaDesconto(produto, quantidade, modoEfetivo) {
-  if (modoEfetivo === 'caixa_fechada') return quantidade
-  if (produto.modo_venda === 'ambos') {
-    const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
-    if (unidadesPorCaixa > 0) return Math.floor(quantidade / unidadesPorCaixa)
-  }
+// (produto_descontos_quantidade.quantidade_minima). As faixas de desconto sao sempre
+// configuradas na propria unidade de venda escolhida (quantidade de unidades avulsas, de
+// conjuntos ou de caixas) -- nao precisa converter entre modos. Veja a versao do backend
+// (services/precificacao.js) -- essa e a mesma regra espelhada aqui.
+export function quantidadeParaDesconto(produto, quantidade) {
   return quantidade
 }
 
@@ -66,4 +128,3 @@ return n <= 1 ? TAXA_CARTAO_1X : n * TAXA_CARTAO_POR_PARCELA
 export function precoComTaxaCartao(valor, parcelas = PARCELAS_PADRAO_CARTAO) {
 return Number(valor) * (1 + taxaCartao(parcelas))
 }
-

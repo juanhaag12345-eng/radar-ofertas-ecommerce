@@ -1,61 +1,66 @@
 // Regras de preço e modo de venda compartilhadas entre frete, pedidos e cálculo de frete.
-// Centraliza a lógica de produtos que vendem só por unidade, só por caixa fechada, ou dos
-// dois jeitos ao mesmo tempo (modo_venda 'ambos').
+// Centraliza a lógica de produtos que vendem por unidade avulsa, em conjunto (kit com uma
+// quantidade fixa de unidades) e/ou em caixa fechada -- qualquer combinação das 3 é permitida,
+// inclusive só uma delas. Conjunto e caixa fechada usam o mesmo mecanismo: uma quantidade de
+// unidades embaladas junto e um desconto percentual próprio sobre o preço normal da unidade.
 
-// Resolve o modo de venda efetivo de um item do carrinho/pedido. Produtos com modo_venda
-// 'ambos' podem ser comprados por unidade avulsa OU por caixa fechada -- o tipoVenda escolhido
-// pelo cliente decide qual dos dois vale pra esse item. Produtos com modo_venda fixo
-// ('unidade' ou 'caixa_fechada') ignoram o tipoVenda e sempre usam o próprio modo.
+// Resolve o modo de venda efetivo de um item do carrinho/pedido a partir do que o cliente
+// escolheu (tipoVenda) e do que o produto realmente vende. Se o cliente pediu um modo que o
+// produto não vende (ou não pediu nada), cai pra unidade avulsa -- é sempre o modo mais seguro.
 function modoVendaEfetivo(produto, tipoVenda) {
-  if (produto.modo_venda === 'ambos') {
-    return tipoVenda === 'caixa_fechada' ? 'caixa_fechada' : 'unidade';
-  }
-  return produto.modo_venda;
+  if (tipoVenda === 'conjunto' && produto.vende_conjunto) return 'conjunto';
+  if (tipoVenda === 'caixa_fechada' && produto.vende_caixa) return 'caixa_fechada';
+  return 'unidade';
+}
+
+// Preço normal da unidade, antes de qualquer desconto de conjunto/caixa -- é a referência usada
+// pra calcular o preço dos 3 modos de venda. Usa o preço promocional quando cadastrado.
+function precoBaseUnidade(produto) {
+  return Number(produto.preco_promocional ?? produto.preco_original);
 }
 
 // Preço por unidade a usar como base do cálculo, antes de multiplicar pela quantidade de
-// unidades por caixa. Quando o produto vende dos dois jeitos e o cliente está comprando
-// unidade avulsa, usa o preço específico de unidade avulsa (se o lojista cadastrou um) --
-// assim dá pra cobrar mais caro por unidade avulsa e incentivar a compra da caixa fechada.
-function precoUnitarioBase(produto, modoEfetivo, quantidade) {
+// unidades do conjunto/caixa. Conjunto e caixa fechada aplicam o desconto percentual próprio
+// sobre o preço normal da unidade. Unidade avulsa usa o preço específico de unidade avulsa
+// cadastrado (se houver) -- útil pra cobrar mais caro por unidade avulsa e incentivar a compra
+// do conjunto ou da caixa fechada.
+function precoUnitarioBase(produto, modoEfetivo) {
+  if (modoEfetivo === 'conjunto') {
+    const desconto = Number(produto.desconto_conjunto_percentual) || 0;
+    return precoBaseUnidade(produto) * (1 - desconto / 100);
+  }
+  if (modoEfetivo === 'caixa_fechada') {
+    const desconto = Number(produto.desconto_caixa_percentual) || 0;
+    return precoBaseUnidade(produto) * (1 - desconto / 100);
+  }
   const temPrecoAvulsa =
     produto.preco_unidade_avulsa !== null &&
     produto.preco_unidade_avulsa !== undefined &&
-    produto.preco_unidade_avulsa !== ''
-  const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
-  const atingiuCaixaCompleta = unidadesPorCaixa > 0 && Number(quantidade) >= unidadesPorCaixa
-  if (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && temPrecoAvulsa && !atingiuCaixaCompleta) {
-    return Number(produto.preco_unidade_avulsa)
-  }
-  return Number(produto.preco_promocional ?? produto.preco_original)
+    produto.preco_unidade_avulsa !== '';
+  if (temPrecoAvulsa) return Number(produto.preco_unidade_avulsa);
+  return precoBaseUnidade(produto);
 }
 
-// Multiplicador aplicado ao preço unitário quando a venda é em caixa fechada (o preço
-// cadastrado é por unidade; a caixa cobra o preço da unidade vezes a quantidade de unidades
-// que ela tem).
+// Multiplicador aplicado ao preço unitário: quantas unidades reais vêm dentro do conjunto ou
+// da caixa fechada. Unidade avulsa é sempre 1 (o preço cadastrado já é por unidade).
 function multiplicadorCaixa(produto, modoEfetivo) {
-  return modoEfetivo === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1
+  if (modoEfetivo === 'conjunto') return Number(produto.quantidade_conjunto) || 1;
+  if (modoEfetivo === 'caixa_fechada') return Number(produto.unidades_por_caixa) || 1;
+  return 1;
 }
 
-// Preço final do item (já multiplicado pela caixa quando for o caso), sem desconto por quantidade.
+// Preço final do item (já multiplicado pelo conjunto/caixa quando for o caso), sem desconto por quantidade.
 function precoItem(produto, tipoVenda, quantidade) {
-  const modoEfetivo = modoVendaEfetivo(produto, tipoVenda)
-  return precoUnitarioBase(produto, modoEfetivo, quantidade) * multiplicadorCaixa(produto, modoEfetivo)
+  const modoEfetivo = modoVendaEfetivo(produto, tipoVenda);
+  return precoUnitarioBase(produto, modoEfetivo) * multiplicadorCaixa(produto, modoEfetivo);
 }
 
-// Converte a quantidade comprada pra base de comparacao dos descontos por quantidade
-// (produto_descontos_quantidade.quantidade_minima). Quando o produto vende "ambos" e o
-// cliente esta comprando unidade avulsa, a quantidade minima cadastrada e em CAIXAS --
-// entao convertemos a quantidade de unidades avulsas pra caixas equivalentes (arredondando
-// pra baixo: so caixas completas contam) antes de comparar. Em caixa fechada, ou em produtos
-// que so vendem por unidade (sem "ambos"), a quantidade ja esta na base certa.
-function quantidadeParaDesconto(produto, quantidade, modoEfetivo) {
-  if (modoEfetivo === 'caixa_fechada') return quantidade
-  if (produto.modo_venda === 'ambos') {
-    const unidadesPorCaixa = Number(produto.unidades_por_caixa) || 0
-    if (unidadesPorCaixa > 0) return Math.floor(quantidade / unidadesPorCaixa)
-  }
-  return quantidade
+// Converte a quantidade comprada pra base de comparação dos descontos por quantidade
+// (produto_descontos_quantidade.quantidade_minima). As faixas de desconto são sempre
+// configuradas na própria unidade de venda escolhida (quantidade de unidades avulsas, de
+// conjuntos ou de caixas) -- não precisa converter entre modos.
+function quantidadeParaDesconto(produto, quantidade) {
+  return quantidade;
 }
 
 
@@ -80,4 +85,4 @@ function precoComTaxaCartao(valor, parcelas = PARCELAS_PADRAO_CARTAO) {
 return Number(valor) * (1 + taxaCartao(parcelas))
 }
 
-module.exports = { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
+module.exports = { modoVendaEfetivo, precoBaseUnidade, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }

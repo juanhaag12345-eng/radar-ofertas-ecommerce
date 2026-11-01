@@ -13,7 +13,19 @@ getUltimoCep,
 salvarUltimoCep,
 } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { modoVendaEfetivo, quantidadeParaDesconto, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../utils/precoProduto';
+import {
+modoVendaEfetivo,
+modoVendaPadrao,
+precoUnitarioBase,
+multiplicadorCaixa,
+descontoPercentualModo,
+nomeExibidoProduto,
+fotosParaTipo,
+tipoImagemParaModo,
+quantidadeParaDesconto,
+precoComTaxaCartao,
+PARCELAS_PADRAO_CARTAO,
+} from '../utils/precoProduto';
 import { useUser } from '../context/UserContext';
 import { useToast } from '../context/ToastContext';
 import Header from '../components/Header';
@@ -45,6 +57,12 @@ const futuras = descontos
 .sort((a, b) => a.quantidade_minima - b.quantidade_minima);
 return futuras[0] || null;
 }
+
+const ROTULO_TIER = {
+unidade: 'unidade',
+conjunto: 'conjunto',
+caixa_fechada: 'caixa',
+};
  
 export default function ProductPage() {
 const { id } = useParams();
@@ -57,7 +75,7 @@ const [naoEncontrado, setNaoEncontrado] = useState(false);
 const [relacionados, setRelacionados] = useState([]);
 const [avaliacoes, setAvaliacoes] = useState([]);
 const [quantidade, setQuantidade] = useState(1);
-const [tipoVenda, setTipoVenda] = useState('caixa_fechada');
+const [tipoVenda, setTipoVenda] = useState('unidade');
 const [tab, setTab] = useState('desc');
 const [imagemAtiva, setImagemAtiva] = useState(0);
 const [favoritado, setFavoritado] = useState(false);
@@ -77,6 +95,7 @@ setFavoritado(false);
 getProduto(id)
 .then((data) => {
 setProduto(data);
+setTipoVenda(modoVendaPadrao(data));
 getProdutos({ categoria_id: data.categoria_id, excluir_id: data.id }).then(setRelacionados);
 registrarEvento('view_produto', { produtoId: data.id });
 })
@@ -115,6 +134,12 @@ function comprarAgora() {
   function adicionarAoCarrinho() {
 addItem(produto, quantidade, tipoVenda);
 showToast(`${produto.nome} adicionado ao carrinho`);
+}
+
+function selecionarTier(tier) {
+setTipoVenda(tier);
+setQuantidade(1);
+setImagemAtiva(0);
 }
 
 async function calcularFreteProduto() {
@@ -185,36 +210,47 @@ return (
 }
  
 const modoEfetivo = modoVendaEfetivo(produto, tipoVenda);
-const unidadesPorCaixaPreco = Number(produto.unidades_por_caixa) || 0;
-const atingiuCaixaCompleta = unidadesPorCaixaPreco > 0 && Number(quantidade) >= unidadesPorCaixaPreco;
-const usaPrecoAvulsa = modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && !atingiuCaixaCompleta && produto.preco_unidade_avulsa !== null && produto.preco_unidade_avulsa !== undefined && produto.preco_unidade_avulsa !== '';
-const multiplicadorCaixa = modoEfetivo === 'caixa_fechada' ? Number(produto.unidades_por_caixa) || 1 : 1;
-const precoFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_promocional ?? produto.preco_original)) * multiplicadorCaixa;
-const precoOriginalFinal = (usaPrecoAvulsa ? Number(produto.preco_unidade_avulsa) : Number(produto.preco_original)) * multiplicadorCaixa;
-const temDesconto = usaPrecoAvulsa ? false : produto.preco_promocional != null;
+const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
+const precoUnitFinal = precoUnitarioBase(produto, modoEfetivo);
+const precoFinal = precoUnitFinal * multiplicador;
+const precoOriginalFinal = Number(produto.preco_original) * multiplicador;
 const precoFinalCents = Math.round(precoFinal * 100) / 100;
 const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
+const temDesconto = precoFinalCents < precoOriginalCents;
 const percentual = temDesconto
 ? (1 - precoFinalCents / precoOriginalCents) * 100
 : 0;
+const descontoTierPercentual = descontoPercentualModo(produto, modoEfetivo);
 const mediaNota = avaliacoes.length
 ? avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length
 : 0;
-const unidadeVenda = modoEfetivo === 'caixa_fechada' ? 'caixa' : 'unidade';
-const quantidadeEquivalenteDesconto = quantidadeParaDesconto(produto, quantidade, modoEfetivo);
+const unidadeVenda = ROTULO_TIER[modoEfetivo] || 'unidade';
+const quantidadeEquivalenteDesconto = quantidadeParaDesconto(produto, quantidade);
 const descontoQtd = melhorDesconto(produto.descontos, quantidadeEquivalenteDesconto);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
-const precoUnitario = precoComDesconto / multiplicadorCaixa;
+const precoUnitario = precoComDesconto / multiplicador;
 const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
 const temDescontoTotal = temDesconto || descontoQtd > 0;
 const percentualTotal = temDescontoTotal && precoOriginalCents > 0
 ? (1 - precoComDescontoCents / precoOriginalCents) * 100
 : 0;
 const proxima = proximaFaixa(produto.descontos, quantidadeEquivalenteDesconto);
-const fotosCaixa = produto.imagens.filter((img) => img.tipo !== 'unidade');
-const fotosAvulsa = produto.imagens.filter((img) => img.tipo === 'unidade');
-const fotosAtivas = tipoVenda === 'unidade' && fotosAvulsa.length > 0 ? fotosAvulsa : fotosCaixa;
-const nomeExibido = tipoVenda === 'unidade' && produto.nome_unidade_avulsa ? produto.nome_unidade_avulsa : produto.nome;
+const fotosAtivas = fotosParaTipo(produto.imagens, tipoImagemParaModo(modoEfetivo));
+const nomeExibido = nomeExibidoProduto(produto, modoEfetivo);
+
+const tiersDisponiveis = [
+produto.vende_unidade && { key: 'unidade', label: 'Unidade avulsa', desconto: 0 },
+produto.vende_conjunto && {
+key: 'conjunto',
+label: `Conjunto (${produto.quantidade_conjunto || 0} un.)`,
+desconto: Number(produto.desconto_conjunto_percentual) || 0,
+},
+produto.vende_caixa && {
+key: 'caixa_fechada',
+label: `Caixa fechada (${produto.unidades_por_caixa || 0} un.)`,
+desconto: Number(produto.desconto_caixa_percentual) || 0,
+},
+].filter(Boolean);
  
 return (
 <>
@@ -272,24 +308,33 @@ onClick={() => setImagemAtiva(i)}
 </div>
 )}
  
-{produto.modo_venda === 'ambos' && (
+{tiersDisponiveis.length > 1 && (
 <div className="venda-modo-toggle">
+{tiersDisponiveis.map((t) => (
 <button
+key={t.key}
 type="button"
-className={`venda-modo-btn${tipoVenda === 'unidade' ? ' active' : ''}`}
-onClick={() => { setTipoVenda('unidade'); setQuantidade(1); setImagemAtiva(0); }}
+className={`venda-modo-btn${tipoVenda === t.key ? ' active' : ''}`}
+onClick={() => selecionarTier(t.key)}
 >
-Unidade avulsa
+{t.label}
+{t.desconto > 0 && <span style={{ marginLeft: '6px', color: tipoVenda === t.key ? 'inherit' : 'var(--ro-green)' }}>-{formatPercentual(t.desconto)}%</span>}
 </button>
-<button
-type="button"
-className={`venda-modo-btn${tipoVenda === 'caixa_fechada' ? ' active' : ''}`}
-onClick={() => { setTipoVenda('caixa_fechada'); setQuantidade(1); setImagemAtiva(0); }}
->
-Caixa fechada ({produto.unidades_por_caixa} un.)
-</button>
+))}
 </div>
 )}<div className="price-block">
+{descontoTierPercentual > 0 && (modoEfetivo === 'conjunto' || modoEfetivo === 'caixa_fechada') && (
+<div
+style={{
+display: 'inline-flex', alignItems: 'center', gap: '8px',
+background: 'rgba(22,163,74,0.12)', border: '1px solid var(--ro-green)',
+color: '#0F7A38', fontSize: '12.5px', padding: '8px 14px', borderRadius: '20px',
+fontWeight: 700, marginBottom: '12px',
+}}
+>
+🔥 {formatPercentual(descontoTierPercentual)}% OFF comprando em {unidadeVenda === 'caixa' ? 'caixa fechada' : unidadeVenda}
+</div>
+)}
 {(temDesconto || descontoQtd > 0) && (
 <div className="price-old">R$ {formatPreco(precoOriginalFinal * quantidade)}</div>
 )}
@@ -301,8 +346,8 @@ R$ {formatPreco(precoComDesconto * quantidade)}
 <div className="price-cartao">
 R$ {formatPreco(precoComTaxaCartao(precoComDesconto * quantidade))} em {PARCELAS_PADRAO_CARTAO}x no cartão
 </div>
-{multiplicadorCaixa > 1 && (
-<div className="pix-note">📦 Caixa com {multiplicadorCaixa} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
+{multiplicador > 1 && (
+<div className="pix-note">📦 {modoEfetivo === 'conjunto' ? 'Conjunto' : 'Caixa'} com {multiplicador} unidades — R$ {formatPreco(precoUnitario)} a unidade</div>
 )}
 {quantidade > 1 && (
 <div className="installments">R$ {formatPreco(precoComDesconto)} cada {unidadeVenda}</div>
@@ -336,27 +381,21 @@ color: '#B35900', fontSize: '12.5px', padding: '8px 14px', borderRadius: '20px',
 fontWeight: 700, marginBottom: '16px',
 }}
 >
-🎯 Compre mais {(modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && Number(produto.unidades_por_caixa) > 0 ? Number(proxima.quantidade_minima) * Number(produto.unidades_por_caixa) : Number(proxima.quantidade_minima)) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
+🎯 Compre mais {Number(proxima.quantidade_minima) - quantidade} {unidadeVenda}(s) e ganhe {Number(proxima.desconto_percentual)}% de desconto!
 </div>
 )}
  
 {produto.descontos && produto.descontos.length > 0 && (
 <div className="trust-badges" style={{ marginBottom: '16px' }}>
 <div style={{ fontWeight: 700, marginBottom: '4px' }}>💰 Compre mais e economize</div>
-{produto.descontos.map((d) => {
-const unidadesPorCaixaNum = Number(produto.unidades_por_caixa) || 0;
-const quantidadeMinimaExibida = (modoEfetivo === 'unidade' && produto.modo_venda === 'ambos' && unidadesPorCaixaNum > 0)
-? d.quantidade_minima * unidadesPorCaixaNum
-: d.quantidade_minima;
-return (
+{produto.descontos.map((d) => (
 <div
 key={d.id}
 style={descontoQtd === Number(d.desconto_percentual) ? { color: 'var(--ro-green)', fontWeight: 700 } : undefined}
 >
-A partir de {quantidadeMinimaExibida} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
+A partir de {d.quantidade_minima} {unidadeVenda}s: <b>{Number(d.desconto_percentual)}% off</b>
 </div>
-);
-})}
+))}
 </div>
 )}
  
@@ -481,4 +520,3 @@ avaliacoes.map((av) => (
 </>
 );
 }
- 

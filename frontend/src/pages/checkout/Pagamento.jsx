@@ -569,7 +569,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                       <div className="thumb">🛒</div>
                       <div>
                         <div className="name">{item.nome}</div>
-                        <div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : ''}</div>
+                        <div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : item.tipoVenda === 'conjunto' ? ' conjunto(s)' : ''}</div>
                       </div>
                       <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
                     </div>

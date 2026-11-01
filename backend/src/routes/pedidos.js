@@ -29,12 +29,19 @@ router.get('/:id', async (req, res) => {
 
   const itens = await pool.query(
     `SELECT itens_pedido.produto_id, itens_pedido.quantidade, itens_pedido.preco_unitario, itens_pedido.subtotal_item,
-      CASE WHEN itens_pedido.tipo_venda = 'unidade' AND produtos.nome_unidade_avulsa IS NOT NULL AND produtos.nome_unidade_avulsa <> ''
-        THEN produtos.nome_unidade_avulsa
-        ELSE produtos.nome END AS produto_nome,
+      CASE
+        WHEN itens_pedido.tipo_venda = 'unidade' AND produtos.nome_unidade_avulsa IS NOT NULL AND produtos.nome_unidade_avulsa <> ''
+          THEN produtos.nome_unidade_avulsa
+        WHEN itens_pedido.tipo_venda = 'conjunto' AND produtos.nome_conjunto IS NOT NULL AND produtos.nome_conjunto <> ''
+          THEN produtos.nome_conjunto
+        ELSE produtos.nome
+      END AS produto_nome,
       (SELECT url FROM produto_imagens
-        WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
-        ORDER BY principal DESC, ordem ASC LIMIT 1) AS produto_imagem
+        WHERE produto_imagens.produto_id = produtos.id
+        ORDER BY
+          CASE produto_imagens.tipo WHEN 'unidade' THEN 0 WHEN 'caixa' THEN 1 ELSE 2 END,
+          principal DESC, ordem ASC
+        LIMIT 1) AS produto_imagem
      FROM itens_pedido
      JOIN produtos ON produtos.id = itens_pedido.produto_id
      WHERE pedido_id = $1`,

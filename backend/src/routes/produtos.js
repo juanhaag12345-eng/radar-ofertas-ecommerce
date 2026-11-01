@@ -3,13 +3,20 @@ const pool = require('../db');
 
 const router = Router();
 
+// Imagem de capa: sempre prioriza a foto da unidade avulsa; se não tiver, prioriza a foto da
+// caixa fechada; se também não tiver, usa a foto do conjunto.
+const IMAGEM_CAPA_SQL = `(SELECT url FROM produto_imagens
+       WHERE produto_imagens.produto_id = produtos.id
+       ORDER BY
+         CASE produto_imagens.tipo WHEN 'unidade' THEN 0 WHEN 'caixa' THEN 1 ELSE 2 END,
+         principal DESC, ordem ASC
+       LIMIT 1) AS imagem_capa`;
+
 router.get('/', async (req, res) => {
   const { categoria_id, excluir_id, busca, limite, em_oferta } = req.query;
   const params = ['ativo'];
   let query = `SELECT produtos.*,
-      (SELECT url FROM produto_imagens
-       WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
-       ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
+      ${IMAGEM_CAPA_SQL}
     FROM produtos WHERE status = $1`;
 
   if (categoria_id) {

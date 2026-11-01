@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa } from '../utils/precoProduto'
+import { modoVendaEfetivo, precoUnitarioBase, multiplicadorCaixa, nomeExibidoProduto } from '../utils/precoProduto'
 
 const CartContext = createContext(null)
 const STORAGE_KEY = 'radar-ofertas-carrinho'
@@ -62,7 +62,7 @@ export function CartProvider({ children }) {
           // cada um pode ter um nome próprio cadastrado (ex.: "Ferrero Rocher 100g" vs
           // "Ferrero Rocher (8 bombons) CX C/20"). Guarda o nome certo pro modo escolhido
           // aqui, pra não aparecer a descrição da caixa quando o cliente levou só 1 unidade.
-          nome: modoEfetivo === 'unidade' && produto.nome_unidade_avulsa ? produto.nome_unidade_avulsa : produto.nome,
+          nome: nomeExibidoProduto(produto, modoEfetivo),
           preco: precoFinal(produto, tipoVenda, quantidade),
           descontos: produto.descontos || [],
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,

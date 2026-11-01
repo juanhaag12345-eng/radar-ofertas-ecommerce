@@ -55,6 +55,7 @@ return (
 <div className="name">
 {item.nome}
 {item.tipoVenda === 'caixa_fechada' && <span style={{ color: '#8A93A6', fontWeight: 400 }}> (caixa fechada)</span>}
+{item.tipoVenda === 'conjunto' && <span style={{ color: '#8A93A6', fontWeight: 400 }}> (conjunto)</span>}
 </div>
 <div className="qty-stepper" style={{ display: 'inline-flex' }}>
 <button onClick={() => changeQty(item.produtoId, -1, item.tipoVenda)}>–</button>

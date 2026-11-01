@@ -123,9 +123,13 @@ async function enviarConfirmacaoPedidoPago(pedido) {
     pool.query('SELECT * FROM enderecos WHERE id = $1', [pedido.endereco_entrega_id]),
     pool.query(
       `SELECT ip.quantidade, ip.preco_unitario, ip.subtotal_item,
-         CASE WHEN ip.tipo_venda = 'unidade' AND p.nome_unidade_avulsa IS NOT NULL AND p.nome_unidade_avulsa <> ''
-           THEN p.nome_unidade_avulsa
-           ELSE p.nome END AS produto_nome
+         CASE
+           WHEN ip.tipo_venda = 'unidade' AND p.nome_unidade_avulsa IS NOT NULL AND p.nome_unidade_avulsa <> ''
+             THEN p.nome_unidade_avulsa
+           WHEN ip.tipo_venda = 'conjunto' AND p.nome_conjunto IS NOT NULL AND p.nome_conjunto <> ''
+             THEN p.nome_conjunto
+           ELSE p.nome
+         END AS produto_nome
        FROM itens_pedido ip JOIN produtos p ON p.id = ip.produto_id
        WHERE ip.pedido_id = $1`,
       [pedido.id]

@@ -6,12 +6,19 @@ const melhorEnvio = require('../../services/melhorEnvio');
 const router = Router();
 router.use(autenticarAdmin);
 
+// Imagem de capa: sempre prioriza a foto da unidade avulsa; se não tiver, prioriza a foto da
+// caixa fechada; se também não tiver, usa a foto do conjunto.
+const IMAGEM_CAPA_SQL = `(SELECT url FROM produto_imagens
+        WHERE produto_imagens.produto_id = produtos.id
+        ORDER BY
+          CASE produto_imagens.tipo WHEN 'unidade' THEN 0 WHEN 'caixa' THEN 1 ELSE 2 END,
+          principal DESC, ordem ASC
+        LIMIT 1) AS imagem_capa`;
+
 router.get('/', async (req, res) => {
   const { rows } = await pool.query(`
     SELECT produtos.*, categorias.nome AS categoria_nome,
-      (SELECT url FROM produto_imagens
-        WHERE produto_imagens.produto_id = produtos.id AND produto_imagens.tipo = 'caixa'
-        ORDER BY principal DESC, ordem ASC LIMIT 1) AS imagem_capa
+      ${IMAGEM_CAPA_SQL}
     FROM produtos
     JOIN categorias ON categorias.id = produtos.categoria_id
     ORDER BY produtos.criado_em DESC
@@ -35,7 +42,19 @@ router.get('/:id', async (req, res) => {
   res.json({ ...rows[0], imagens: imagens.rows, descontos: descontos.rows });
 });
 
+// modo_venda (coluna legada) não é mais usado pra decidir nada no site -- quem manda agora são
+// os 3 flags independentes abaixo. Mantemos a coluna preenchida com um valor coerente só por
+// compatibilidade (ela continua NOT NULL no banco).
+function modoVendaLegado(vendeUnidade, vendeCaixa) {
+  if (vendeUnidade && vendeCaixa) return 'ambos';
+  if (vendeCaixa) return 'caixa_fechada';
+  return 'unidade';
+}
+
 function camposProduto(body) {
+  const vendeUnidade = body.vende_unidade !== false;
+  const vendeConjunto = !!body.vende_conjunto;
+  const vendeCaixa = !!body.vende_caixa;
   return [
     body.categoria_id,
     body.nome,
@@ -58,7 +77,7 @@ function camposProduto(body) {
     !!body.garantia_ativo,
     body.garantia_dias || null,
     body.garantia_descricao || null,
-    body.modo_venda || 'unidade',
+    modoVendaLegado(vendeUnidade, vendeCaixa),
     body.unidades_por_caixa || null,
     body.caixa_peso_kg || null,
     body.caixa_altura_cm || null,
@@ -67,6 +86,13 @@ function camposProduto(body) {
     body.caixa_peso_cheio_kg || null,
     body.preco_unidade_avulsa || null,
     body.nome_unidade_avulsa || null,
+    vendeUnidade,
+    vendeConjunto,
+    vendeCaixa,
+    body.quantidade_conjunto || null,
+    body.desconto_conjunto_percentual || 0,
+    body.nome_conjunto || null,
+    body.desconto_caixa_percentual || 0,
   ];
 }
 
@@ -75,6 +101,10 @@ router.post('/', async (req, res) => {
 
   if (!nome || !categoria_id || !preco_original) {
     return res.status(400).json({ erro: 'Nome, categoria e preço original são obrigatórios.' });
+  }
+
+  if (req.body.vende_unidade === false && !req.body.vende_conjunto && !req.body.vende_caixa) {
+    return res.status(400).json({ erro: 'Escolha pelo menos um modo de venda: unidade avulsa, conjunto ou caixa fechada.' });
   }
 
   const { rows } = await pool.query(
@@ -87,8 +117,11 @@ router.post('/', async (req, res) => {
       garantia_ativo, garantia_dias, garantia_descricao,
       modo_venda, unidades_por_caixa,
       caixa_peso_kg, caixa_altura_cm, caixa_largura_cm, caixa_comprimento_cm,
-      caixa_peso_cheio_kg, preco_unidade_avulsa, nome_unidade_avulsa
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+      caixa_peso_cheio_kg, preco_unidade_avulsa, nome_unidade_avulsa,
+      vende_unidade, vende_conjunto, vende_caixa,
+      quantidade_conjunto, desconto_conjunto_percentual, nome_conjunto,
+      desconto_caixa_percentual
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)
     RETURNING *`,
     camposProduto(req.body)
   );
@@ -97,6 +130,10 @@ router.post('/', async (req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
+  if (req.body.vende_unidade === false && !req.body.vende_conjunto && !req.body.vende_caixa) {
+    return res.status(400).json({ erro: 'Escolha pelo menos um modo de venda: unidade avulsa, conjunto ou caixa fechada.' });
+  }
+
   const { rows: atualRows } = await pool.query('SELECT em_oferta FROM produtos WHERE id = $1', [req.params.id]);
   const emOfertaAntes = atualRows[0] ? atualRows[0].em_oferta : null;
 
@@ -113,8 +150,11 @@ router.put('/:id', async (req, res) => {
       caixa_peso_cheio_kg = $28,
       preco_unidade_avulsa = $29,
       nome_unidade_avulsa = $30,
+      vende_unidade = $31, vende_conjunto = $32, vende_caixa = $33,
+      quantidade_conjunto = $34, desconto_conjunto_percentual = $35, nome_conjunto = $36,
+      desconto_caixa_percentual = $37,
       atualizado_em = now()
-    WHERE id = $31
+    WHERE id = $38
     RETURNING *`,
     [...camposProduto(req.body), req.params.id]
   );
@@ -168,7 +208,7 @@ router.post('/:id/imagens', async (req, res) => {
     return res.status(400).json({ erro: 'URL da imagem é obrigatória.' });
   }
 
-  const tipoImagem = tipo === 'unidade' ? 'unidade' : 'caixa';
+  const tipoImagem = tipo === 'unidade' || tipo === 'conjunto' ? tipo : 'caixa';
 
   const { rows: existentes } = await pool.query(
     'SELECT COUNT(*)::int AS total FROM produto_imagens WHERE produto_id = $1 AND tipo = $2',
@@ -239,7 +279,9 @@ router.post('/simular-frete-regioes', async (req, res) => {
     altura_cm,
     largura_cm,
     comprimento_cm,
-    modo_venda: 'unidade',
+    vende_unidade: true,
+    vende_conjunto: false,
+    vende_caixa: false,
     unidades_por_caixa: null,
     quantidade: 1,
   };
