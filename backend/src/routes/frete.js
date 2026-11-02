@@ -43,7 +43,11 @@ router.post('/calcular', async (req, res) => {
     const modoEfetivo = modoVendaEfetivo(produto, item.tipoVenda);
     const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
-    const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
+    // Desconto por quantidade so vale pra compra em caixa fechada -- unidade avulsa e
+    // conjunto nao entram nessas faixas.
+    const desconto = modoEfetivo === 'caixa_fechada'
+      ? melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo))
+      : 0;
 
     const preco = precoUnitarioBase(produto, modoEfetivo, item.quantidade) * multiplicador * (1 - desconto / 100);
     subtotal += preco * item.quantidade;

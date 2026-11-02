@@ -64,7 +64,9 @@ export function CartProvider({ children }) {
           // aqui, pra não aparecer a descrição da caixa quando o cliente levou só 1 unidade.
           nome: nomeExibidoProduto(produto, modoEfetivo),
           preco: precoFinal(produto, tipoVenda, quantidade),
-          descontos: produto.descontos || [],
+          // Desconto por quantidade só vale pra caixa fechada -- unidade avulsa e conjunto
+          // nunca recebem essas faixas, mesmo que o produto tenha faixas cadastradas.
+          descontos: modoEfetivo === 'caixa_fechada' ? (produto.descontos || []) : [],
           imagem: produto.imagem_capa || produto.imagens?.[0]?.url || null,
           quantidade,
           tipoVenda: modoEfetivo,

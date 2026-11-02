@@ -29,7 +29,11 @@ async function criarPedido({ usuarioId, itens, enderecoId, frete, cupomCodigo, f
     const multiplicador = multiplicadorCaixa(produto, modoEfetivo);
     const precoBase = precoUnitarioBase(produto, modoEfetivo, item.quantidade) * multiplicador;
     const descontosProduto = todosDescontos.filter((d) => d.produto_id === produto.id);
-    const desconto = melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo));
+    // Desconto por quantidade so vale pra compra em caixa fechada -- unidade avulsa e
+    // conjunto nao entram nessas faixas.
+    const desconto = modoEfetivo === 'caixa_fechada'
+      ? melhorDesconto(descontosProduto, quantidadeParaDesconto(produto, item.quantidade, modoEfetivo))
+      : 0;
     const precoUnitarioPix = precoBase * (1 - desconto / 100);
 const precoUnitario = taxaCartaoAplicada > 0 ? precoUnitarioPix * (1 + taxaCartaoAplicada) : precoUnitarioPix;
     const precoCustoUnitario = produto.preco_custo != null ? Number(produto.preco_custo) * multiplicador : null;

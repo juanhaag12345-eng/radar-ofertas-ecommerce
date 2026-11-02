@@ -878,50 +878,54 @@ export default function AdminProdutos() {
               )}
             </div>
 
-            <div className="field full">
-              <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade</label>
-              <div className="hint" style={{ marginBottom: '10px' }}>
-                Quanto desconto extra dar quando o cliente comprar mais de uma vez. A quantidade mínima é sempre
-                contada na unidade de venda que o cliente escolher (unidades avulsas, conjuntos ou caixas).
-              </div>
-            </div>
-            {editandoId ? (
-              <div className="field full">
-                {erroDesconto && <div className="form-erro">{erroDesconto}</div>}
-                {descontos.map((d) => (
-                  <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '13px', flex: 1 }}>
-                      A partir de {d.quantidade_minima}: {Number(d.desconto_percentual)}% de desconto
-                    </span>
-                    <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>×</button>
+            {form.vende_caixa && (
+              <>
+                <div className="field full">
+                  <label style={{ fontSize: '13px', fontWeight: 700, marginTop: '12px' }}>Desconto por quantidade (só caixa fechada)</label>
+                  <div className="hint" style={{ marginBottom: '10px' }}>
+                    Quanto desconto extra dar quando o cliente comprar mais de uma caixa fechada. Essa faixa de
+                    desconto só se aplica à compra em caixa fechada — não entra em unidade avulsa nem em conjunto.
                   </div>
-                ))}
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Quantidade mínima</label>
-                    <input
-                      type="number"
-                      placeholder="Ex: 5"
-                      value={novoDesconto.quantidade_minima}
-                      onChange={(e) => setNovoDesconto({ ...novoDesconto, quantidade_minima: e.target.value })}
-                    />
-                  </div>
-                  <div className="field" style={{ margin: 0 }}>
-                    <label>Desconto (%)</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: 10"
-                      value={novoDesconto.desconto_percentual}
-                      onChange={(e) => setNovoDesconto({ ...novoDesconto, desconto_percentual: e.target.value })}
-                    />
-                  </div>
-                  <button type="button" className="btn btn-outline" onClick={adicionarFaixaDesconto}>
-                    + Adicionar faixa
-                  </button>
                 </div>
-              </div>
-            ) : (
-              <div className="field full hint">Salve o produto primeiro para poder adicionar faixas de desconto.</div>
+                {editandoId ? (
+                  <div className="field full">
+                    {erroDesconto && <div className="form-erro">{erroDesconto}</div>}
+                    {descontos.map((d) => (
+                      <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '13px', flex: 1 }}>
+                          A partir de {d.quantidade_minima}: {Number(d.desconto_percentual)}% de desconto
+                        </span>
+                        <button className="admin-icon-btn" onClick={() => removerFaixaDesconto(d.id)}>×</button>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+                      <div className="field" style={{ margin: 0 }}>
+                        <label>Quantidade mínima (caixas)</label>
+                        <input
+                          type="number"
+                          placeholder="Ex: 5"
+                          value={novoDesconto.quantidade_minima}
+                          onChange={(e) => setNovoDesconto({ ...novoDesconto, quantidade_minima: e.target.value })}
+                        />
+                      </div>
+                      <div className="field" style={{ margin: 0 }}>
+                        <label>Desconto (%)</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 10"
+                          value={novoDesconto.desconto_percentual}
+                          onChange={(e) => setNovoDesconto({ ...novoDesconto, desconto_percentual: e.target.value })}
+                        />
+                      </div>
+                      <button type="button" className="btn btn-outline" onClick={adicionarFaixaDesconto}>
+                        + Adicionar faixa
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="field full hint">Salve o produto primeiro para poder adicionar faixas de desconto.</div>
+                )}
+              </>
             )}
 
             <div className="field full">

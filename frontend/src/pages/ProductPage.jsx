@@ -227,7 +227,10 @@ const mediaNota = avaliacoes.length
 : 0;
 const unidadeVenda = ROTULO_TIER[modoEfetivo] || 'unidade';
 const quantidadeEquivalenteDesconto = quantidadeParaDesconto(produto, quantidade);
-const descontoQtd = melhorDesconto(produto.descontos, quantidadeEquivalenteDesconto);
+// Desconto por quantidade só vale pra compra em caixa fechada -- unidade avulsa e conjunto
+// não entram nessas faixas.
+const descontosAplicaveis = modoEfetivo === 'caixa_fechada' ? produto.descontos : null;
+const descontoQtd = melhorDesconto(descontosAplicaveis, quantidadeEquivalenteDesconto);
 const precoComDesconto = precoFinal * (1 - descontoQtd / 100);
 const precoUnitario = precoComDesconto / multiplicador;
 const precoComDescontoCents = Math.round(precoComDesconto * 100) / 100;
@@ -235,7 +238,7 @@ const temDescontoTotal = temDesconto || descontoQtd > 0;
 const percentualTotal = temDescontoTotal && precoOriginalCents > 0
 ? (1 - precoComDescontoCents / precoOriginalCents) * 100
 : 0;
-const proxima = proximaFaixa(produto.descontos, quantidadeEquivalenteDesconto);
+const proxima = proximaFaixa(descontosAplicaveis, quantidadeEquivalenteDesconto);
 const fotosAtivas = fotosParaTipo(produto.imagens, tipoImagemParaModo(modoEfetivo));
 const nomeExibido = nomeExibidoProduto(produto, modoEfetivo);
 
@@ -386,10 +389,10 @@ fontWeight: 700, marginBottom: '16px',
 </div>
 )}
  
-{produto.descontos && produto.descontos.length > 0 && (
+{descontosAplicaveis && descontosAplicaveis.length > 0 && (
 <div className="trust-badges" style={{ marginBottom: '16px' }}>
 <div style={{ fontWeight: 700, marginBottom: '4px' }}>💰 Compre mais e economize</div>
-{produto.descontos.map((d) => (
+{descontosAplicaveis.map((d) => (
 <div
 key={d.id}
 style={descontoQtd === Number(d.desconto_percentual) ? { color: 'var(--ro-green)', fontWeight: 700 } : undefined}
