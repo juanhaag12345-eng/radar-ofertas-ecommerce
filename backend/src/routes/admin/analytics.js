@@ -34,6 +34,18 @@ router.get('/', async (req, res) => {
     [dataInicioPeriodo]
   );
 
+  const funil = await pool.query(
+    `SELECT
+       COUNT(DISTINCT sessao_id) FILTER (WHERE tipo = 'pageview')::int AS visitantes,
+       COUNT(DISTINCT sessao_id) FILTER (WHERE tipo = 'view_produto')::int AS viram_produto,
+       COUNT(DISTINCT sessao_id) FILTER (WHERE tipo = 'calculou_frete')::int AS calcularam_frete,
+       COUNT(DISTINCT sessao_id) FILTER (WHERE tipo = 'pageview' AND pagina = '/checkout/pagamento')::int AS chegaram_pagamento,
+       COUNT(DISTINCT sessao_id) FILTER (WHERE tipo = 'pedido_criado')::int AS finalizaram_compra
+     FROM eventos_analytics
+     WHERE criado_em >= $1`,
+    [dataInicioPeriodo]
+  );
+
   const paginasMaisVisitadas = await pool.query(
     `SELECT pagina, COUNT(*)::int AS visualizacoes, COUNT(DISTINCT sessao_id)::int AS visitantes_unicos
      FROM eventos_analytics
@@ -129,6 +141,13 @@ router.get('/', async (req, res) => {
     conversaoGeral: {
       pedidosNoPeriodo: pedidosValidosNum,
       taxaConversaoPercentual: taxaConversaoGeral,
+    },
+    funil: {
+      visitantes: funil.rows[0].visitantes,
+      viramProduto: funil.rows[0].viram_produto,
+      calcularamFrete: funil.rows[0].calcularam_frete,
+      chegaramPagamento: funil.rows[0].chegaram_pagamento,
+      finalizaramCompra: funil.rows[0].finalizaram_compra,
     },
   });
 });

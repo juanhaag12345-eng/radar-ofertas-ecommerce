@@ -4,7 +4,7 @@ const pool = require('../db');
 
 const router = Router();
 
-const TIPOS_VALIDOS = ['pageview', 'view_produto'];
+const TIPOS_VALIDOS = ['pageview', 'view_produto', 'calculou_frete', 'pedido_criado'];
 
 function extrairUsuarioId(req) {
   const header = req.headers.authorization;

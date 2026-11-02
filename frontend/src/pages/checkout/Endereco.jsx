@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart, precoComDescontoQtd } from '../../context/CartContext';
-import { getEnderecos, criarEndereco, calcularFrete, buscarCep, getUltimoCep, salvarUltimoCep } from '../../services/api';
+import { getEnderecos, criarEndereco, calcularFrete, buscarCep, getUltimoCep, salvarUltimoCep, registrarEvento } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
 
@@ -157,6 +157,7 @@ export default function CheckoutEndereco() {
       setOpcoesFrete(resultado);
       setFreteSelecionado(resultado.opcoes[0]);
       salvarUltimoCep(enderecoSelecionado.cep);
+      registrarEvento('calculou_frete');
     } catch (err) {
       setErroFrete(err.message);
     } finally {

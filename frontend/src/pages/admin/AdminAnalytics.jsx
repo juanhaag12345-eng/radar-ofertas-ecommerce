@@ -92,6 +92,59 @@ export default function AdminAnalytics() {
         </div>
       </div>
 
+      <div className="admin-panel">
+        <div className="admin-panel-head">
+          <h3>Funil de navegação</h3>
+        </div>
+        {(() => {
+          const f = dados.funil;
+          const etapas = [
+            { label: 'Visitantes', valor: f.visitantes },
+            { label: 'Viram um produto', valor: f.viramProduto },
+            { label: 'Calcularam o frete', valor: f.calcularamFrete },
+            { label: 'Chegaram no pagamento', valor: f.chegaramPagamento },
+            { label: 'Finalizaram a compra', valor: f.finalizaramCompra },
+          ];
+          const base = etapas[0].valor || 1;
+          if (etapas[0].valor === 0) {
+            return <p className="empty-state">Sem dados de navegação no período.</p>;
+          }
+          return (
+            <div className="admin-funil">
+              {etapas.map((etapa, i) => {
+                const pctDoTotal = (etapa.valor / base) * 100;
+                const anterior = i > 0 ? etapas[i - 1].valor : null;
+                const pctRetencao = anterior != null ? (anterior > 0 ? (etapa.valor / anterior) * 100 : 0) : null;
+                return (
+                  <div className="admin-funil-step" key={etapa.label}>
+                    <div className="rotulo">
+                      {etapa.label}
+                      <span>{pctDoTotal.toFixed(1)}% do total</span>
+                    </div>
+                    <div className="barra-wrap">
+                      <div className="barra" style={{ width: `${Math.max(pctDoTotal, 4)}%` }}>
+                        {formatNumero(etapa.valor)}
+                      </div>
+                    </div>
+                    <div className="queda">
+                      {pctRetencao !== null && (
+                        pctRetencao >= 99.95
+                          ? 'sem queda'
+                          : <><b>-{(100 - pctRetencao).toFixed(0)}%</b> vs. etapa anterior</>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+        <p style={{ fontSize: 12, color: '#8A93A6', marginTop: 12 }}>
+          Quantas sessões (visitantes únicos) chegaram em cada etapa, do primeiro acesso até a compra
+          finalizada -- use pra ver em qual etapa as pessoas estão desistindo.
+        </p>
+      </div>
+
       <div className="admin-two-col">
         <div className="admin-panel">
           <div className="admin-panel-head">

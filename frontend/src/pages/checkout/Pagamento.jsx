@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useCart, precoComDescontoQtd } from '../../context/CartContext';
 import { precoComTaxaCartao, PARCELAS_PADRAO_CARTAO } from '../../utils/precoProduto';
-import { getMe, pagarPix, pagarCartao, pagarBoleto, confirmarPedidoCombinar, statusPagamento } from '../../services/api';
+import { getMe, pagarPix, pagarCartao, pagarBoleto, confirmarPedidoCombinar, statusPagamento, registrarEvento } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
 import { EMPRESA } from '../../constants/empresa';
@@ -178,6 +178,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
     try {
       const res = await pagarPix(dadosBase());
       setResultado(res);
+      registrarEvento('pedido_criado');
       setEtapa('pix-aguardando');
       iniciarPolling(res.pedidoId);
     } catch (err) {
@@ -192,6 +193,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
     try {
       const res = await confirmarPedidoCombinar(dadosBase());
       setResultado(res);
+      registrarEvento('pedido_criado');
       setEtapa('combinar-entrega');
     } catch (err) {
       setErro(err.message);
@@ -234,6 +236,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
         issuerId,
       });
       setResultado(res);
+      registrarEvento('pedido_criado');
 
       if (res.status === 'approved') {
         setEtapa('success');
@@ -259,6 +262,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
     try {
       const res = await pagarBoleto({ ...dadosBase(), endereco });
       setResultado(res);
+      registrarEvento('pedido_criado');
       setEtapa('boleto-gerado');
       iniciarPolling(res.pedidoId);
     } catch (err) {

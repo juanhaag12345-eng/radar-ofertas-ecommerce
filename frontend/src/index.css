@@ -413,6 +413,20 @@ footer li a:hover{color:var(--ro-yellow);}
 
 .admin-two-col{display:grid; grid-template-columns:1.4fr 1fr; gap:20px;}
 
+.admin-funil{display:flex; flex-direction:column; gap:10px;}
+.admin-funil-step{display:flex; align-items:center; gap:14px;}
+.admin-funil-step .rotulo{width:180px; flex-shrink:0; font-size:12.5px; font-weight:700; color:var(--ro-ink);}
+.admin-funil-step .rotulo span{display:block; font-size:11px; font-weight:600; color:#8A93A6; margin-top:1px;}
+.admin-funil-step .barra-wrap{flex:1; background:#F0F2F6; border-radius:8px; overflow:hidden; height:36px; position:relative; min-width:0;}
+.admin-funil-step .barra{height:100%; background:linear-gradient(90deg, var(--ro-yellow), var(--ro-gold)); border-radius:8px; display:flex; align-items:center; justify-content:flex-end; padding:0 12px; color:var(--ro-black); font-weight:800; font-size:13px; white-space:nowrap; transition:width .3s; min-width:40px;}
+.admin-funil-step .queda{width:150px; flex-shrink:0; text-align:right; font-size:11.5px; color:#8A93A6;}
+.admin-funil-step .queda b{color:var(--ro-red); font-weight:700;}
+@media (max-width:640px){
+  .admin-funil-step{flex-wrap:wrap;}
+  .admin-funil-step .rotulo{width:100%;}
+  .admin-funil-step .queda{width:100%; text-align:left;}
+}
+
 .admin-bars{display:flex; align-items:flex-end; gap:10px; height:160px; padding-top:10px;}
 .admin-bars .bar-wrap{flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; height:100%; justify-content:flex-end;}
 .admin-bars .bar{width:100%; background:var(--ro-yellow); border-radius:5px 5px 0 0; min-height:2px;}

@@ -155,6 +155,7 @@ try {
 const resp = await calcularFrete([{ produtoId: produto.id, quantidade, tipoVenda }], cepLimpo);
 setResultadoFrete(resp);
 salvarUltimoCep(cepLimpo);
+registrarEvento('calculou_frete', { produtoId: produto.id });
 } catch (err) {
 setErroFrete(err.message || 'Não foi possível calcular o frete agora.');
 setResultadoFrete(null);
