@@ -466,6 +466,22 @@ footer li a:hover{color:var(--ro-yellow);}
 .admin-toggle-extra{display:none; grid-template-columns:1fr 1fr; gap:12px; padding:0 0 14px; margin-top:-6px;}
 .admin-toggle-extra.show{display:grid;}
 
+.admin-form-section{grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:16px; border:1.5px solid var(--ro-line); border-radius:12px; padding:18px 20px 20px; background:#FAFBFC; margin-bottom:4px;}
+.admin-form-section-header{grid-column:1 / -1; margin-bottom:-2px;}
+.admin-form-section-header h4{font-family:'Montserrat'; font-weight:800; font-size:13.5px; margin:0 0 3px; color:var(--ro-ink);}
+.admin-form-section-header p{font-size:12px; color:#8A93A6; margin:0;}
+
+.admin-mode-card{border:1.5px solid var(--ro-line); border-radius:10px; padding:14px 16px; margin-bottom:10px; background:#fff; transition:border-color .15s, background .15s;}
+.admin-mode-card:last-child{margin-bottom:0;}
+.admin-mode-card.selected{border-color:var(--ro-green); background:rgba(22,163,74,0.06);}
+
+.admin-mode-checkbox{position:relative; width:24px; height:24px; flex-shrink:0; display:block;}
+.admin-mode-checkbox input{position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; z-index:1;}
+.admin-mode-checkbox .box{position:absolute; inset:0; border:2px solid var(--ro-line); border-radius:6px; background:#fff; display:flex; align-items:center; justify-content:center; transition:.15s; pointer-events:none;}
+.admin-mode-checkbox .box::after{content:'✓'; color:#fff; font-size:15px; font-weight:800; line-height:1; opacity:0; transform:scale(0.6); transition:.15s;}
+.admin-mode-checkbox input:checked + .box{background:var(--ro-green); border-color:var(--ro-green);}
+.admin-mode-checkbox input:checked + .box::after{opacity:1; transform:scale(1);}
+
 .admin-switch{position:relative; width:44px; height:24px; flex-shrink:0;}
 .admin-switch input{opacity:0; width:0; height:0;}
 .admin-slider{position:absolute; cursor:pointer; inset:0; background:#D6DEE8; border-radius:24px; transition:.2s;}
@@ -491,6 +507,7 @@ footer li a:hover{color:var(--ro-yellow);}
   .admin-kpi-grid{grid-template-columns:1fr 1fr;}
   .admin-two-col{grid-template-columns:1fr;}
   .admin-form-grid{grid-template-columns:1fr;}
+  .admin-form-section{grid-template-columns:1fr;}
 }
 @media (max-width:760px){
   .admin-app{grid-template-columns:1fr;}
