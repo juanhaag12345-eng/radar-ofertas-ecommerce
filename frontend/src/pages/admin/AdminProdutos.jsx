@@ -82,6 +82,7 @@ const PRODUTO_VAZIO = {
   desconto_conjunto_percentual: '',
   nome_conjunto: '',
   desconto_caixa_percentual: '',
+  nome_caixa: '',
 };
 
 export default function AdminProdutos() {
@@ -182,7 +183,10 @@ export default function AdminProdutos() {
       vende_unidade: detalhado.vende_unidade !== false,
       vende_conjunto: !!detalhado.vende_conjunto,
       vende_caixa: !!detalhado.vende_caixa,
-      nome_unidade_avulsa: detalhado.nome_unidade_avulsa || '',
+      // Se o produto ainda não tem um nome de anúncio próprio pra esse modo, começa preenchido
+      // com o nome já cadastrado (em vez de em branco) -- assim produtos antigos aparecem com o
+      // nome que já tinham, e o lojista só precisa editar se quiser diferenciar.
+      nome_unidade_avulsa: detalhado.nome_unidade_avulsa || (detalhado.vende_unidade !== false ? detalhado.nome : '') || '',
       unidades_por_caixa: detalhado.unidades_por_caixa || '',
       caixa_peso_kg: detalhado.caixa_peso_kg || '',
       caixa_altura_cm: detalhado.caixa_altura_cm || '',
@@ -191,8 +195,9 @@ export default function AdminProdutos() {
       caixa_peso_cheio_kg: detalhado.caixa_peso_cheio_kg || '',
       quantidade_conjunto: detalhado.quantidade_conjunto || '',
       desconto_conjunto_percentual: detalhado.desconto_conjunto_percentual || '',
-      nome_conjunto: detalhado.nome_conjunto || '',
+      nome_conjunto: detalhado.nome_conjunto || (detalhado.vende_conjunto ? detalhado.nome : '') || '',
       desconto_caixa_percentual: detalhado.desconto_caixa_percentual || '',
+      nome_caixa: detalhado.nome_caixa || (detalhado.vende_caixa ? detalhado.nome : '') || '',
     });
     setImagens(detalhado.imagens || []);
     setDescontos(detalhado.descontos || []);
@@ -270,8 +275,15 @@ export default function AdminProdutos() {
     setErro('');
     setSalvando(true);
     try {
+      // Não existe mais um campo único de "nome do produto" no formulário -- o nome vem do
+      // modo de venda preenchido, seguindo a mesma prioridade usada pras fotos (unidade -> caixa
+      // -> conjunto), e é isso que fica salvo em produtos.nome (usado como nome padrão em
+      // qualquer lugar que não tenha um nome específico de modo, e na listagem do admin).
+      const nomeCalculado = form.nome_unidade_avulsa || form.nome_caixa || form.nome_conjunto || form.nome || '';
+
       const dados = {
         ...form,
+        nome: nomeCalculado,
         preco_custo: normalizarNumero(form.preco_custo) || null,
         preco_original: normalizarNumero(form.preco_original),
         preco_promocional: normalizarNumero(form.preco_promocional) || null,
@@ -292,10 +304,17 @@ export default function AdminProdutos() {
         desconto_conjunto_percentual: normalizarNumero(form.desconto_conjunto_percentual) || 0,
         nome_conjunto: form.nome_conjunto || null,
         desconto_caixa_percentual: normalizarNumero(form.desconto_caixa_percentual) || 0,
+        nome_caixa: form.nome_caixa || null,
       };
 
       if (!dados.vende_unidade && !dados.vende_conjunto && !dados.vende_caixa) {
         setErro('Escolha pelo menos um modo de venda: unidade avulsa, conjunto ou caixa fechada.');
+        setSalvando(false);
+        return;
+      }
+
+      if (!nomeCalculado) {
+        setErro('Preencha o nome do anúncio em pelo menos um dos modos de venda marcados.');
         setSalvando(false);
         return;
       }
@@ -379,14 +398,65 @@ export default function AdminProdutos() {
           {erro && <div className="form-erro">{erro}</div>}
 
           <div className="admin-form-grid">
-            <div className="field full">
-              <label>Nome do produto</label>
-              <input
-                type="text"
-                value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value })}
-              />
+            <div className="admin-form-section">
+              <div className="admin-form-section-header">
+                <h4>Modos de venda</h4>
+                <p>
+                  Marque todos os jeitos que esse produto pode ser vendido. Dá pra marcar só um, dois ou os três --
+                  o site mostra automaticamente as opções marcadas na página do produto. As seções abaixo mudam
+                  de acordo com o que você marcar aqui.
+                </p>
+              </div>
+
+              <div className="field full" style={{ margin: 0 }}>
+                <div className={`admin-toggle-row admin-mode-card${form.vende_unidade ? ' selected' : ''}`}>
+                  <div className="txt">
+                    <b>Unidade avulsa</b>
+                    <span>Vende 1 unidade por vez, no preço normal cadastrado abaixo.</span>
+                  </div>
+                  <label className="admin-mode-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={form.vende_unidade}
+                      onChange={(e) => setForm({ ...form, vende_unidade: e.target.checked })}
+                    />
+                    <span className="box"></span>
+                  </label>
+                </div>
+
+                <div className={`admin-toggle-row admin-mode-card${form.vende_conjunto ? ' selected' : ''}`}>
+                  <div className="txt">
+                    <b>Conjunto (kit)</b>
+                    <span>Vende um pacote com uma quantidade fixa de unidades, com desconto próprio.</span>
+                  </div>
+                  <label className="admin-mode-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={form.vende_conjunto}
+                      onChange={(e) => setForm({ ...form, vende_conjunto: e.target.checked })}
+                    />
+                    <span className="box"></span>
+                  </label>
+                </div>
+
+                <div className={`admin-toggle-row admin-mode-card${form.vende_caixa ? ' selected' : ''}`} style={{ marginBottom: 0 }}>
+                  <div className="txt">
+                    <b>Caixa fechada</b>
+                    <span>Vende a caixa fechada inteira, com desconto próprio.</span>
+                  </div>
+                  <label className="admin-mode-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={form.vende_caixa}
+                      onChange={(e) => setForm({ ...form, vende_caixa: e.target.checked })}
+                    />
+                    <span className="box"></span>
+                  </label>
+                </div>
+              </div>
             </div>
+
+
             <div className="field">
               <label>Categoria</label>
               <select
@@ -450,64 +520,6 @@ export default function AdminProdutos() {
                 value={form.descricao}
                 onChange={(e) => setForm({ ...form, descricao: e.target.value })}
               />
-            </div>
-
-            <div className="admin-form-section">
-              <div className="admin-form-section-header">
-                <h4>Modos de venda</h4>
-                <p>
-                  Marque todos os jeitos que esse produto pode ser vendido. Dá pra marcar só um, dois ou os três --
-                  o site mostra automaticamente as opções marcadas na página do produto. As seções abaixo mudam
-                  de acordo com o que você marcar aqui.
-                </p>
-              </div>
-
-              <div className="field full" style={{ margin: 0 }}>
-                <div className={`admin-toggle-row admin-mode-card${form.vende_unidade ? ' selected' : ''}`}>
-                  <div className="txt">
-                    <b>Unidade avulsa</b>
-                    <span>Vende 1 unidade por vez, no preço normal cadastrado abaixo.</span>
-                  </div>
-                  <label className="admin-mode-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={form.vende_unidade}
-                      onChange={(e) => setForm({ ...form, vende_unidade: e.target.checked })}
-                    />
-                    <span className="box"></span>
-                  </label>
-                </div>
-
-                <div className={`admin-toggle-row admin-mode-card${form.vende_conjunto ? ' selected' : ''}`}>
-                  <div className="txt">
-                    <b>Conjunto (kit)</b>
-                    <span>Vende um pacote com uma quantidade fixa de unidades, com desconto próprio.</span>
-                  </div>
-                  <label className="admin-mode-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={form.vende_conjunto}
-                      onChange={(e) => setForm({ ...form, vende_conjunto: e.target.checked })}
-                    />
-                    <span className="box"></span>
-                  </label>
-                </div>
-
-                <div className={`admin-toggle-row admin-mode-card${form.vende_caixa ? ' selected' : ''}`} style={{ marginBottom: 0 }}>
-                  <div className="txt">
-                    <b>Caixa fechada</b>
-                    <span>Vende a caixa fechada inteira, com desconto próprio.</span>
-                  </div>
-                  <label className="admin-mode-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={form.vende_caixa}
-                      onChange={(e) => setForm({ ...form, vende_caixa: e.target.checked })}
-                    />
-                    <span className="box"></span>
-                  </label>
-                </div>
-              </div>
             </div>
 
             <div className="admin-form-section">
@@ -620,81 +632,75 @@ export default function AdminProdutos() {
               </div>
             </div>
 
-            <div className="admin-form-section">
-              <div className="admin-form-section-header">
-                <h4>Peso e dimensões da unidade</h4>
-                <p>Medidas de 1 unidade avulsa do produto, sem caixa -- usadas como base do cálculo de frete em todos os formatos de venda.</p>
-              </div>
-              <div className="field">
-                <label>Peso (kg)</label>
-                <input type="text" value={form.peso_kg} onChange={(e) => setForm({ ...form, peso_kg: e.target.value })} />
-              </div>
-              <div className="field">
-                <label>Altura (cm)</label>
-                <input type="number" value={form.altura_cm} onChange={(e) => setForm({ ...form, altura_cm: e.target.value })} />
-              </div>
-              <div className="field">
-                <label>Largura (cm)</label>
-                <input type="number" value={form.largura_cm} onChange={(e) => setForm({ ...form, largura_cm: e.target.value })} />
-              </div>
-              <div className="field">
-                <label>Comprimento (cm)</label>
-                <input type="number" value={form.comprimento_cm} onChange={(e) => setForm({ ...form, comprimento_cm: e.target.value })} />
-              </div>
-              {!form.vende_caixa && (
-                <div className="field full">
-                  <label>Unidades por caixa fechada (opcional)</label>
-                  <input
-                    type="number"
-                    placeholder="Ex: 12"
-                    value={form.unidades_por_caixa}
-                    onChange={(e) => setForm({ ...form, unidades_por_caixa: e.target.value })}
-                  />
-                  <div className="hint">
-                    Opcional: se preenchido, calculamos o frete certo quando o cliente comprar menos que 1 caixa fechada.
-                  </div>
+            {(form.vende_unidade || form.vende_conjunto) && (
+              <div className="admin-form-section">
+                <div className="admin-form-section-header">
+                  <h4>Peso e dimensões da unidade</h4>
+                  <p>Medidas de 1 unidade avulsa do produto, sem caixa -- usadas como base do cálculo de frete da unidade e do conjunto. Não aparece quando o produto vende só em caixa fechada, porque nesse caso o frete usa as dimensões da caixa.</p>
                 </div>
-              )}
-            </div>
+                <div className="field">
+                  <label>Peso (kg)</label>
+                  <input type="text" value={form.peso_kg} onChange={(e) => setForm({ ...form, peso_kg: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Altura (cm)</label>
+                  <input type="number" value={form.altura_cm} onChange={(e) => setForm({ ...form, altura_cm: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Largura (cm)</label>
+                  <input type="number" value={form.largura_cm} onChange={(e) => setForm({ ...form, largura_cm: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Comprimento (cm)</label>
+                  <input type="number" value={form.comprimento_cm} onChange={(e) => setForm({ ...form, comprimento_cm: e.target.value })} />
+                </div>
+                {form.vende_unidade && !form.vende_caixa && (
+                  <div className="field full">
+                    <label>Unidades por caixa fechada (opcional)</label>
+                    <input
+                      type="number"
+                      placeholder="Ex: 12"
+                      value={form.unidades_por_caixa}
+                      onChange={(e) => setForm({ ...form, unidades_por_caixa: e.target.value })}
+                    />
+                    <div className="hint">
+                      Opcional: se preenchido, calculamos o frete certo quando o cliente comprar menos que 1 caixa fechada.
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {form.vende_unidade && (
               <div className="admin-form-section">
                 <div className="admin-form-section-header">
                   <h4>Unidade avulsa</h4>
-                  <p>Opções específicas de quando o cliente compra na unidade.</p>
+                  <p>Nome e preço usados quando o cliente compra na unidade.</p>
                 </div>
-                {(form.vende_conjunto || form.vende_caixa) ? (
-                  <>
-                    <div className="field">
-                      <label>Preço da unidade avulsa (R$)</label>
-                      <input
-                        type="text"
-                        placeholder="Deixe em branco pra usar o preço de venda acima"
-                        value={form.preco_unidade_avulsa}
-                        onChange={(e) => setForm({ ...form, preco_unidade_avulsa: e.target.value })}
-                      />
-                      <div className="hint">
-                        Preço cobrado por unidade quando o cliente compra avulso, em vez de conjunto ou caixa
-                        fechada. Deixe em branco pra cobrar o mesmo preço da unidade usado no cálculo do
-                        conjunto/caixa -- preencha pra incentivar a compra do conjunto ou da caixa fechada.
-                      </div>
+                <div className="field full">
+                  <label>Nome do anúncio (unidade avulsa)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Kinder Bueno ao Leite 43g"
+                    value={form.nome_unidade_avulsa}
+                    onChange={(e) => setForm({ ...form, nome_unidade_avulsa: e.target.value })}
+                  />
+                  <div className="hint">Nome mostrado na página do produto quando o cliente seleciona unidade avulsa.</div>
+                </div>
+                {(form.vende_conjunto || form.vende_caixa) && (
+                  <div className="field full">
+                    <label>Preço da unidade avulsa (R$)</label>
+                    <input
+                      type="text"
+                      placeholder="Deixe em branco pra usar o preço de venda acima"
+                      value={form.preco_unidade_avulsa}
+                      onChange={(e) => setForm({ ...form, preco_unidade_avulsa: e.target.value })}
+                    />
+                    <div className="hint">
+                      Preço cobrado por unidade quando o cliente compra avulso, em vez de conjunto ou caixa
+                      fechada. Deixe em branco pra cobrar o mesmo preço da unidade usado no cálculo do
+                      conjunto/caixa -- preencha pra incentivar a compra do conjunto ou da caixa fechada.
                     </div>
-                    <div className="field">
-                      <label>Nome do produto (unidade avulsa)</label>
-                      <input
-                        type="text"
-                        placeholder="Deixe em branco pra usar o mesmo nome do produto"
-                        value={form.nome_unidade_avulsa}
-                        onChange={(e) => setForm({ ...form, nome_unidade_avulsa: e.target.value })}
-                      />
-                      <div className="hint">
-                        Nome mostrado na página do produto quando o cliente seleciona unidade avulsa. Deixe em branco pra usar o nome cadastrado acima.
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="field full hint" style={{ margin: 0 }}>
-                    Vendido só na unidade, pelo preço cadastrado acima. Ative também "Conjunto" ou "Caixa fechada" se quiser dar um preço ou nome diferente pra compra avulsa.
                   </div>
                 )}
               </div>
@@ -742,7 +748,17 @@ export default function AdminProdutos() {
               <div className="admin-form-section">
                 <div className="admin-form-section-header">
                   <h4>Caixa fechada</h4>
-                  <p>Caixa fechada inteira, com desconto próprio sobre o preço normal da unidade.</p>
+                  <p>Nome, desconto e dimensões da caixa fechada inteira.</p>
+                </div>
+                <div className="field full">
+                  <label>Nome do anúncio (caixa fechada)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Kinder Bueno ao Leite - Display C/30"
+                    value={form.nome_caixa}
+                    onChange={(e) => setForm({ ...form, nome_caixa: e.target.value })}
+                  />
+                  <div className="hint">Nome mostrado na página do produto quando o cliente seleciona caixa fechada.</div>
                 </div>
                 <div className="field">
                   <label>Unidades por caixa fechada</label>

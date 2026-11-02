@@ -128,6 +128,8 @@ async function enviarConfirmacaoPedidoPago(pedido) {
              THEN p.nome_unidade_avulsa
            WHEN ip.tipo_venda = 'conjunto' AND p.nome_conjunto IS NOT NULL AND p.nome_conjunto <> ''
              THEN p.nome_conjunto
+           WHEN ip.tipo_venda = 'caixa_fechada' AND p.nome_caixa IS NOT NULL AND p.nome_caixa <> ''
+             THEN p.nome_caixa
            ELSE p.nome
          END AS produto_nome
        FROM itens_pedido ip JOIN produtos p ON p.id = ip.produto_id

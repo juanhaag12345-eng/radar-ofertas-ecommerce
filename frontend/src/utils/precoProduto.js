@@ -74,6 +74,7 @@ export function descontoPercentualModo(produto, modoEfetivo) {
 export function nomeExibidoProduto(produto, modoEfetivo) {
   if (modoEfetivo === 'unidade' && produto.nome_unidade_avulsa) return produto.nome_unidade_avulsa
   if (modoEfetivo === 'conjunto' && produto.nome_conjunto) return produto.nome_conjunto
+  if (modoEfetivo === 'caixa_fechada' && produto.nome_caixa) return produto.nome_caixa
   return produto.nome
 }
 

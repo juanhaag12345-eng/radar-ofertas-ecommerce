@@ -34,6 +34,8 @@ router.get('/:id', async (req, res) => {
           THEN produtos.nome_unidade_avulsa
         WHEN itens_pedido.tipo_venda = 'conjunto' AND produtos.nome_conjunto IS NOT NULL AND produtos.nome_conjunto <> ''
           THEN produtos.nome_conjunto
+        WHEN itens_pedido.tipo_venda = 'caixa_fechada' AND produtos.nome_caixa IS NOT NULL AND produtos.nome_caixa <> ''
+          THEN produtos.nome_caixa
         ELSE produtos.nome
       END AS produto_nome,
       (SELECT url FROM produto_imagens
