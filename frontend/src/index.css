@@ -712,10 +712,12 @@ footer li a:hover{color:var(--ro-yellow);}
 /* Logo do Mercado Pago ao lado dos selos de "compra segura", pra reforçar confiança no
    método de pagamento. mp-logo-inline fica na mesma linha do texto; mp-logo-trustbar fica
    abaixo do título no bloco grande da home. */
-.mp-logo-inline{height:13px; width:auto; vertical-align:middle; margin-left:6px; position:relative; top:-1px;}
-.foot-badges .mp-logo-inline{height:12px;}
-.trust-mini .mp-logo-inline{height:12px;}
-.mp-logo-trustbar{height:15px; width:auto; margin-top:4px; display:block;}
+.mp-logo-inline{height:17px; width:auto; vertical-align:middle; margin-left:6px; position:relative; top:-2px;}
+.trust-mini .mp-logo-inline{height:15px;}
+/* O rodapé tem fundo escuro e a logo vem com fundo branco -- embala num chip branco
+   arredondado pra não ficar um retângulo branco cru em cima do fundo preto. */
+.foot-badges .mp-logo-inline{height:13px; background:#fff; border-radius:4px; padding:3px 6px; margin-left:4px;}
+.mp-logo-trustbar{height:20px; width:auto; margin-top:4px; display:block;}
 @media (max-width:900px){
   .trustbar-grid{grid-template-columns:1fr 1fr; row-gap:16px;}
 }

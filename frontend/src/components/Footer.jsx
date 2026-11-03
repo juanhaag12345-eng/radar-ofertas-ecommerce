@@ -12,7 +12,7 @@ export default function Footer() {
             O radar que encontra as melhores ofertas da internet pra você economizar de verdade.
           </p>
           <div className="foot-badges">
-            <span>🔒 Compra segura <img src="/mercadopago.svg" alt="Mercado Pago" className="mp-logo-inline" /></span>
+            <span>🔒 Compra segura <img src="/mercadopago-logo.png" alt="Mercado Pago" className="mp-logo-inline" /></span>
             <span>💳 Pix e cartão</span>
             <span>🧾 Boleto</span>
             <a href={`https://wa.me/${EMPRESA.whatsapp}`} target="_blank" rel="noreferrer" style={{color:"inherit"}}><span>💬 WhatsApp: {EMPRESA.whatsappExibicao}</span></a>

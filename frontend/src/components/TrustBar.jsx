@@ -45,7 +45,7 @@ export default function TrustBar() {
               <b>{item.titulo}</b>
               <span>{item.texto}</span>
               {item.titulo === 'Compra 100% segura' && (
-                <img src="/mercadopago.svg" alt="Mercado Pago" className="mp-logo-trustbar" />
+                <img src="/mercadopago-logo.png" alt="Mercado Pago" className="mp-logo-trustbar" />
               )}
             </div>
           </div>
