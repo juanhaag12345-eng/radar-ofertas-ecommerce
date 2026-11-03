@@ -605,7 +605,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                     <span>+ R$ {formatPreco(totalExibido - total)}</span>
                   </div>
                 )}
-                <div className="trust-mini">🔒 Seus dados estão protegidos</div>
+                <div className="trust-mini">🔒 Seus dados estão protegidos <img src="/mercadopago.svg" alt="Mercado Pago" className="mp-logo-inline" /></div>
               </div>
             </div>
           </div>

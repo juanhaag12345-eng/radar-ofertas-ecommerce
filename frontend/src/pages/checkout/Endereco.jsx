@@ -414,7 +414,7 @@ export default function CheckoutEndereco() {
                 Ir para o pagamento
               </button>
               <div className="trust-mini">🚚 Despacho do pedido em até 1-2 dias úteis</div>
-              <div className="trust-mini">🔒 Seus dados estão protegidos</div>
+              <div className="trust-mini">🔒 Seus dados estão protegidos <img src="/mercadopago.svg" alt="Mercado Pago" className="mp-logo-inline" /></div>
             </div>
           </div>
         </div>

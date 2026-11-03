@@ -464,7 +464,7 @@ onClick={alternarFavorito}
 {produto.frete_gratis_ativo && (
 <div>🚚 Frete grátis acima de R$ {formatPreco(produto.frete_gratis_valor_minimo)}</div>
 )}
-<div>🔒 Compra 100% segura</div>
+<div>🔒 Compra 100% segura <img src="/mercadopago.svg" alt="Mercado Pago" className="mp-logo-inline" /></div>
 <div>📅 Arrependimento em até 7 dias (Art. 49, CDC)</div>
 {produto.devolucao_gratis_ativo && (
 <div>↩️ Devolução grátis em {produto.devolucao_gratis_dias} dias</div>
