@@ -244,7 +244,9 @@ export class Paineis {
         <p class="meta">Usa a autorização que já existe no Painel de Vendas (mesmo app do ML) — não precisa logar de novo.</p>
         <p>${c.ml.principal?.erro ? `<span class="neg">${esc(c.ml.principal.erro)}</span>` : `Conta principal: <b>${esc(c.ml.principal?.apelido || '—')}</b> ${c.ml.principal?.nickname ? `(${esc(c.ml.principal.nickname)})` : ''}`}</p>
         <p class="meta">Contas autorizadas: ${(c.ml.contas || []).map((x) => esc(x.apelido || x.sellerId)).join(', ') || 'nenhuma'}</p>
-        <p class="meta">${esc(c.ml.detalhe || '')}</p><button class="btn" data-sync="ml">Sincronizar agora</button></section>
+        <p class="meta">Pedidos: ${esc(c.ml.detalhe || '—')}</p>
+        <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
+        <button class="btn" data-sync="ml">Sincronizar agora</button></section>
       <section class="conexao"><header><b>Loja Müller</b>${st(c.muller)}</header>
         <form data-con="muller"><label>Login (CPF/CNPJ ou e-mail)<input name="login" value="${esc(c.muller.login || '')}" autocomplete="off"/></label>
         <label>Senha<input name="senha" type="password" placeholder="${c.muller.tem_senha ? '•••••••• (salva)' : ''}" autocomplete="new-password"/></label>

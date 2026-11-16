@@ -187,6 +187,8 @@ app.get('/api/conexoes', autenticar, wrap(async (req, res) => {
     };
   }
   if (process.env.ANTHROPIC_API_KEY) out.anthropic = { ...out.anthropic, status: 'conectado', detalhe: 'Chave definida no Railway', tem_senha: true };
+  const an = await getConexao('ml_anuncios');
+  out.ml.anuncios = { status: an.status, detalhe: an.detalhe };
   out.ml.contas = await listarContas();
   out.ml.principal = await contaPrincipal().catch((e) => ({ erro: e.message }));
   res.json(out);
@@ -325,7 +327,14 @@ async function iniciarRotinas() {
   agendar('pedidos-ml', async () => {
     try { await sincronizarPedidosML(); } catch (e) { await statusConexao('ml', 'erro', e.message); throw e; }
   }, cfg.intervalo_pedidos_min, 4000);
-  agendar('anuncios-ml', sincronizarAnunciosML, 60, 20000);
+  agendar('anuncios-ml', async () => {
+    try { const r = await sincronizarAnunciosML(); await statusConexao('ml_anuncios', 'conectado', `${r.anuncios} anúncios lidos`); }
+    catch (e) {
+      await statusConexao('ml_anuncios', 'erro', e.status === 403
+        ? 'O app do Mercado Livre não tem permissão de Anúncios (items). Em developers.mercadolivre.com.br → seu app → Permissões, marque "Publicação e sincronização" (leitura e escrita) e reconecte a conta no Painel de Vendas.'
+        : e.message);
+    }
+  }, 60, 20000);
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) await sincronizarPedidosRadar(); }, cfg.intervalo_pedidos_min, 6000);
   agendar('agentes', async () => {
     const c = await getConfig();
