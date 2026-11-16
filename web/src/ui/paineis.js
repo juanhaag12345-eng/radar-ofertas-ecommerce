@@ -1,0 +1,351 @@
+import { api, brl, pct, esc, md, tempoRelativo, dataHora, hora, prazoTexto } from '../api.js';
+
+const TIPOS = {
+  publicar_ml: ['Novo anúncio ML', '#ffe600'], ajustar_preco_ml: ['Preço ML', '#fde68a'], incluir_site: ['Incluir no site', '#22d3ee'],
+  atualizar_site: ['Preço no site', '#a5f3fc'], compra_muller: ['Compra Müller', '#fb923c'], outra: ['Outra', '#cbd5e1'],
+};
+const STATUS = { pendente: 'Aguardando Djow', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', erro: 'Erro na execução' };
+
+export class Paineis {
+  constructor(app) {
+    this.app = app;
+    this.el = document.querySelector('#gaveta');
+    this.corpo = this.el.querySelector('.gaveta-corpo');
+    this.titulo = this.el.querySelector('.gaveta-titulo');
+    this.aba = null;
+    this.canal = 'geral';
+    this.el.querySelector('.fechar').onclick = () => this.fechar();
+  }
+
+  get estado() { return this.app.estado; }
+  agente(chave) { return this.estado.agentes.find((a) => a.chave === chave); }
+  avatar(chave, tam = 28) {
+    const a = this.agente(chave);
+    if (!a) return `<span class="avatar" style="--c:#f97316;width:${tam}px;height:${tam}px">🏢</span>`;
+    return `<span class="avatar" style="--c:${a.cor};width:${tam}px;height:${tam}px">${a.nome[0]}</span>`;
+  }
+
+  abrir(aba, opts = {}) {
+    this.aba = aba; this.opts = opts;
+    document.querySelectorAll('.aba-btn').forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
+    this.el.classList.add('aberta');
+    document.body.classList.add('gaveta-aberta');
+    this.render();
+  }
+  fechar() { this.el.classList.remove('aberta'); document.body.classList.remove('gaveta-aberta'); this.aba = null; document.querySelectorAll('.aba-btn').forEach((b) => b.classList.remove('ativo')); }
+  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto'].includes(this.aba)) this.render(); }
+
+  render() {
+    const fn = {
+      aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
+      muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
+      regras: () => this.renderRegras(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(),
+    }[this.aba];
+    fn?.();
+  }
+
+  // ---------------- Aprovações ----------------
+  renderAprovacoes() {
+    const props = this.estado.propostas;
+    const diretor = this.estado.usuario.papel === 'diretor';
+    const pend = props.filter((p) => p.status === 'pendente');
+    const outras = props.filter((p) => p.status !== 'pendente');
+    this.titulo.innerHTML = `Aprovações <span class="pill">${pend.length} pendente${pend.length === 1 ? '' : 's'}</span>`;
+    const card = (p) => {
+      const [tn, tc] = TIPOS[p.tipo] || TIPOS.outra;
+      const s = p.simulacao?.no_preco_informado || p.simulacao?.no_preco_sugerido;
+      const pr = p.produto_radar?._calculo;
+      const parecer = p.dados?.gestor;
+      return `<article class="card-prop status-${p.status}" data-id="${p.id}">
+        <header>${this.avatar(p.agente)}<div><b>${esc(p.titulo)}</b><small>${esc(this.agente(p.agente)?.nome || 'Central')} · ${tempoRelativo(p.criado_em)}</small></div>
+          <span class="tag" style="--c:${tc}">${tn}</span></header>
+        ${p.resumo ? `<p class="resumo">${esc(p.resumo)}</p>` : ''}
+        ${s ? `<table class="sim" data-v><tr><td>Preço</td><td>${brl(s.preco)}</td><td>Custo Müller</td><td>${brl(s.custo_muller)}</td></tr>
+          <tr><td>Tarifa ML</td><td>${brl(s.tarifa)}${s.tarifa_pct ? ` <small>(${pct(s.tarifa_pct)})</small>` : ''}</td><td>Frete</td><td>${brl(s.frete)} <small>${esc(s.fonte_frete || '')}</small></td></tr>
+          <tr><td>Embalagem</td><td>${brl(s.embalagem)}</td><td>Imposto</td><td>${brl(s.imposto)}</td></tr>
+          <tr class="tot"><td>Lucro</td><td class="${s.lucro >= 0 ? 'pos' : 'neg'}">${brl(s.lucro)}</td><td>Margem</td><td class="${s.margem_pct >= this.estado.config.margem_minima_pct ? 'pos' : 'neg'}">${pct(s.margem_pct)}</td></tr></table>
+          <small class="meta">${p.simulacao?.anuncio?.unidades || 1} un. no anúncio · categoria ${esc(p.simulacao?.anuncio?.categoria || '?')} · ${p.simulacao?.anuncio?.tipo === 'gold_pro' ? 'Premium' : 'Clássico'}</small>` : ''}
+        ${pr ? `<table class="sim" data-v><tr><td>Custo unit. Müller</td><td>${brl(pr.custo_unitario)}</td><td>Preço no site</td><td><b>${brl(pr.preco_unitario_site)}</b></td></tr>
+          ${pr.preco_caixa_site ? `<tr><td>Caixa fechada</td><td colspan="3">${brl(pr.preco_caixa_site)} (−${this.estado.config.radar_desconto_caixa_pct || 5}%)</td></tr>` : ''}</table>` : ''}
+        ${p.dados?.preco && !s ? `<p class="meta" data-v>Preço proposto: <b>${brl(p.dados.preco)}</b>${p.dados.item_id ? ` · anúncio ${esc(p.dados.item_id)}` : ''}</p>` : ''}
+        ${parecer ? `<div class="parecer">${this.avatar('gestor', 20)} <span><b>Gestora:</b> ${esc(parecer.parecer)} ${p.pontuacao != null ? `<em>${Math.round(p.pontuacao)} pts</em>` : ''}</span></div>` : ''}
+        ${p.status === 'pendente' ? (diretor ? `<div class="acoes"><input class="motivo" placeholder="Comentário (opcional — os agentes aprendem com ele)"/>
+          <button class="btn verde" data-acao="aprovar">Aprovar</button><button class="btn vermelho" data-acao="recusar">Recusar</button></div>` : '<div class="aguardando">Aguardando decisão do Diretor</div>')
+          : `<div class="status-linha">${STATUS[p.status] || p.status}${p.decidido_por ? ` por ${esc(p.decidido_por)}` : ''} ${p.decidido_em ? `· ${dataHora(p.decidido_em)}` : ''}
+            ${p.motivo ? `<br/><small>“${esc(p.motivo)}”</small>` : ''}
+            ${p.resultado?.link ? `<br/><a href="${esc(p.resultado.link)}" target="_blank">Ver anúncio publicado ↗</a>` : ''}
+            ${p.resultado?.erro ? `<br/><small class="neg">${esc(p.resultado.erro)}</small>${diretor ? ' <button class="btn mini" data-acao="reexecutar">Tentar de novo</button>' : ''}` : ''}</div>`}
+      </article>`;
+    };
+    this.corpo.innerHTML = `${!diretor ? '<div class="aviso">Você entrou como Operador. Só o Diretor aprova — mas você acompanha tudo aqui.</div>' : ''}
+      ${pend.length ? pend.map(card).join('') : '<div class="vazio">Nenhuma proposta esperando. Os agentes trazem novas a cada ciclo.</div>'}
+      ${outras.length ? `<h3 class="sec">Histórico recente</h3>${outras.map(card).join('')}` : ''}`;
+    this.corpo.querySelectorAll('[data-acao]').forEach((b) => {
+      b.onclick = async () => {
+        const art = b.closest('.card-prop'); const id = art.dataset.id;
+        b.disabled = true;
+        try {
+          if (b.dataset.acao === 'reexecutar') await api(`/propostas/${id}/reexecutar`, { method: 'POST' });
+          else await api(`/propostas/${id}/decidir`, { method: 'POST', body: { aprovar: b.dataset.acao === 'aprovar', motivo: art.querySelector('.motivo')?.value } });
+          this.app.toast(b.dataset.acao === 'aprovar' ? 'Aprovado — o agente já está executando.' : b.dataset.acao === 'recusar' ? 'Recusado. O agente vai aprender com isso.' : 'Executando de novo…');
+          await this.app.recarregar();
+        } catch (e) { this.app.toast(e.message, 'erro'); b.disabled = false; }
+      };
+    });
+  }
+
+  // ---------------- Chat ----------------
+  async renderChat() {
+    const canais = [{ chave: 'geral', nome: 'Central', cor: '#f97316' }, ...this.estado.agentes];
+    if (this.opts?.canal) { this.canal = this.opts.canal; this.opts.canal = null; }
+    const atual = canais.find((c) => c.chave === this.canal) || canais[0];
+    this.titulo.innerHTML = `Conversa · ${esc(atual.nome)}${atual.cargo ? ` <small>${esc(atual.cargo)}</small>` : ''}`;
+    this.corpo.innerHTML = `<div class="canais">${canais.map((c) => `<button class="canal ${c.chave === this.canal ? 'ativo' : ''}" data-c="${c.chave}" style="--c:${c.cor}"><i class="av">${c.chave === 'geral' ? '🏢' : esc(c.nome[0])}</i><span>${esc(c.nome)}</span></button>`).join('')}</div>
+      <div class="mensagens"><div class="carregando">Carregando conversa…</div></div>
+      ${this.estado.ia ? '' : '<div class="aviso">A IA ainda não está ligada. Coloque a chave da Anthropic em <a href="#" data-ir="conexoes">Conexões</a>.</div>'}
+      <form class="enviar"><textarea rows="2" placeholder="${this.canal === 'geral' ? 'Pergunte qualquer coisa: “quais itens da Müller subiram hoje?”, “simula Kinder Bueno caixa com 30”…' : `Fale com ${esc(atual.nome)} — pergunte, peça análise ou ensine uma regra…`}"></textarea><button class="btn laranja">Enviar</button></form>`;
+    this.corpo.querySelectorAll('.canal').forEach((b) => { b.onclick = () => { this.canal = b.dataset.c; this.renderChat(); }; });
+    this.corpo.querySelector('[data-ir]')?.addEventListener('click', (e) => { e.preventDefault(); this.abrir('conexoes'); });
+    const box = this.corpo.querySelector('.mensagens');
+    const pintar = (msgs) => {
+      box.innerHTML = msgs.length ? msgs.map((m) => `<div class="msg ${m.papel}"><div class="autor">${esc(m.autor || '')} <small>${hora(m.criado_em)}</small></div><div class="txt">${m.papel === 'assistant' ? md(m.conteudo) : esc(m.conteudo)}</div></div>`).join('')
+        : `<div class="vazio">${this.canal === 'geral' ? 'A Central enxerga tudo: Müller, Mercado Livre, Radar, propostas e relatórios. Pergunte ou dê uma ordem.' : `Comece a conversa com ${esc(atual.nome)}. Ensine regras, peça simulações ou relatórios.`}</div>`;
+      box.scrollTop = box.scrollHeight;
+    };
+    try { pintar(await api(`/chat/${this.canal}`)); } catch (e) { box.innerHTML = `<div class="aviso">${esc(e.message)}</div>`; }
+    const form = this.corpo.querySelector('.enviar'); const ta = form.querySelector('textarea');
+    ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const texto = ta.value.trim(); if (!texto) return;
+      ta.value = ''; const canal = this.canal;
+      box.insertAdjacentHTML('beforeend', `<div class="msg user"><div class="autor">${esc(this.estado.usuario.nome)}</div><div class="txt">${esc(texto)}</div></div><div class="msg assistant pensando"><div class="txt"><span class="dots"><i></i><i></i><i></i></span> ${esc(atual.nome)} está pensando e consultando os dados…</div></div>`);
+      box.scrollTop = box.scrollHeight;
+      if (canal !== 'geral') this.app.coreo?.get(canal)?.falar('Deixa eu ver isso…', 4000);
+      try { await api(`/chat/${canal}`, { method: 'POST', body: { texto } }); }
+      catch (err) { this.app.toast(err.message, 'erro'); }
+      if (this.aba === 'chat' && this.canal === canal) pintar(await api(`/chat/${canal}`));
+    };
+    ta.focus();
+  }
+
+  // ---------------- Relatórios ----------------
+  async renderRelatorios() {
+    this.titulo.innerHTML = 'Relatórios dos agentes';
+    const lista = await api('/relatorios');
+    const sel = this.opts?.id || lista[0]?.id;
+    const r = lista.find((x) => x.id === sel);
+    this.corpo.innerHTML = `<div class="rel-topo"><a class="btn" href="/api/prova-real.xlsx">⬇ Prova real (Excel)</a><span>Planilha com item, unidades, custo Müller, preço ML, frete, tarifa, embalagem e lucro final.</span></div>
+      ${lista.length ? `<div class="rel-lista">${lista.map((x) => `<button class="${x.id === sel ? 'ativo' : ''}" data-id="${x.id}">${this.avatar(x.agente, 22)}<span><b>${esc(x.titulo)}</b><small>${esc(this.agente(x.agente)?.nome || '')} · ${dataHora(x.criado_em)}</small></span></button>`).join('')}</div>
+      ${r ? `<article class="relatorio" data-v><h3>${esc(r.titulo)}</h3>${md(r.conteudo)}</article>` : ''}` : '<div class="vazio">Os relatórios aparecem aqui depois do primeiro ciclo dos agentes.</div>'}`;
+    this.corpo.querySelectorAll('.rel-lista button').forEach((b) => { b.onclick = () => { this.opts = { id: Number(b.dataset.id) }; this.renderRelatorios(); }; });
+  }
+
+  // ---------------- Catálogo Müller ----------------
+  async renderMuller() {
+    this.titulo.innerHTML = 'Catálogo Müller <small>tempo real</small>';
+    const termo = this.opts?.termo || '';
+    this.corpo.innerHTML = `<form class="busca"><input placeholder="Buscar produto, marca, EAN…" value="${esc(termo)}"/><select><option value="ranking">Mais vendidos</option><option value="recentes">Novos</option><option value="preco">Menor preço</option></select></form><div class="lista-prod"><div class="carregando">Carregando…</div></div>`;
+    const form = this.corpo.querySelector('form'); const sel = form.querySelector('select');
+    sel.value = this.opts?.ordenar || 'ranking';
+    const carregar = async () => {
+      const lista = await api(`/muller/produtos?termo=${encodeURIComponent(form.querySelector('input').value)}&ordenar=${sel.value}&limite=80`);
+      this.corpo.querySelector('.lista-prod').innerHTML = lista.length ? lista.map((p) => `<button class="prod" data-id="${esc(p.id_erp)}">
+          <img loading="lazy" src="${esc(p.imagem || '')}" onerror="this.style.visibility='hidden'"/>
+          <span><b>${esc(p.nome)}</b><small>${p.unidades_caixa > 1 ? `${p.unidades_caixa} un/cx · ` : ''}${p.ranking_vendas ? `#${p.ranking_vendas} vendas · ` : ''}cód. ${esc(p.id_erp)}</small></span>
+          <span class="preco" data-v><b>${brl(p.preco_unitario)}</b><small>un · cx ${brl(p.preco_caixa)}</small>${p.preco_alterado_em && Date.now() - new Date(p.preco_alterado_em) < 86400000 ? '<em>mudou hoje</em>' : ''}</span></button>`).join('')
+        : '<div class="vazio">Nada encontrado. Se o catálogo ainda não carregou, confira a conexão Müller.</div>';
+      this.corpo.querySelectorAll('.prod').forEach((b) => { b.onclick = () => this.abrir('produto', { id: b.dataset.id }); });
+    };
+    form.onsubmit = (e) => { e.preventDefault(); this.opts = { termo: form.querySelector('input').value, ordenar: sel.value }; carregar(); };
+    sel.onchange = () => form.requestSubmit();
+    carregar().catch((e) => { this.corpo.querySelector('.lista-prod').innerHTML = `<div class="aviso">${esc(e.message)}</div>`; });
+  }
+
+  async renderProduto() {
+    const p = await api(`/muller/produtos/${encodeURIComponent(this.opts.id)}`);
+    if (!p) { this.corpo.innerHTML = '<div class="vazio">Produto não encontrado.</div>'; return; }
+    this.titulo.innerHTML = `<a href="#" class="voltar">←</a> ${esc(p.nome)}`;
+    this.titulo.querySelector('.voltar').onclick = (e) => { e.preventDefault(); this.abrir('muller'); };
+    const hist = (p.historico || []).slice().reverse();
+    const max = Math.max(...hist.map((h) => Number(h.preco_unitario)), 0.01); const min = Math.min(...hist.map((h) => Number(h.preco_unitario)), max);
+    const spark = hist.length > 1 ? `<svg viewBox="0 0 300 60" class="spark"><polyline fill="none" stroke="#f97316" stroke-width="2.5" points="${hist.map((h, i) => `${(i / (hist.length - 1)) * 300},${55 - ((Number(h.preco_unitario) - min) / Math.max(0.01, max - min)) * 50}`).join(' ')}"/></svg>` : '<small>Sem variação registrada ainda.</small>';
+    this.corpo.innerHTML = `<div class="prod-det">
+      <img src="${esc(p.imagem || '')}" onerror="this.style.display='none'"/>
+      <div data-v><div class="grande">${brl(p.preco_unitario)} <small>por unidade</small></div>
+        <div>Caixa: <b>${brl(p.preco_caixa)}</b> · ${p.unidades_caixa} ${esc(p.label_unidade === 'CX' ? 'un/cx' : p.label_unidade || '')}</div>
+        <div class="meta">Cód. ${esc(p.id_erp)} · EAN ${esc(p.ean_unidade || '—')} · DUN ${esc(p.dun || '—')}</div>
+        <div class="meta">Peso cx ${p.peso_bruto_kg || '—'} kg · ${esc(p.dimensoes || '—')} cm · NCM ${esc(p.ncm || '—')} · ${esc(p.fornecedor || '')}</div>
+        <div class="meta">${p.com_preco ? '<span class="ok">● com preço (em estoque)</span>' : '<span class="neg">● sem preço (sem estoque)</span>'} · visto ${tempoRelativo(p.visto_em)}</div></div></div>
+      <h3 class="sec">Histórico de preço</h3>${spark}
+      <h3 class="sec">Simular venda no Mercado Livre</h3>
+      <form class="simular"><label>Unidades no anúncio<input name="unidades" type="number" min="1" value="1"/></label>
+        <label>Preço de venda (vazio = sugerido)<input name="preco" type="number" step="0.01"/></label>
+        <label>Tipo<select name="tipo"><option value="gold_special">Clássico</option><option value="gold_pro">Premium</option></select></label>
+        <button class="btn laranja">Simular com taxas reais</button><button type="button" class="btn" data-fracoes>Unidade × display × caixa</button></form>
+      <div class="sim-res"></div>`;
+    const res = this.corpo.querySelector('.sim-res');
+    const form = this.corpo.querySelector('.simular');
+    const linha = (r, rot) => `<tr><td>${rot}</td><td>${brl(r.preco)}</td><td>${brl(r.tarifa)}</td><td>${brl(r.frete)}</td><td>${brl(r.custo_muller)}</td><td class="${r.lucro >= 0 ? 'pos' : 'neg'}">${brl(r.lucro)}</td><td class="${r.margem_pct >= this.estado.config.margem_minima_pct ? 'pos' : 'neg'}">${pct(r.margem_pct)}</td></tr>`;
+    form.onsubmit = async (e) => {
+      e.preventDefault(); res.innerHTML = '<div class="carregando">Consultando tarifa e frete no Mercado Livre…</div>';
+      const fd = Object.fromEntries(new FormData(form));
+      try {
+        const s = await api('/simular', { method: 'POST', body: { id_erp: p.id_erp, unidades: Number(fd.unidades), preco: fd.preco ? Number(fd.preco) : undefined, tipo: fd.tipo } });
+        res.innerHTML = `<table class="tab" data-v><tr><th></th><th>Preço</th><th>Tarifa</th><th>Frete</th><th>Custo</th><th>Lucro</th><th>Margem</th></tr>
+          ${s.no_preco_informado ? linha(s.no_preco_informado, 'Informado') : ''}${linha(s.no_preco_sugerido, 'Mínimo viável')}</table>
+          <small class="meta">Categoria ${esc(s.anuncio.categoria || '?')} · pacote ${s.anuncio.pacote.peso_g} g (cúbico ${s.anuncio.pacote.peso_cubico_g} g) · frete: ${esc((s.no_preco_informado || s.no_preco_sugerido).fonte_frete)}</small>
+          ${s.avisos?.length ? `<div class="aviso">${s.avisos.map(esc).join('<br/>')}</div>` : ''}
+          <button class="btn verde" data-propor>Mandar como proposta para o Djow</button>`;
+        res.querySelector('[data-propor]').onclick = async () => {
+          try {
+            const r = await api('/propostas', { method: 'POST', body: { tipo: 'publicar_ml', titulo: `Anunciar ${p.nome}${Number(fd.unidades) > 1 ? ` (${fd.unidades} un)` : ''}`, id_erp: p.id_erp, unidades: Number(fd.unidades), preco: fd.preco ? Number(fd.preco) : undefined, tipo_anuncio: fd.tipo, agente: 'analista_muller' } });
+            this.app.toast(`Proposta #${r.id} criada.`); this.app.recarregar();
+          } catch (err) { this.app.toast(err.message, 'erro'); }
+        };
+      } catch (err) { res.innerHTML = `<div class="aviso">${esc(err.message)}</div>`; }
+    };
+    this.corpo.querySelector('[data-fracoes]').onclick = async () => {
+      res.innerHTML = '<div class="carregando">Comparando frações…</div>';
+      try {
+        const f = await api('/simular/fracoes', { method: 'POST', body: { id_erp: p.id_erp } });
+        res.innerHTML = `<table class="tab" data-v><tr><th>Opção</th><th>Preço mín.</th><th>Tarifa</th><th>Frete</th><th>Lucro R$</th><th>Margem</th></tr>
+          ${f.opcoes.map((o) => `<tr class="${o.opcao === f.melhor_lucro_em_reais ? 'destaque' : ''}"><td>${esc(o.opcao)}</td><td>${brl(o.preco)}</td><td>${brl(o.tarifa)}</td><td>${brl(o.frete)}</td><td>${brl(o.lucro)}</td><td>${pct(o.margem_pct)}</td></tr>`).join('')}</table>
+          <small class="meta">Destaque = maior lucro em reais por despacho (regra: aceita margem % menor se o lucro em R$ for maior).</small>`;
+      } catch (err) { res.innerHTML = `<div class="aviso">${esc(err.message)}</div>`; }
+    };
+  }
+
+  // ---------------- Ensinar ----------------
+  async renderEnsinar() {
+    this.titulo.innerHTML = 'Ensinar os agentes';
+    const lista = await api('/ensinamentos');
+    const alvo = this.opts?.agente || 'todos';
+    this.corpo.innerHTML = `<form class="ensinar"><select>${['todos', ...this.estado.agentes.map((a) => a.chave)].map((k) => `<option value="${k}" ${k === alvo ? 'selected' : ''}>${k === 'todos' ? 'Todos os agentes' : `${this.agente(k).nome} — ${this.agente(k).cargo}`}</option>`).join('')}</select>
+      <textarea rows="3" placeholder="Ex.: “Nunca anunciar unidade de item abaixo de R$ 8 — só display.” ou “Kinder Bueno vende mais em kit com 3.”"></textarea><button class="btn laranja">Ensinar</button></form>
+      <p class="meta">Tudo que vocês ensinam entra no raciocínio dos agentes na hora. Também dá pra ensinar conversando no chat.</p>
+      <div class="ensinamentos">${lista.map((e) => `<div class="ens">${this.avatar(e.agente === 'todos' ? null : e.agente, 22)}<span>${esc(e.texto)}<small>${esc(e.agente === 'todos' ? 'Todos' : this.agente(e.agente)?.nome || e.agente)} · ${esc(e.autor_nome || 'sistema')} · ${dataHora(e.criado_em)}</small></span><button data-id="${e.id}" title="Esquecer">✕</button></div>`).join('') || '<div class="vazio">Nada ensinado ainda.</div>'}</div>`;
+    const f = this.corpo.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('/ensinamentos', { method: 'POST', body: { agente: f.querySelector('select').value, texto: f.querySelector('textarea').value } }); this.app.toast('Ensinado!'); this.renderEnsinar(); }
+      catch (err) { this.app.toast(err.message, 'erro'); }
+    };
+    this.corpo.querySelectorAll('.ens button').forEach((b) => { b.onclick = async () => { await api(`/ensinamentos/${b.dataset.id}`, { method: 'DELETE' }); this.renderEnsinar(); }; });
+  }
+
+  // ---------------- Conexões ----------------
+  async renderConexoes() {
+    this.titulo.innerHTML = 'Conexões';
+    const c = await api('/conexoes');
+    const st = (x) => `<span class="st st-${x?.status || 'desconectado'}">${{ conectado: 'Conectado', erro: 'Erro', testando: 'Testando…', configurado: 'Configurado', desconectado: 'Desconectado' }[x?.status] || x?.status || 'Desconectado'}</span>`;
+    this.corpo.innerHTML = `
+      <section class="conexao"><header><b>Mercado Livre</b>${st(c.ml)}</header>
+        <p class="meta">Usa a autorização que já existe no Painel de Vendas (mesmo app do ML) — não precisa logar de novo.</p>
+        <p>${c.ml.principal?.erro ? `<span class="neg">${esc(c.ml.principal.erro)}</span>` : `Conta principal: <b>${esc(c.ml.principal?.apelido || '—')}</b> ${c.ml.principal?.nickname ? `(${esc(c.ml.principal.nickname)})` : ''}`}</p>
+        <p class="meta">Contas autorizadas: ${(c.ml.contas || []).map((x) => esc(x.apelido || x.sellerId)).join(', ') || 'nenhuma'}</p>
+        <p class="meta">${esc(c.ml.detalhe || '')}</p><button class="btn" data-sync="ml">Sincronizar agora</button></section>
+      <section class="conexao"><header><b>Loja Müller</b>${st(c.muller)}</header>
+        <form data-con="muller"><label>Login (CPF/CNPJ ou e-mail)<input name="login" value="${esc(c.muller.login || '')}" autocomplete="off"/></label>
+        <label>Senha<input name="senha" type="password" placeholder="${c.muller.tem_senha ? '•••••••• (salva)' : ''}" autocomplete="new-password"/></label>
+        ${c.muller.formas_pagamento?.length ? `<label>Tabela de preço<select name="formapagamento">${c.muller.formas_pagamento.map((f) => `<option value="${esc(f.id)}" ${f.id === c.muller.formapagamento ? 'selected' : ''}>${esc(f.descricao)}</option>`).join('')}</select></label>` : ''}
+        <button class="btn laranja">Salvar e conectar</button> <button type="button" class="btn" data-sync="muller">Varrer catálogo agora</button></form>
+        <p class="meta">${esc(c.muller.detalhe || 'Login salvo cifrado; a sessão é renovada sozinha.')}</p></section>
+      <section class="conexao"><header><b>Radar Ofertas (admin)</b>${st(c.radar)}</header>
+        <form data-con="radar"><label>E-mail do admin<input name="email" value="${esc(c.radar.login || '')}" autocomplete="off"/></label>
+        <label>Senha<input name="senha" type="password" placeholder="${c.radar.tem_senha ? '•••••••• (salva)' : ''}" autocomplete="new-password"/></label>
+        <button class="btn laranja">Salvar e conectar</button> <button type="button" class="btn" data-sync="radar">Sincronizar pedidos</button></form>
+        <p class="meta">${esc(c.radar.detalhe || 'Uma vez só: o token é renovado automaticamente.')}</p></section>
+      <section class="conexao"><header><b>IA · Anthropic (Claude)</b>${st(c.anthropic)}</header>
+        <form data-con="anthropic"><label>Chave da API<input name="api_key" type="password" placeholder="${c.anthropic.tem_senha ? '•••••••• (salva)' : 'sk-ant-…'}" autocomplete="new-password"/></label>
+        <button class="btn laranja">Salvar chave</button></form>
+        <p class="meta">${esc(c.anthropic.detalhe || 'Cria em console.anthropic.com → API Keys. É o cérebro do chat e dos ciclos autônomos.')}</p></section>`;
+    this.corpo.querySelectorAll('form[data-con]').forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const corpo = Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== ''));
+        const b = f.querySelector('.laranja'); b.disabled = true; b.textContent = 'Conectando…';
+        try { await api(`/conexoes/${f.dataset.con}`, { method: 'POST', body: corpo }); this.app.toast('Conectado!'); }
+        catch (err) { this.app.toast(err.message, 'erro'); }
+        this.renderConexoes(); this.app.recarregar();
+      };
+    });
+    this.corpo.querySelectorAll('[data-sync]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Sincronizando…';
+        try { const r = await api(`/sync/${b.dataset.sync}`, { method: 'POST' }); this.app.toast(r.erro ? r.erro : 'Sincronizado.', r.erro ? 'erro' : undefined); }
+        catch (err) { this.app.toast(err.message, 'erro'); }
+        this.renderConexoes(); this.app.recarregar();
+      };
+    });
+  }
+
+  // ---------------- Regras ----------------
+  async renderRegras() {
+    this.titulo.innerHTML = 'Regras da operação';
+    const cfg = await api('/config');
+    const diretor = this.estado.usuario.papel === 'diretor';
+    const campos = [
+      ['margem_minima_pct', 'Margem líquida mínima (%)', 'number'], ['embalagem_por_despacho', 'Embalagem por despacho (R$)', 'number'], ['imposto_pct', 'Imposto (%)', 'number'],
+      ['cobertura_max_dias', 'Cobertura máx. de estoque (dias)', 'number'], ['meta_mensal', 'Meta de faturamento mensal (R$)', 'number'],
+      ['ml_conta_principal', 'Conta ML principal', 'text'], ['ml_tipo_anuncio_padrao', 'Tipo de anúncio padrão (gold_special = Clássico, gold_pro = Premium)', 'text'],
+      ['ml_logistica', 'Logística (propria, flex, full)', 'text'], ['radar_markup_pct', 'Site: markup sobre custo Müller (%)', 'number'],
+      ['radar_estoque_padrao', 'Site: estoque padrão', 'number'], ['radar_desconto_caixa_pct', 'Site: desconto caixa fechada (%)', 'number'],
+      ['muller_forma_pagamento', 'Müller: nome da tabela de preço', 'text'], ['intervalo_agentes_horas', 'Ciclo autônomo dos agentes (horas)', 'number'],
+      ['modelo_chat', 'Modelo IA do chat', 'text'], ['modelo_autonomo', 'Modelo IA dos ciclos', 'text'],
+    ];
+    this.corpo.innerHTML = `${diretor ? '' : '<div class="aviso">Só o Diretor altera regras.</div>'}<form class="regras">${campos.map(([k, rot, t]) => `<label>${rot}<input name="${k}" type="${t}" step="any" value="${esc(cfg[k])}" ${diretor ? '' : 'disabled'}/></label>`).join('')}
+      <label>Site: marcas fora do site (separadas por vírgula)<input name="radar_marcas_excluidas" value="${esc((cfg.radar_marcas_excluidas || []).join(', '))}" ${diretor ? '' : 'disabled'}/></label>
+      <label class="check"><input type="checkbox" name="agentes_autonomos" ${cfg.agentes_autonomos ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Agentes trabalham sozinhos (ciclos automáticos)</label>
+      ${diretor ? '<button class="btn laranja">Salvar regras</button>' : ''}</form>`;
+    const f = this.corpo.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(f); const out = {};
+      for (const [k, , t] of campos) { const v = fd.get(k); out[k] = t === 'number' ? Number(v) : v; }
+      out.radar_marcas_excluidas = String(fd.get('radar_marcas_excluidas') || '').split(',').map((s) => s.trim()).filter(Boolean);
+      out.agentes_autonomos = !!fd.get('agentes_autonomos');
+      try { await api('/config', { method: 'PUT', body: out }); this.app.toast('Regras salvas — os agentes já usam as novas.'); }
+      catch (err) { this.app.toast(err.message, 'erro'); }
+    };
+  }
+
+  // ---------------- Agente ----------------
+  renderAgente() {
+    const a = this.agente(this.opts.chave);
+    if (!a) return;
+    this.titulo.innerHTML = `${this.avatar(a.chave, 30)} ${esc(a.nome)} <small>${esc(a.cargo)}</small>`;
+    const evs = this.estado.eventos.filter((e) => e.agente === a.chave).slice(0, 8);
+    const props = this.estado.propostas.filter((p) => p.agente === a.chave).slice(0, 5);
+    const stx = { trabalhando: 'Trabalhando', executando: 'Executando', reuniao: 'Em reunião', levando_proposta: 'Levando proposta', conversando: 'Conversando', alerta: 'Alerta', ocioso: 'Disponível' }[a.status] || 'Disponível';
+    this.corpo.innerHTML = `<div class="agente-cab" style="--c:${a.cor}"><div class="st-ag st-${a.status || 'ocioso'}">${stx}</div><p>${esc(a.atividade || a.resumo)}</p>
+        <small>Último ciclo: ${a.ultimo_ciclo ? dataHora(a.ultimo_ciclo) : 'ainda não rodou'}</small></div>
+      <div class="botoes"><button class="btn laranja" data-a="chat">💬 Conversar</button><button class="btn" data-a="ciclo">▶ Trabalhar agora</button><button class="btn" data-a="ensinar">🧠 Ensinar</button></div>
+      <h3 class="sec">O que ${esc(a.nome)} faz</h3><ul class="resp">${a.responsabilidades.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${props.length ? `<h3 class="sec">Propostas recentes</h3>${props.map((p) => `<div class="mini-prop status-${p.status}"><b>${esc(p.titulo)}</b><small>${STATUS[p.status] || p.status} · ${tempoRelativo(p.criado_em)}</small></div>`).join('')}` : ''}
+      ${evs.length ? `<h3 class="sec">Atividade</h3><div class="eventos">${evs.map((e) => `<div class="ev"><small>${hora(e.criado_em)}</small> ${esc(e.titulo)}</div>`).join('')}</div>` : ''}`;
+    this.corpo.querySelector('[data-a=chat]').onclick = () => this.abrir('chat', { canal: a.chave });
+    this.corpo.querySelector('[data-a=ensinar]').onclick = () => this.abrir('ensinar', { agente: a.chave });
+    this.corpo.querySelector('[data-a=ciclo]').onclick = async () => {
+      try { await api(`/agentes/${a.chave}/ciclo`, { method: 'POST', body: {} }); this.app.toast(`${a.nome} começou a trabalhar.`); }
+      catch (e) { this.app.toast(e.message, 'erro'); }
+    };
+  }
+
+  // ---------------- Pedidos ----------------
+  renderPedidos() {
+    const lista = this.estado.pedidos;
+    this.titulo.innerHTML = `Expedição <span class="pill">${lista.length} aguardando</span>`;
+    this.corpo.innerHTML = lista.length ? lista.map((p) => {
+      const pz = prazoTexto(p.prazo_despacho);
+      return `<div class="pedido nivel-${pz.nivel}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : 'Radar'}</span><b>#${esc(p.numero)}</b><span class="prazo">${pz.txt}</span></header>
+        <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
+        <small data-v>${brl(p.total)} · emitido ${dataHora(p.emitido_em)} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
+    }).join('') : '<div class="vazio">Nenhuma venda aguardando envio. 🎉</div>';
+  }
+
+  renderEventos() {
+    this.titulo.innerHTML = 'Linha do tempo';
+    this.corpo.innerHTML = `<div class="eventos grande">${this.estado.eventos.map((e) => `<div class="ev">${this.avatar(e.agente, 20)}<span>${esc(e.titulo)}<small>${dataHora(e.criado_em)}</small></span></div>`).join('')}</div>`;
+  }
+}

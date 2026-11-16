@@ -1,0 +1,247 @@
+// Ferramentas que a IA dos agentes pode usar. Toda conta de dinheiro é feita
+// aqui em código (determinística); a IA decide, explica e propõe.
+import { q, one, many } from '../db.js';
+import { evento, getConfig, estadoAgente } from '../core.js';
+import { buscarProdutosMuller, produtoMuller } from '../connectors/muller.js';
+import { concorrentesML, preverCategoria, maisVendidosCategoria, tendenciasML, vendasHistoricas } from '../connectors/ml.js';
+import { produtosRadar, montarProdutoRadar, marcaExcluida, precoRadar } from '../connectors/radar.js';
+import { simularVendaML, compararFracoes } from '../calc/simulacao.js';
+import { AGENTES } from './definicoes.js';
+
+const STOP = new Set(['de', 'da', 'do', 'com', 'e', 'em', 'gr', 'g', 'un', 'und', 'cx', 'kg', 'ml', 'l', 'c', 'x', 'pct', 'pacote', 'caixa', 'unidade', 'unidades', 'kit']);
+export function tokens(s) {
+  return new Set(String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t)));
+}
+export function similaridade(a, b) {
+  const A = tokens(a); const B = tokens(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0; for (const t of A) if (B.has(t)) inter++;
+  return inter / Math.min(A.size, B.size);
+}
+
+const S = (props, required = []) => ({ type: 'object', properties: props, required });
+
+export const DEFINICOES = {
+  oportunidades: {
+    description: 'Lista itens da Müller com preço que ainda NÃO estão anunciados na conta principal do ML, priorizando ranking de vendas e queda recente de preço. Ponto de partida para propor novos anúncios.',
+    input_schema: S({ limite: { type: 'integer', description: 'máx. itens (padrão 25)' }, termo: { type: 'string', description: 'filtro opcional por nome/marca' } }),
+  },
+  buscar_produtos_muller: {
+    description: 'Busca no catálogo Müller sincronizado (preço caixa, preço unitário, unidades por caixa, EAN, peso, dimensões, ranking).',
+    input_schema: S({ termo: { type: 'string' }, limite: { type: 'integer' }, ordenar: { type: 'string', enum: ['relevancia', 'ranking', 'preco', 'recentes'] }, incluir_sem_preco: { type: 'boolean' } }),
+  },
+  detalhe_produto_muller: { description: 'Detalhe completo de um item Müller e histórico de preço.', input_schema: S({ id_erp: { type: 'string' } }, ['id_erp']) },
+  simular_venda_ml: {
+    description: 'Simulação REAL de venda no ML para um item Müller: tarifa (API listing_prices), frete (API shipping_options + média do histórico), embalagem, imposto, custo Müller × unidades, lucro e margem. Também devolve o preço mínimo que bate a margem mínima.',
+    input_schema: S({ id_erp: { type: 'string' }, unidades: { type: 'integer', description: 'unidades no anúncio (1, display, caixa)' }, preco: { type: 'number' }, categoria: { type: 'string' }, tipo: { type: 'string', enum: ['gold_special', 'gold_pro'] }, logistica: { type: 'string', enum: ['drop_off', 'cross_docking', 'fulfillment', 'self_service'] } }, ['id_erp']),
+  },
+  comparar_fracoes: { description: 'Compara vender unidade × display × caixa fechada (lucro em R$ e margem %).', input_schema: S({ id_erp: { type: 'string' }, display: { type: 'integer' } }, ['id_erp']) },
+  concorrentes_ml: { description: 'Busca concorrentes no ML por termo: preço, vendedor, logística, frete grátis, catálogo.', input_schema: S({ termo: { type: 'string' }, limite: { type: 'integer' } }, ['termo']) },
+  prever_categoria_ml: { description: 'Prevê a categoria do ML para um título.', input_schema: S({ titulo: { type: 'string' } }, ['titulo']) },
+  mais_vendidos_categoria_ml: { description: 'Mais vendidos de uma categoria do ML (ids MLB...).', input_schema: S({ categoria: { type: 'string' } }, ['categoria']) },
+  tendencias_ml: { description: 'Buscas em alta no Mercado Livre (geral ou por categoria).', input_schema: S({ categoria: { type: 'string' } }) },
+  vendas_historicas: { description: 'Histórico REAL de vendas no ML (Painel de Vendas): unidades, média/dia, preço médio, tarifa média, frete médio, custo médio por título.', input_schema: S({ termo: { type: 'string' }, dias: { type: 'integer' } }) },
+  anuncios_ml: { description: 'Anúncios da conta principal (preço, estoque, vendidos, status, tipo, logística).', input_schema: S({ termo: { type: 'string' }, limite: { type: 'integer' } }) },
+  pedidos_aguardando: { description: 'Vendas aguardando envio (ML e Radar) — as caixas do depósito.', input_schema: S({ canal: { type: 'string', enum: ['ml', 'radar', 'todos'] } }) },
+  eventos_recentes: { description: 'Eventos recentes da operação (mudanças de preço Müller, itens novos, vendas, aprovações...).', input_schema: S({ tipo: { type: 'string' }, horas: { type: 'integer' }, limite: { type: 'integer' } }) },
+  propostas: { description: 'Lista propostas (pendente, aprovada, recusada, executada, erro).', input_schema: S({ status: { type: 'string' }, limite: { type: 'integer' } }) },
+  criar_proposta: {
+    description: 'Cria uma proposta para o Diretor aprovar. Para publicar_ml informe id_erp, unidades e preco — a simulação é anexada automaticamente e a proposta é barrada se a margem ficar abaixo da mínima (exceto com justificativa_excecao). Para incluir_site informe id_erp e categoria_id do Radar. Para ajustar_preco_ml informe item_id e preco. Para compra_muller informe itens [{id_erp, caixas}].',
+    input_schema: S({
+      tipo: { type: 'string', enum: ['publicar_ml', 'ajustar_preco_ml', 'incluir_site', 'atualizar_site', 'compra_muller', 'outra'] },
+      titulo: { type: 'string' }, resumo: { type: 'string', description: 'o porquê em linguagem simples' },
+      id_erp: { type: 'string' }, unidades: { type: 'integer' }, preco: { type: 'number' }, titulo_anuncio: { type: 'string' },
+      categoria: { type: 'string' }, tipo_anuncio: { type: 'string' }, estoque: { type: 'integer' },
+      item_id: { type: 'string' }, categoria_id: { type: 'string' }, produto_radar_id: { type: 'string' },
+      itens: { type: 'array', items: { type: 'object' } }, justificativa_excecao: { type: 'string' }, pontuacao: { type: 'number' },
+    }, ['tipo', 'titulo', 'resumo']),
+  },
+  ranquear_propostas: {
+    description: 'Gestor: atribui pontuação (0–100) e parecer a propostas pendentes. Pode recomendar descartar.',
+    input_schema: S({ ranking: { type: 'array', items: { type: 'object', properties: { id: { type: 'integer' }, pontuacao: { type: 'number' }, parecer: { type: 'string' }, recomendacao: { type: 'string', enum: ['aprovar', 'revisar', 'descartar'] } }, required: ['id', 'pontuacao', 'parecer'] } } }, ['ranking']),
+  },
+  produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
+  radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
+  reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  escrever_relatorio: { description: 'Publica um relatório para Juan e Djow (markdown curto e objetivo, com números).', input_schema: S({ titulo: { type: 'string' }, conteudo: { type: 'string' } }, ['titulo', 'conteudo']) },
+  registrar_aprendizado: { description: 'Guarda um ensinamento dado por Juan ou Djow para usar sempre daqui pra frente.', input_schema: S({ texto: { type: 'string' }, agente: { type: 'string', description: 'chave do agente ou "todos"' } }, ['texto']) },
+  resumo_operacao: { description: 'Resumo: vendas aguardando envio, propostas, catálogo Müller, conexões, meta do mês.', input_schema: S({}) },
+  acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
+};
+
+export function ferramentasDoAgente(chave) {
+  const nomes = chave === 'central'
+    ? Object.keys(DEFINICOES)
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes'])];
+  return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
+}
+
+async function anunciadosTitulos() {
+  return (await many(`SELECT titulo FROM sede.ml_anuncios WHERE status IN ('active','paused')`)).map((r) => r.titulo);
+}
+
+export async function executarFerramenta(nome, input, ctx) {
+  const cfg = await getConfig();
+  switch (nome) {
+    case 'oportunidades': {
+      const titulos = await anunciadosTitulos();
+      const pendentes = new Set((await many(`SELECT dados->>'id_erp' AS id FROM sede.propostas WHERE status IN ('pendente','aprovada','executada') AND tipo='publicar_ml'`)).map((r) => r.id));
+      const base = await buscarProdutosMuller({ termo: input.termo || '', limite: 400, ordenar: 'ranking' });
+      const quedas = new Set((await many(`SELECT detalhe->>'id_erp' AS id FROM sede.eventos WHERE tipo='muller_preco' AND (detalhe->>'var_pct')::numeric < 0 AND criado_em > now() - interval '7 days'`)).map((r) => r.id));
+      const out = [];
+      for (const p of base) {
+        if (pendentes.has(p.id_erp)) continue;
+        const ja = titulos.some((t) => similaridade(t, p.nome) >= 0.75);
+        if (ja) continue;
+        out.push({ ...p, queda_preco_7d: quedas.has(p.id_erp) });
+        if (out.length >= (input.limite || 25)) break;
+      }
+      return { total_anuncios_conta: titulos.length, candidatos: out };
+    }
+    case 'buscar_produtos_muller':
+      return buscarProdutosMuller({ termo: input.termo || '', limite: input.limite || 20, ordenar: input.ordenar, somenteComPreco: !input.incluir_sem_preco });
+    case 'detalhe_produto_muller':
+      return (await produtoMuller(input.id_erp)) || { erro: 'não encontrado' };
+    case 'simular_venda_ml':
+      return simularVendaML(input);
+    case 'comparar_fracoes':
+      return compararFracoes(input);
+    case 'concorrentes_ml': {
+      const r = await concorrentesML(input.termo, input.limite || 30);
+      const precos = r.itens.map((i) => i.preco).filter(Boolean).sort((a, b) => a - b);
+      return { ...r, itens: r.itens.slice(0, 20), menor_preco: precos[0] ?? null, mediana: precos[Math.floor(precos.length / 2)] ?? null };
+    }
+    case 'prever_categoria_ml': return preverCategoria(input.titulo);
+    case 'mais_vendidos_categoria_ml': return maisVendidosCategoria(input.categoria);
+    case 'tendencias_ml': return (await tendenciasML(input.categoria)).slice?.(0, 40) ?? [];
+    case 'vendas_historicas': return vendasHistoricas({ termo: input.termo, dias: input.dias || 60 });
+    case 'anuncios_ml': {
+      const p = []; let w = 'true';
+      if (input.termo) { p.push(`%${input.termo}%`); w = 'titulo ILIKE $1'; }
+      p.push(input.limite || 40);
+      return many(`SELECT id, titulo, preco, estoque, vendidos, status, tipo_anuncio, logistica, sku, link FROM sede.ml_anuncios WHERE ${w} ORDER BY vendidos DESC NULLS LAST LIMIT $${p.length}`, p);
+    }
+    case 'pedidos_aguardando': {
+      const canal = input.canal && input.canal !== 'todos' ? input.canal : null;
+      return many(`SELECT id, canal, conta, numero, status_envio, total, itens, comprador, destino, logistica, prazo_despacho, emitido_em
+                   FROM sede.pedidos WHERE aguardando_envio ${canal ? 'AND canal=$1' : ''} ORDER BY prazo_despacho NULLS LAST, emitido_em LIMIT 200`, canal ? [canal] : []);
+    }
+    case 'eventos_recentes': {
+      const p = [input.horas || 24]; let w = `criado_em > now() - ($1 || ' hours')::interval`;
+      if (input.tipo) { p.push(input.tipo); w += ` AND tipo = $${p.length}`; }
+      p.push(input.limite || 40);
+      return many(`SELECT tipo, agente, titulo, detalhe, criado_em FROM sede.eventos WHERE ${w} ORDER BY id DESC LIMIT $${p.length}`, p);
+    }
+    case 'propostas': {
+      const p = []; let w = 'true';
+      if (input.status) { p.push(input.status); w = 'status=$1'; }
+      p.push(input.limite || 30);
+      return many(`SELECT id, agente, tipo, titulo, resumo, pontuacao, status, criado_em, motivo, dados->'gestor' AS parecer_gestor,
+                     dados->'simulacao'->'no_preco_informado' AS simulacao FROM sede.propostas WHERE ${w} ORDER BY criado_em DESC LIMIT $${p.length}`, p);
+    }
+    case 'criar_proposta': return criarProposta(input, ctx);
+    case 'ranquear_propostas': {
+      for (const r of input.ranking || []) {
+        await q(`UPDATE sede.propostas SET pontuacao=$2, dados = dados || jsonb_build_object('gestor', $3::jsonb) WHERE id=$1 AND status='pendente'`,
+          [r.id, r.pontuacao, JSON.stringify({ parecer: r.parecer, recomendacao: r.recomendacao || 'aprovar', em: new Date() })]);
+      }
+      await evento('ranking', `Gestora ranqueou ${input.ranking?.length || 0} propostas`, { agente: 'gestor' });
+      return { ok: true };
+    }
+    case 'produtos_radar': {
+      const lista = await produtosRadar();
+      const f = input.termo ? lista.filter((p) => similaridade(p.nome, input.termo) > 0.5 || p.nome.toLowerCase().includes(input.termo.toLowerCase())) : lista;
+      return { total: lista.length, produtos: f.slice(0, 60).map((p) => ({ id: p.id, nome: p.nome, preco: p.preco_original, custo: p.preco_custo, estoque: p.estoque_atual, status: p.status, categoria: p.categoria_nome })) };
+    }
+    case 'radar_faltantes': {
+      const lista = await produtosRadar();
+      const top = await many(`SELECT * FROM sede.muller_produtos WHERE com_preco ORDER BY ranking_vendas NULLS LAST, nome LIMIT 100`);
+      const pend = new Set((await many(`SELECT dados->>'id_erp' AS id FROM sede.propostas WHERE tipo='incluir_site' AND status IN ('pendente','aprovada','executada')`)).map((r) => r.id));
+      const falt = [];
+      for (const p of top) {
+        if (marcaExcluida(p.nome, cfg) || pend.has(p.id_erp)) continue;
+        if (lista.some((r) => similaridade(r.nome, p.nome) >= 0.75)) continue;
+        falt.push({ id_erp: p.id_erp, nome: p.nome, ranking: p.ranking_vendas, custo_unitario: Number(p.preco_unitario), unidades_caixa: p.unidades_caixa,
+          preco_site: precoRadar(p.preco_unitario, cfg.radar_markup_pct), tem_foto: !!p.imagem });
+      }
+      const categorias = [...new Map(lista.map((p) => [p.categoria_id, p.categoria_nome])).entries()].map(([id, nome]) => ({ id, nome }));
+      return { no_site: lista.length, faltantes: falt.slice(0, input.limite || 30), categorias_radar: categorias };
+    }
+    case 'reuniao': {
+      await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
+      return { ok: true };
+    }
+    case 'escrever_relatorio': {
+      const r = await one('INSERT INTO sede.relatorios (agente, titulo, conteudo) VALUES ($1,$2,$3) RETURNING id', [ctx.agente, input.titulo, input.conteudo]);
+      await evento('relatorio', `Relatório: ${input.titulo}`, { agente: ctx.agente, detalhe: { id: r.id } });
+      return { ok: true, id: r.id };
+    }
+    case 'registrar_aprendizado': {
+      const alvo = input.agente || ctx.agente || 'todos';
+      await q('INSERT INTO sede.ensinamentos (agente, texto, autor) VALUES ($1,$2,$3)', [alvo, input.texto, ctx.usuarioId || null]);
+      await evento('aprendizado', `${AGENTES[alvo]?.nome || 'Todos os agentes'} aprendeu: ${input.texto.slice(0, 120)}`, { agente: alvo });
+      return { ok: true };
+    }
+    case 'resumo_operacao': return resumoOperacao();
+    case 'acionar_agente': {
+      const { rodarCiclo } = await import('./cerebro.js');
+      rodarCiclo(input.agente, { instrucao: input.instrucao, origem: 'central' }).catch(() => {});
+      return { ok: true, mensagem: `${AGENTES[input.agente].nome} começou a trabalhar nisso.` };
+    }
+    default:
+      return { erro: `ferramenta desconhecida: ${nome}` };
+  }
+}
+
+export async function resumoOperacao() {
+  const cfg = await getConfig();
+  const [aguard, props, muller, conexoes, mes] = await Promise.all([
+    one(`SELECT count(*) FILTER (WHERE canal='ml')::int ml, count(*) FILTER (WHERE canal='radar')::int radar,
+                count(*) FILTER (WHERE prazo_despacho < now() + interval '6 hours')::int urgentes FROM sede.pedidos WHERE aguardando_envio`),
+    one(`SELECT count(*) FILTER (WHERE status='pendente')::int pendentes, count(*) FILTER (WHERE status='aprovada')::int aprovadas,
+                count(*) FILTER (WHERE status='executada' AND decidido_em > now() - interval '7 days')::int executadas_7d FROM sede.propostas`),
+    one(`SELECT count(*) FILTER (WHERE com_preco)::int com_preco, max(visto_em) ultima_varredura,
+                count(*) FILTER (WHERE preco_alterado_em > now() - interval '24 hours')::int precos_24h FROM sede.muller_produtos`),
+    many('SELECT chave, status, detalhe, ultimo_ok FROM sede.conexoes'),
+    one(`SELECT coalesce(sum(total),0)::numeric(12,2) faturado, count(*)::int pedidos FROM sede.pedidos
+         WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente') AND emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')`),
+  ]);
+  return {
+    aguardando_envio: aguard, propostas: props, muller, conexoes,
+    mes_corrente: { ...mes, meta: cfg.meta_mensal, pct_meta: cfg.meta_mensal ? +((Number(mes.faturado) / cfg.meta_mensal) * 100).toFixed(1) : null },
+  };
+}
+
+export async function criarProposta(input, ctx = {}) {
+  const cfg = await getConfig();
+  const dados = { ...input };
+  delete dados.titulo; delete dados.resumo; delete dados.tipo; delete dados.pontuacao;
+  if (input.tipo === 'publicar_ml') {
+    if (!input.id_erp) return { erro: 'Informe id_erp do item Müller' };
+    const sim = await simularVendaML({ id_erp: input.id_erp, unidades: input.unidades || 1, preco: input.preco, categoria: input.categoria, tipo: input.tipo_anuncio, titulo: input.titulo_anuncio });
+    dados.simulacao = sim;
+    dados.preco = input.preco || sim.no_preco_sugerido.preco;
+    dados.categoria = sim.anuncio.categoria;
+    const r = sim.no_preco_informado || sim.no_preco_sugerido;
+    if (r.margem_pct < cfg.margem_minima_pct && !input.justificativa_excecao) {
+      return { barrada: true, motivo: `Margem ${r.margem_pct}% abaixo da mínima de ${cfg.margem_minima_pct}%. Preço mínimo viável: R$ ${sim.no_preco_sugerido.preco}.`, simulacao: r };
+    }
+  }
+  if (input.tipo === 'incluir_site') {
+    const prod = await produtoMuller(input.id_erp);
+    if (!prod) return { erro: 'Item Müller não encontrado' };
+    if (marcaExcluida(prod.nome, cfg)) return { barrada: true, motivo: 'Marca fora do site por regra (Ki Pipoka, Bites, Slice, Ki Fritas).' };
+    if (!prod.imagem) return { barrada: true, motivo: 'Produto sem foto — regra do site exige foto.' };
+    dados.produto_radar = await montarProdutoRadar(prod, { categoria_id: input.categoria_id });
+  }
+  const dup = await one(`SELECT id FROM sede.propostas WHERE status='pendente' AND tipo=$1 AND coalesce(dados->>'id_erp', dados->>'item_id', titulo)=coalesce($2, $3, $4)`,
+    [input.tipo, input.id_erp || null, input.item_id || null, input.titulo]);
+  if (dup) return { ok: true, duplicada: true, id: dup.id };
+  const row = await one(
+    `INSERT INTO sede.propostas (agente, tipo, titulo, resumo, dados, pontuacao) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+    [ctx.agente || 'central', input.tipo, input.titulo, input.resumo, dados, input.pontuacao ?? null]
+  );
+  await evento('proposta', `${AGENTES[ctx.agente]?.nome || 'Central'} propôs: ${input.titulo}`, { agente: ctx.agente, detalhe: { id: row.id, tipo: input.tipo } });
+  if (ctx.agente) await estadoAgente(ctx.agente, 'levando_proposta', `Levando proposta #${row.id} para a Gestora`);
+  return { ok: true, id: row.id };
+}

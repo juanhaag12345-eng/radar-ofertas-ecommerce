@@ -1,0 +1,369 @@
+import './style.css';
+import * as THREE from 'three';
+import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo } from './api.js';
+import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
+import { Personagem, Coreografia } from './office/personagens.js';
+import { Expedicao } from './office/caixas.js';
+import { Paineis } from './ui/paineis.js';
+
+const app = {
+  estado: null, mundo: null, personagens: [], coreo: null, expedicao: null, paineis: null, produtosEstante: [],
+  toast(msg, tipo) {
+    const t = document.createElement('div'); t.className = `toast ${tipo || ''}`; t.textContent = msg;
+    document.querySelector('#toasts').appendChild(t);
+    setTimeout(() => t.classList.add('sai'), 3800); setTimeout(() => t.remove(), 4300);
+  },
+  async recarregar() {
+    this.estado = await api('/estado');
+    aplicarEstado();
+  },
+};
+window.sede = app;
+
+// ======================= LOGIN / CADASTRO =======================
+async function telaAcesso() {
+  const info = await api('/auth/estado').catch(() => ({ usuarios: 0 }));
+  const primeiro = !info.usuarios;
+  document.querySelector('#app').innerHTML = `
+    <div class="acesso">
+      <div class="acesso-arte"><div class="logo-grande">SEDE<span>DOS AGENTES</span></div>
+        <p>O depósito e o escritório da sua operação Mercado Livre · Radar Ofertas · Müller — com 7 agentes de IA trabalhando 24 h.</p>
+        <ul><li>📦 Cada venda vira uma caixa esperando despacho</li><li>🧑‍💼 Agentes que pesquisam, calculam margem e propõem</li><li>✅ O Diretor aprova, eles executam</li></ul></div>
+      <div class="acesso-form">
+        <div class="abas-acesso"><button data-m="entrar" class="${primeiro ? '' : 'ativo'}">Entrar</button><button data-m="criar" class="${primeiro ? 'ativo' : ''}">Criar conta</button></div>
+        <form id="f-acesso">
+          <label class="so-criar">Nome<input name="nome" placeholder="Juan ou Djow"/></label>
+          <label>E-mail<input name="email" type="email" required autocomplete="username"/></label>
+          <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="current-password"/></label>
+          <label class="so-criar">Papel<select name="papel"><option value="diretor" ${info.tem_diretor ? '' : 'selected'}>Diretor — aprova preços, anúncios e compras</option><option value="operador" ${info.tem_diretor ? 'selected' : ''}>Operador — acompanha, conversa e ensina</option></select></label>
+          ${info.exige_convite ? '<label class="so-criar">Código de convite<input name="codigo" placeholder="peça para quem já tem conta"/></label>' : ''}
+          <button class="btn laranja grande">Entrar na Sede</button>
+          <p class="erro"></p>
+        </form>
+        ${primeiro ? '<p class="meta">Primeiro acesso: a primeira conta criada não precisa de convite.</p>' : ''}
+      </div>
+    </div>`;
+  let modo = primeiro ? 'criar' : 'entrar';
+  const f = document.querySelector('#f-acesso');
+  const setModo = (m) => {
+    modo = m; document.querySelectorAll('.abas-acesso button').forEach((b) => b.classList.toggle('ativo', b.dataset.m === m));
+    f.classList.toggle('modo-criar', m === 'criar'); f.querySelector('.btn').textContent = m === 'criar' ? 'Criar conta e entrar' : 'Entrar na Sede';
+  };
+  setModo(modo);
+  document.querySelectorAll('.abas-acesso button').forEach((b) => { b.onclick = () => setModo(b.dataset.m); });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = Object.fromEntries(new FormData(f));
+    try {
+      await api(modo === 'criar' ? '/auth/cadastro' : '/auth/login', { method: 'POST', body: dados });
+      iniciar();
+    } catch (err) { f.querySelector('.erro').textContent = err.message; }
+  };
+}
+
+// ======================= APP =======================
+function casca() {
+  document.querySelector('#app').innerHTML = `
+    <div id="cena"></div>
+    <header class="topo">
+      <div class="marca">SEDE<span>DOS AGENTES</span></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="usuario"><span id="u-nome"></span><button class="btn mini" id="sair">Sair</button></div>
+    </header>
+    <nav class="ferramentas">
+      <div class="grupo-f"><small>Câmera</small>
+        <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button>
+        <button data-cam="escritorios" title="Escritórios">🧑‍💼</button><button data-cam="reuniao" title="Sala de reunião">🗣️</button><button data-cam="diretoria" title="Diretoria">⭐</button></div>
+      <div class="grupo-f"><button id="ocultar" title="Ocultar dados (números e etiquetas)">🙈</button><button id="ajuda-btn" title="Como navegar">?</button></div>
+    </nav>
+    <nav class="abas">
+      <button class="aba-btn" data-aba="aprovacoes">✅<span>Aprovações</span><i id="badge-aprov"></i></button>
+      <button class="aba-btn" data-aba="chat">💬<span>Conversar</span></button>
+      <button class="aba-btn" data-aba="pedidos">📦<span>Expedição</span><i id="badge-ped"></i></button>
+      <button class="aba-btn" data-aba="relatorios">📊<span>Relatórios</span></button>
+      <button class="aba-btn" data-aba="muller">🏷️<span>Müller</span></button>
+      <button class="aba-btn" data-aba="ensinar">🧠<span>Ensinar</span></button>
+      <button class="aba-btn" data-aba="eventos">🕒<span>Linha do tempo</span></button>
+      <button class="aba-btn" data-aba="conexoes">🔌<span>Conexões</span></button>
+      <button class="aba-btn" data-aba="regras">⚙️<span>Regras</span></button>
+    </nav>
+    <aside id="gaveta"><div class="gaveta-cab"><div class="gaveta-titulo"></div><button class="fechar">✕</button></div><div class="gaveta-corpo"></div></aside>
+    <div id="ticker"><span class="ao-vivo">AO VIVO</span><div class="faixa"></div></div>
+    <div id="dica" class="dica"></div>
+    <div id="toasts"></div>
+    <div id="ajuda" class="ajuda oculto"><div><h3>Navegação</h3>
+      <p><b>Arrastar (botão esquerdo)</b> move a planta · <b>botão direito</b> gira · <b>roda</b> aproxima no ponto do mouse · <b>duplo clique</b> centraliza.</p>
+      <p><b>Passe o mouse</b> em caixas, prateleiras, agentes e quadros para ver detalhes. <b>Clique</b> num agente para conversar ou ensinar.</p>
+      <p>🙈 esconde números e etiquetas (útil para mostrar a tela). Atalhos: <b>1–6</b> câmeras, <b>H</b> ocultar dados, <b>Esc</b> fecha painéis.</p>
+      <button class="btn laranja">Entendi</button></div></div>
+    <div id="carregando" class="carregando-tela"><div class="spinner"></div><p>Abrindo a Sede…</p></div>`;
+}
+
+const CAMERAS = {
+  geral: { pos: [-4, 64, 60], alvo: [-2, 0, 0] },
+  deposito: { pos: [-20, 30, 26], alvo: [-20, 0, -4] },
+  expedicao: { pos: [-18, 18, 30], alvo: [-18, 0, 12] },
+  escritorios: { pos: [19, 34, 26], alvo: [19, 0, -2] },
+  reuniao: { pos: [11, 13, 30], alvo: [11.5, 0, 17] },
+  diretoria: { pos: [26, 13, 30], alvo: [26.5, 0, 17] },
+};
+let animCam = null;
+function irCamera(nome, alvoCustom) {
+  const c = alvoCustom || CAMERAS[nome]; if (!c) return;
+  const { camera, controls } = app.mundo;
+  animCam = { t: 0, de: camera.position.clone(), deAlvo: controls.target.clone(), para: new THREE.Vector3(...c.pos), paraAlvo: new THREE.Vector3(...c.alvo) };
+}
+
+function kpis() {
+  const r = app.estado.resumo; const ag = r.aguardando_envio || {};
+  const con = Object.fromEntries((app.estado.conexoes || []).map((c) => [c.chave, c.status]));
+  const dot = (k, nome) => `<span class="dot ${con[k] === 'conectado' ? 'ok' : con[k] === 'erro' ? 'erro' : ''}" title="${nome}: ${con[k] || 'desconectado'}"></span>`;
+  document.querySelector('#kpis').innerHTML = `
+    <div class="kpi clic" data-aba="pedidos"><small>Aguardando envio</small><b data-v>${(ag.ml || 0) + (ag.radar || 0)}</b><em data-v>ML ${ag.ml || 0} · Radar ${ag.radar || 0}</em></div>
+    <div class="kpi ${ag.urgentes ? 'alerta' : ''} clic" data-aba="pedidos"><small>Urgentes</small><b data-v>${ag.urgentes || 0}</b><em>despachar &lt; 6 h</em></div>
+    <div class="kpi clic" data-aba="aprovacoes"><small>Para aprovar</small><b data-v>${r.propostas?.pendentes || 0}</b><em data-v>${r.propostas?.executadas_7d || 0} feitas em 7 d</em></div>
+    <div class="kpi"><small>Mês × meta</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>
+    <div class="kpi clic" data-aba="muller"><small>Catálogo Müller</small><b data-v>${r.muller?.com_preco || 0}</b><em data-v>${r.muller?.precos_24h || 0} preços mudaram 24 h</em></div>
+    <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
+  document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
+  const pend = r.propostas?.pendentes || 0;
+  document.querySelector('#badge-aprov').textContent = pend || '';
+  document.querySelector('#badge-ped').textContent = (ag.ml || 0) + (ag.radar || 0) || '';
+}
+
+function ticker() {
+  const evs = app.estado.eventos.slice(0, 20);
+  document.querySelector('#ticker .faixa').innerHTML = evs.map((e) => `<span class="tk tk-${e.tipo}"><small>${hora(e.criado_em)}</small>${esc(e.titulo)}</span>`).join('');
+}
+
+function telas() {
+  const { telas: T } = app.mundo;
+  for (const a of app.estado.agentes) {
+    if (!T[a.chave]) continue;
+    const props = app.estado.propostas.filter((p) => p.agente === a.chave && p.status === 'pendente').length;
+    escreverTela(T[a.chave], {
+      titulo: `${a.nome} · ${a.cargo}`.slice(0, 30), cor: a.cor, status: a.status,
+      linhas: [a.atividade || 'Disponível', '', `Propostas pendentes: ${props}`, `Último ciclo: ${a.ultimo_ciclo ? dataHora(a.ultimo_ciclo) : '—'}`],
+    });
+  }
+  const pend = app.estado.propostas.filter((p) => p.status === 'pendente');
+  escreverTela(T.diretoria, { titulo: 'Diretoria · Djow', cor: '#f97316', status: pend.length ? 'levando_proposta' : 'ocioso', linhas: [`${pend.length} propostas aguardando`, ...pend.slice(0, 5).map((p) => `• ${p.titulo}`)] });
+  escreverQuadro(T.quadro, { sugestoes: app.estado.quadro.sugestoes, vendas: app.estado.quadro.vendas, propostas: app.estado.propostas.slice(0, 9) });
+  escreverTV(T.tv, { resumo: app.estado.resumo });
+  // cartões físicos no painel de aprovações
+  const painel = app.mundo.dinamico.painelAprovacoes;
+  painel.children.filter((c) => c.userData.cartao).forEach((c) => painel.remove(c));
+  pend.slice(0, 12).forEach((p, i) => {
+    const cor = { publicar_ml: '#ffe600', incluir_site: '#22d3ee', ajustar_preco_ml: '#fde68a', atualizar_site: '#a5f3fc', compra_muller: '#fb923c' }[p.tipo] || '#e2e8f0';
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.02), new THREE.MeshStandardMaterial({ color: cor, roughness: 0.6 }));
+    m.position.set(-1.25 + (i % 4) * 0.83, 2.25 - Math.floor(i / 4) * 0.55, 0.08); m.rotation.z = (Math.random() - 0.5) * 0.08;
+    m.userData.cartao = true; m.userData.hover = { tipo: 'proposta', proposta: p };
+    painel.add(m);
+  });
+  app.cartoes = painel.children.filter((c) => c.userData.cartao);
+}
+
+async function estantes() {
+  const lista = await api('/muller/produtos?ordenar=ranking&limite=200').catch(() => []);
+  app.produtosEstante = lista;
+  const { slots, ESTANTES } = app.mundo;
+  const precosMudaram = new Map();
+  for (const e of app.estado.eventos) if (e.tipo === 'muller_preco' && e.detalhe?.id_erp) precosMudaram.set(e.detalhe.id_erp, e.detalhe.var_pct);
+  const c = new THREE.Color(); const dummy = new THREE.Object3D();
+  ESTANTES.forEach((p, i) => {
+    const prod = lista[i];
+    if (!prod) { dummy.position.set(p.x, p.y, p.z); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix(); slots.setMatrixAt(i, dummy.matrix); return; }
+    const varp = precosMudaram.get(prod.id_erp);
+    const novo = Date.now() - new Date(prod.primeira_vez).getTime() < 3 * 86400000 && app.estado.resumo.muller?.com_preco > 50;
+    c.set(varp > 0 ? '#ff8a80' : varp < 0 ? '#86efac' : novo ? '#93c5fd' : '#ffffff');
+    slots.setColorAt(i, c);
+    const esc2 = 0.85 + Math.min(0.15, (prod.unidades_caixa || 1) / 300);
+    dummy.position.set(p.x, p.y, p.z); dummy.scale.set(1, esc2, 1); dummy.updateMatrix(); slots.setMatrixAt(i, dummy.matrix);
+  });
+  slots.instanceMatrix.needsUpdate = true; if (slots.instanceColor) slots.instanceColor.needsUpdate = true;
+}
+
+function aplicarEstado() {
+  if (!app.mundo) return;
+  kpis(); ticker(); telas();
+  app.coreo.aplicarEstado(app.estado.agentes);
+  app.expedicao.atualizar(app.estado.pedidos, prazoTexto);
+  app.paineis.atualizar();
+}
+
+// ---------------- Dica de hover ----------------
+function htmlDica(h) {
+  if (!h) return '';
+  if (h.tipo === 'pedido') {
+    const p = h.pedido; const pz = prazoTexto(p.prazo_despacho);
+    return `<header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? `ML · ${esc(p.conta || '')}` : 'Radar Ofertas'}</span><b>#${esc(p.numero)}</b></header>
+      <div class="prazo nivel-${pz.nivel}">${pz.txt}</div>
+      <ul>${(p.itens || []).map((i) => `<li><b>${i.quantidade}×</b> ${esc(i.titulo)}${i.variacao ? ` <small>(${esc(i.variacao)})</small>` : ''}</li>`).join('') || '<li>itens carregando…</li>'}</ul>
+      <table data-v><tr><td>Total</td><td>${brl(p.total)}</td></tr><tr><td>Emitido</td><td>${dataHora(p.emitido_em)} <small>(${tempoRelativo(p.emitido_em)})</small></td></tr>
+      <tr><td>Envio</td><td>${esc(p.status_envio || p.status || '')}${p.logistica ? ` · ${esc(p.logistica)}` : ''}</td></tr><tr><td>Destino</td><td>${esc(p.destino || '—')}</td></tr><tr><td>Comprador</td><td>${esc(p.comprador || '—')}</td></tr></table>`;
+  }
+  if (h.tipo === 'agente') {
+    const a = app.estado.agentes.find((x) => x.chave === h.chave);
+    const pend = app.estado.propostas.filter((p) => p.agente === h.chave && p.status === 'pendente').length;
+    return `<header><span class="avatar" style="--c:${a.cor}">${a.nome[0]}</span><b>${esc(a.nome)}</b><small>${esc(a.cargo)}</small></header><p>${esc(a.atividade || a.resumo)}</p>
+      <small>${pend} proposta(s) pendente(s) · clique para conversar, ensinar ou mandar trabalhar</small>`;
+  }
+  if (h.tipo === 'estante') {
+    const p = app.produtosEstante[h.instancia];
+    if (!p) return '<b>Posição vazia</b><p>Os itens da Müller com preço ocupam as prateleiras por ordem de vendas.</p>';
+    const ev = app.estado.eventos.find((e) => e.tipo === 'muller_preco' && e.detalhe?.id_erp === p.id_erp);
+    return `<header><img src="${esc(p.imagem || '')}" onerror="this.remove()"/><b>${esc(p.nome)}</b></header>
+      <table data-v><tr><td>Unidade</td><td><b>${brl(p.preco_unitario)}</b></td></tr><tr><td>Caixa</td><td>${brl(p.preco_caixa)} · ${p.unidades_caixa} un</td></tr>
+      <tr><td>Ranking</td><td>${p.ranking_vendas ? `#${p.ranking_vendas} na Müller` : '—'}</td></tr><tr><td>EAN</td><td>${esc(p.ean_unidade || '—')}</td></tr></table>
+      ${ev ? `<div class="prazo ${ev.detalhe.var_pct > 0 ? 'nivel-atrasado' : 'nivel-ok'}">${ev.detalhe.var_pct > 0 ? '▲' : '▼'} ${pct(ev.detalhe.var_pct)} · ${tempoRelativo(ev.criado_em)}</div>` : ''}
+      <small>clique para simular no Mercado Livre</small>`;
+  }
+  if (h.tipo === 'proposta') return `<b>${esc(h.proposta.titulo)}</b><p>${esc(h.proposta.resumo || '')}</p><small>clique para decidir</small>`;
+  if (h.tipo === 'quadro') return '<b>Quadro da sala de reunião</b><p>Propostas em pauta, vendas dos últimos 7 dias e o top da Müller. Clique para ver as propostas.</p>';
+  if (h.tipo === 'aprovacoes') return `<b>Painel de aprovações do Diretor</b><p>${app.estado.propostas.filter((p) => p.status === 'pendente').length} cartões esperando decisão.</p>`;
+  if (h.tipo === 'central') return '<b>Central</b><p>A IA que enxerga toda a operação. Clique para perguntar qualquer coisa.</p>';
+  if (h.tipo === 'tv') return '<b>Painel da operação</b><p>KPIs ao vivo.</p>';
+  if (h.tipo === 'caminhao') return `<b>Caminhão Müller</b><p>Catálogo: ${app.estado.resumo.muller?.com_preco || 0} itens com preço · última varredura ${tempoRelativo(app.estado.resumo.muller?.ultima_varredura)}.</p>`;
+  return '';
+}
+
+function configurarInteracao() {
+  const { camera, labels, controls } = app.mundo;
+  const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2();
+  const dica = document.querySelector('#dica');
+  let atual = null; let ultimo = 0; let fixo = false;
+  const alvos = () => [...app.mundo.interativos, ...app.expedicao.objetos(), ...(app.cartoes || []), ...app.personagens.map((p) => p.obj)];
+  function pick(ev) {
+    const r = labels.domElement.getBoundingClientRect();
+    mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const hits = ray.intersectObjects(alvos(), true);
+    for (const h of hits) {
+      let o = h.object; while (o && !o.userData.hover) o = o.parent;
+      if (o?.userData.hover) return { ...o.userData.hover, instancia: h.instanceId, obj: o };
+    }
+    return null;
+  }
+  labels.domElement.addEventListener('pointermove', (ev) => {
+    if (fixo) return;
+    const agora = performance.now(); if (agora - ultimo < 40) return; ultimo = agora;
+    const h = pick(ev);
+    const chave = h ? `${h.tipo}:${h.chave || h.pedido?.id || h.instancia || h.proposta?.id || ''}` : null;
+    app.personagens.forEach((p) => { p.realcado = h?.tipo === 'agente' && h.chave === p.chave; });
+    labels.domElement.style.cursor = h ? 'pointer' : 'grab';
+    if (!h) { dica.classList.remove('vis'); atual = null; return; }
+    if (chave !== atual) { dica.innerHTML = htmlDica(h); atual = chave; }
+    dica.classList.add('vis');
+    const w = dica.offsetWidth; const hh = dica.offsetHeight;
+    dica.style.left = `${Math.min(window.innerWidth - w - 12, ev.clientX + 16)}px`;
+    dica.style.top = `${Math.min(window.innerHeight - hh - 12, ev.clientY + 16)}px`;
+  });
+  let downPos = null;
+  labels.domElement.addEventListener('pointerdown', (ev) => { downPos = [ev.clientX, ev.clientY]; });
+  labels.domElement.addEventListener('pointerup', (ev) => {
+    if (!downPos || Math.hypot(ev.clientX - downPos[0], ev.clientY - downPos[1]) > 5 || ev.button !== 0) return;
+    const h = pick(ev);
+    if (!h) { fixo = false; dica.classList.remove('vis'); return; }
+    if (h.tipo === 'agente') app.paineis.abrir('agente', { chave: h.chave });
+    else if (h.tipo === 'pedido') { fixo = !fixo; dica.classList.toggle('fixo', fixo); }
+    else if (h.tipo === 'estante' && app.produtosEstante[h.instancia]) app.paineis.abrir('produto', { id: app.produtosEstante[h.instancia].id_erp });
+    else if (h.tipo === 'quadro' || h.tipo === 'aprovacoes' || h.tipo === 'proposta') app.paineis.abrir('aprovacoes');
+    else if (h.tipo === 'central') app.paineis.abrir('chat', { canal: 'geral' });
+    else if (h.tipo === 'tv') app.paineis.abrir('eventos');
+    else if (h.tipo === 'caminhao') app.paineis.abrir('muller');
+  });
+  labels.domElement.addEventListener('dblclick', (ev) => {
+    const r = labels.domElement.getBoundingClientRect();
+    mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const p = new THREE.Vector3(); ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
+    if (p) { const off = camera.position.clone().sub(controls.target); const d = Math.min(off.length(), 26); off.setLength(d); irCamera(null, { pos: p.clone().add(off).toArray(), alvo: p.toArray() }); }
+  });
+  labels.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function loop() {
+  const { renderer, scene, camera, labels, controls, dinamico } = app.mundo;
+  const relogio = new THREE.Clock();
+  const frame = () => {
+    const dt = Math.min(0.05, relogio.getDelta()); const t = relogio.elapsedTime;
+    if (animCam) {
+      animCam.t = Math.min(1, animCam.t + dt * 1.4);
+      const k = 1 - Math.pow(1 - animCam.t, 3);
+      camera.position.lerpVectors(animCam.de, animCam.para, k); controls.target.lerpVectors(animCam.deAlvo, animCam.paraAlvo, k);
+      if (animCam.t >= 1) animCam = null;
+    }
+    controls.update();
+    for (const p of app.personagens) p.tick(dt);
+    app.coreo.tick();
+    app.expedicao.tick(dt, t);
+    if (dinamico.esteira) dinamico.esteira.offset.x -= dt * 0.6;
+    if (dinamico.orb) { dinamico.orb.rotation.y += dt * 0.6; dinamico.orb.position.y = 1.9 + Math.sin(t * 1.6) * 0.08; dinamico.anel.rotation.z += dt * 0.8; }
+    if (dinamico.empilhadeira) { const e = dinamico.empilhadeira; e.position.x = -24 + Math.sin(t * 0.18) * 7; e.rotation.y = Math.cos(t * 0.18) > 0 ? -Math.PI / 2 : Math.PI / 2; }
+    renderer.render(scene, camera); labels.render(scene, camera);
+    requestAnimationFrame(frame);
+  };
+  frame();
+}
+
+function conectarStream() {
+  let pendente = null;
+  const es = new EventSource('/api/stream');
+  es.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.tipo === 'agente_estado') {
+      const a = app.estado.agentes.find((x) => x.chave === ev.agente);
+      if (a) { a.status = ev.status; a.atividade = ev.atividade; app.coreo.aplicarEstado([a]); telas(); }
+      return;
+    }
+    app.estado.eventos.unshift(ev); ticker();
+    app.coreo.evento(ev);
+    if (['venda_ml', 'venda_radar'].includes(ev.tipo)) app.toast(`📦 ${ev.titulo}`);
+    if (ev.tipo === 'proposta' && app.estado.usuario.papel === 'diretor') app.toast(`📄 ${ev.titulo}`);
+    clearTimeout(pendente); pendente = setTimeout(() => app.recarregar().then(() => { if (ev.tipo.startsWith('muller')) estantes(); }), 1500);
+  };
+  es.onerror = () => { es.close(); setTimeout(conectarStream, 5000); };
+}
+
+async function iniciar() {
+  try { await api('/auth/me'); } catch { return telaAcesso(); }
+  casca();
+  app.estado = await api('/estado');
+  document.querySelector('#u-nome').innerHTML = `${esc(app.estado.usuario.nome)} <small>${app.estado.usuario.papel === 'diretor' ? 'Diretor' : 'Operador'}</small>`;
+  document.querySelector('#sair').onclick = async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); };
+  app.mundo = criarMundo(document.querySelector('#cena'));
+  app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
+  app.coreo = new Coreografia(app.personagens);
+  app.expedicao = new Expedicao(app.mundo.mundo, app.mundo.ZONAS, app.mundo.rotulo);
+  app.paineis = new Paineis(app);
+  aplicarEstado();
+  await estantes();
+  configurarInteracao();
+  loop();
+  conectarStream();
+  setInterval(() => app.recarregar().catch(() => {}), 30000);
+  setInterval(() => estantes().catch(() => {}), 120000);
+  document.querySelector('#carregando').classList.add('sai');
+  setTimeout(() => document.querySelector('#carregando')?.remove(), 600);
+
+  document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => irCamera(b.dataset.cam); });
+  document.querySelectorAll('.aba-btn').forEach((b) => { b.onclick = () => (app.paineis.aba === b.dataset.aba ? app.paineis.fechar() : app.paineis.abrir(b.dataset.aba)); });
+  const ocultar = () => { document.body.classList.toggle('sem-dados'); document.querySelector('#ocultar').classList.toggle('ativo'); };
+  document.querySelector('#ocultar').onclick = ocultar;
+  const ajuda = document.querySelector('#ajuda');
+  document.querySelector('#ajuda-btn').onclick = () => ajuda.classList.remove('oculto');
+  ajuda.querySelector('button').onclick = () => { ajuda.classList.add('oculto'); try { localStorage.setItem('sede-ajuda', '1'); } catch { /* */ } };
+  try { if (!localStorage.getItem('sede-ajuda')) ajuda.classList.remove('oculto'); } catch { /* */ }
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    const cams = Object.keys(CAMERAS);
+    if (/^[1-6]$/.test(e.key)) irCamera(cams[Number(e.key) - 1]);
+    if (e.key.toLowerCase() === 'h') ocultar();
+    if (e.key === 'Escape') { app.paineis.fechar(); ajuda.classList.add('oculto'); }
+  });
+  if (!app.estado.ia || !(app.estado.conexoes || []).some((c) => c.chave === 'muller' && c.status === 'conectado')) {
+    setTimeout(() => { app.paineis.abrir('conexoes'); app.toast('Bem-vindo! Conecte Müller, Radar e a IA para os agentes começarem.'); }, 1200);
+  }
+}
+
+iniciar();

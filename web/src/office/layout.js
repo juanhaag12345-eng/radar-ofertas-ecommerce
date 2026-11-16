@@ -1,0 +1,107 @@
+// Planta da Sede (metros). X → direita, Z → frente (para a câmera), Y ↑.
+// Depósito à esquerda (x < 0), escritórios à direita (x > 4), corredor
+// vertical entre eles (0..4) e dois corredores horizontais nos escritórios.
+
+export const PREDIO = { x0: -36, x1: 34, z0: -24, z1: 22 };
+
+const W = 7.5;
+export const SALAS = {
+  // fileira norte (portas para o corredor C1, z = -4)
+  analista_muller: { x0: 4, x1: 4 + W, z0: -12, z1: -4, porta: 'sul', titulo: 'Compras · Müller' },
+  pesquisador_ml: { x0: 4 + W, x1: 4 + 2 * W, z0: -12, z1: -4, porta: 'sul', titulo: 'Pesquisa de Preços' },
+  especialista_ml: { x0: 4 + 2 * W, x1: 4 + 3 * W, z0: -12, z1: -4, porta: 'sul', titulo: 'Especialista ML' },
+  inteligencia: { x0: 4 + 3 * W, x1: 34, z0: -12, z1: -4, porta: 'sul', titulo: 'Inteligência de Mercado' },
+  // fileira do meio (portas para C1, z = 0)
+  gestor: { x0: 4, x1: 4 + W, z0: 0, z1: 8, porta: 'norte', titulo: 'Gestão Comercial' },
+  publicador: { x0: 4 + W, x1: 4 + 2 * W, z0: 0, z1: 8, porta: 'norte', titulo: 'Publicação ML' },
+  agente_site: { x0: 4 + 2 * W, x1: 4 + 3 * W, z0: 0, z1: 8, porta: 'norte', titulo: 'Site Radar Ofertas' },
+  central: { x0: 4 + 3 * W, x1: 34, z0: 0, z1: 8, porta: 'norte', titulo: 'Central' },
+  // fileira sul (portas para C2, z = 12)
+  reuniao: { x0: 4, x1: 19, z0: 12, z1: 22, porta: 'norte', titulo: 'Sala de Reunião' },
+  diretoria: { x0: 19, x1: 34, z0: 12, z1: 22, porta: 'norte', titulo: 'Diretoria · Djow' },
+};
+
+export const centro = (s) => ({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 });
+export function portaDe(s) {
+  const c = centro(s);
+  if (s.porta === 'sul') return { x: c.x, z: s.z1 };
+  return { x: c.x, z: s.z0 };
+}
+
+// Grafo de circulação (nós nomeados) — os bonecos andam sempre por aqui
+export const NOS = {
+  copa: { x: 10, z: -18 },
+  v_copa: { x: 2, z: -18 },
+  v_c1: { x: 2, z: -2 },
+  v_entrada: { x: 2, z: 1 },
+  v_c2: { x: 2, z: 10 },
+  dep_entrada: { x: -2, z: 1 },
+  dep_corredor: { x: -10, z: 1 },
+  dep_expedicao: { x: -16, z: 8 },
+  dep_estantes: { x: -20, z: -4 },
+  dep_recebimento: { x: -27, z: -16 },
+};
+const ARESTAS = [
+  ['copa', 'v_copa'], ['v_copa', 'v_c1'], ['v_c1', 'v_entrada'], ['v_entrada', 'v_c2'], ['v_entrada', 'dep_entrada'],
+  ['dep_entrada', 'dep_corredor'], ['dep_corredor', 'dep_expedicao'], ['dep_corredor', 'dep_estantes'], ['dep_estantes', 'dep_recebimento'],
+];
+// nós de corredor diante de cada porta
+for (const [k, s] of Object.entries(SALAS)) {
+  const p = portaDe(s);
+  const zc = s.porta === 'sul' || (s.porta === 'norte' && s.z0 === 0) ? -2 : 10;
+  NOS[`c_${k}`] = { x: p.x, z: zc };
+  NOS[`porta_${k}`] = { x: p.x, z: p.z };
+  NOS[`dentro_${k}`] = { x: p.x, z: p.z + (s.porta === 'sul' ? -1.4 : 1.4) };
+  ARESTAS.push([`c_${k}`, `porta_${k}`], [`porta_${k}`, `dentro_${k}`]);
+}
+// liga os nós de corredor em linha (C1 e C2) ao corredor vertical
+for (const zc of [-2, 10]) {
+  const lista = Object.entries(NOS).filter(([n, p]) => n.startsWith('c_') && p.z === zc).sort((a, b) => a[1].x - b[1].x).map(([n]) => n);
+  const inicio = zc === -2 ? 'v_c1' : 'v_c2';
+  [inicio, ...lista].forEach((n, i, arr) => { if (i) ARESTAS.push([arr[i - 1], n]); });
+}
+
+const ADJ = {};
+for (const [a, b] of ARESTAS) { (ADJ[a] ||= []).push(b); (ADJ[b] ||= []).push(a); }
+
+export function caminho(de, para) {
+  if (de === para) return [para];
+  const fila = [de]; const veio = { [de]: null };
+  while (fila.length) {
+    const n = fila.shift();
+    if (n === para) break;
+    for (const v of ADJ[n] || []) if (!(v in veio)) { veio[v] = n; fila.push(v); }
+  }
+  if (!(para in veio)) return [para];
+  const out = []; let n = para;
+  while (n) { out.unshift(n); n = veio[n]; }
+  return out;
+}
+
+export function noMaisProximo(x, z) {
+  let melhor = null; let d = Infinity;
+  for (const [n, p] of Object.entries(NOS)) {
+    const dd = (p.x - x) ** 2 + (p.z - z) ** 2;
+    if (dd < d) { d = dd; melhor = n; }
+  }
+  return melhor;
+}
+
+// Lugares de destino específicos
+export function mesaDe(chave) {
+  const s = SALAS[chave]; const c = centro(s);
+  const fundo = s.porta === 'sul' ? s.z0 + 2.2 : s.z1 - 2.2;
+  const cadeira = s.porta === 'sul' ? fundo + 1.15 : fundo - 1.15;
+  return { mesa: { x: c.x, z: fundo }, cadeira: { x: c.x, z: cadeira }, olhar: { x: c.x, z: fundo }, no: `dentro_${chave}` };
+}
+export function visitaDe(chave) {
+  const m = mesaDe(chave); const s = SALAS[chave];
+  return { x: m.cadeira.x + 1.1, z: m.cadeira.z + (s.porta === 'sul' ? 0.6 : -0.6), olhar: m.mesa, no: `dentro_${chave}` };
+}
+export const ASSENTOS_REUNIAO = (() => {
+  const c = centro(SALAS.reuniao);
+  const out = [];
+  for (let i = 0; i < 4; i++) { out.push({ x: c.x - 3 + i * 2, z: c.z - 1.55, olhar: { x: c.x - 3 + i * 2, z: c.z } }); out.push({ x: c.x - 3 + i * 2, z: c.z + 1.55, olhar: { x: c.x - 3 + i * 2, z: c.z } }); }
+  return out;
+})();
+export const QUADRO_DIRETORIA = { x: 31.5, z: 12.4 };

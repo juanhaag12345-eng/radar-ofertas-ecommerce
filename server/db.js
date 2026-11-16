@@ -1,0 +1,196 @@
+import pg from 'pg';
+
+const { Pool } = pg;
+
+// Banco da Sede: por padrão usa o mesmo Postgres do painel de vendas do ML,
+// mas tudo da Sede fica isolado no schema "sede" — nenhuma tabela do painel
+// é criada, alterada ou apagada por aqui.
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.warn('[db] DATABASE_URL não definido — a Sede não vai conseguir salvar nada.');
+}
+
+export const pool = new Pool({
+  connectionString,
+  max: 10,
+  options: '-c search_path=sede,public',
+  ssl: /railway\.internal|localhost|127\.0\.0\.1/.test(connectionString || '') ? false : { rejectUnauthorized: false },
+});
+
+
+export const q = (text, params) => pool.query(text, params);
+export const one = async (text, params) => (await pool.query(text, params)).rows[0] || null;
+export const many = async (text, params) => (await pool.query(text, params)).rows;
+
+const MIGRATION = `
+CREATE SCHEMA IF NOT EXISTS sede;
+SET search_path TO sede, public;
+
+CREATE TABLE IF NOT EXISTS sede.usuarios (
+  id serial PRIMARY KEY,
+  nome text NOT NULL,
+  email text NOT NULL UNIQUE,
+  senha_hash text NOT NULL,
+  papel text NOT NULL DEFAULT 'operador' CHECK (papel IN ('operador','diretor')),
+  criado_em timestamptz NOT NULL DEFAULT now(),
+  ultimo_acesso timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS sede.conexoes (
+  chave text PRIMARY KEY,
+  dados_cifrados text,
+  status text NOT NULL DEFAULT 'desconectado',
+  detalhe text,
+  ultimo_ok timestamptz,
+  ultimo_erro timestamptz,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sede.config (
+  chave text PRIMARY KEY,
+  valor jsonb NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sede.muller_produtos (
+  id_erp text PRIMARY KEY,
+  idproduto text,
+  idcadastroextra text,
+  nome text NOT NULL,
+  marca text,
+  fornecedor text,
+  preco_caixa numeric(12,4),
+  preco_unitario numeric(12,4),
+  unidades_caixa integer,
+  label_unidade text,
+  ean_unidade text,
+  dun text,
+  peso_bruto_kg numeric(10,3),
+  peso_liquido_kg numeric(10,3),
+  dimensoes text,
+  ncm text,
+  imagem text,
+  slug text,
+  ranking_vendas integer,
+  com_preco boolean NOT NULL DEFAULT true,
+  primeira_vez timestamptz NOT NULL DEFAULT now(),
+  visto_em timestamptz NOT NULL DEFAULT now(),
+  preco_alterado_em timestamptz,
+  raw jsonb
+);
+CREATE INDEX IF NOT EXISTS muller_produtos_nome_idx ON sede.muller_produtos USING gin (to_tsvector('portuguese', nome));
+
+CREATE TABLE IF NOT EXISTS sede.muller_historico_preco (
+  id bigserial PRIMARY KEY,
+  id_erp text NOT NULL,
+  preco_unitario numeric(12,4),
+  preco_caixa numeric(12,4),
+  registrado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS muller_hist_idx ON sede.muller_historico_preco (id_erp, registrado_em DESC);
+
+CREATE TABLE IF NOT EXISTS sede.eventos (
+  id bigserial PRIMARY KEY,
+  tipo text NOT NULL,
+  agente text,
+  titulo text NOT NULL,
+  detalhe jsonb,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS eventos_criado_idx ON sede.eventos (criado_em DESC);
+
+CREATE TABLE IF NOT EXISTS sede.pedidos (
+  id text PRIMARY KEY,               -- 'ml:<order_id>' ou 'radar:<uuid>'
+  canal text NOT NULL,               -- 'ml' | 'radar'
+  conta text,
+  numero text,
+  status text,
+  status_envio text,
+  aguardando_envio boolean NOT NULL DEFAULT false,
+  total numeric(12,2),
+  itens jsonb,
+  comprador text,
+  destino text,
+  logistica text,
+  prazo_despacho timestamptz,
+  emitido_em timestamptz,
+  atualizado_em timestamptz NOT NULL DEFAULT now(),
+  raw jsonb
+);
+CREATE INDEX IF NOT EXISTS pedidos_aguardando_idx ON sede.pedidos (aguardando_envio, emitido_em DESC);
+
+CREATE TABLE IF NOT EXISTS sede.propostas (
+  id serial PRIMARY KEY,
+  agente text NOT NULL,
+  tipo text NOT NULL,                -- publicar_ml | ajustar_preco_ml | incluir_site | atualizar_site | compra_muller | outra
+  titulo text NOT NULL,
+  resumo text,
+  dados jsonb NOT NULL DEFAULT '{}'::jsonb,
+  pontuacao numeric(10,2),
+  status text NOT NULL DEFAULT 'pendente', -- pendente | aprovada | recusada | executando | executada | erro
+  criado_em timestamptz NOT NULL DEFAULT now(),
+  decidido_por integer REFERENCES sede.usuarios(id),
+  decidido_em timestamptz,
+  motivo text,
+  resultado jsonb
+);
+CREATE INDEX IF NOT EXISTS propostas_status_idx ON sede.propostas (status, criado_em DESC);
+
+CREATE TABLE IF NOT EXISTS sede.ensinamentos (
+  id serial PRIMARY KEY,
+  agente text NOT NULL,              -- chave do agente ou 'todos'
+  texto text NOT NULL,
+  autor integer REFERENCES sede.usuarios(id),
+  ativo boolean NOT NULL DEFAULT true,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sede.mensagens (
+  id bigserial PRIMARY KEY,
+  canal text NOT NULL,               -- 'geral' ou chave do agente
+  papel text NOT NULL,               -- user | assistant
+  autor text,
+  conteudo text NOT NULL,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mensagens_canal_idx ON sede.mensagens (canal, id DESC);
+
+CREATE TABLE IF NOT EXISTS sede.relatorios (
+  id serial PRIMARY KEY,
+  agente text NOT NULL,
+  titulo text NOT NULL,
+  conteudo text NOT NULL,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sede.agentes_estado (
+  agente text PRIMARY KEY,
+  status text NOT NULL DEFAULT 'ocioso',
+  atividade text,
+  ultimo_ciclo timestamptz,
+  proximo_ciclo timestamptz,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
+  id text PRIMARY KEY,
+  conta text,
+  titulo text,
+  preco numeric(12,2),
+  estoque integer,
+  vendidos integer,
+  status text,
+  tipo_anuncio text,
+  categoria text,
+  logistica text,
+  link text,
+  sku text,
+  atualizado_em timestamptz NOT NULL DEFAULT now(),
+  raw jsonb
+);
+`;
+
+export async function migrate() {
+  await pool.query(MIGRATION);
+  console.log('[db] schema sede pronto');
+}
