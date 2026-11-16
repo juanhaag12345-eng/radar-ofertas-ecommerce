@@ -63,8 +63,8 @@ app.post('/api/auth/cadastro', wrap(async (req, res) => {
   if (existe) return res.status(409).json({ erro: 'Já existe uma conta com esse e-mail.' });
   const hash = await bcrypt.hash(senha, 10);
   const u = await one('INSERT INTO sede.usuarios (nome, email, senha_hash, papel) VALUES ($1,lower($2),$3,$4) RETURNING id, nome, email, papel',
-    [nome.trim(), email.trim(), hash, papel === 'diretor' ? 'diretor' : 'operador']);
-  await evento('usuario', `${u.nome} entrou na Sede como ${u.papel === 'diretor' ? 'Diretor' : 'Operador'}`);
+    [nome.trim(), email.trim(), hash, 'diretor']);
+  await evento('usuario', `${u.nome} entrou na Sede como Diretor`);
   emitirSessao(res, u);
   res.json(u);
 }));

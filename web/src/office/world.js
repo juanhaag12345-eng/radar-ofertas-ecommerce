@@ -3,6 +3,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PREDIO, SALAS, centro, portaDe, mesaDe, ASSENTOS_REUNIAO, QUADRO_DIRETORIA } from './layout.js';
+import * as MOD from './modelos.js';
 
 export function textura(w, h, desenhar) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -109,29 +110,18 @@ function paredeVidro(grupo, x0, z0, x1, z1, { porta = null, altura = 2.6 } = {})
   }
 }
 
-function planta(grupo, x, z, s = 1) {
-  const m = mats();
-  grupo.add(caixa(0.45 * s, 0.5 * s, 0.45 * s, m.vaso, x, 0.25 * s, z));
-  const folhas = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 * s, 1), m.planta);
-  folhas.position.set(x, 0.95 * s, z); folhas.scale.y = 1.3; folhas.castShadow = true; grupo.add(folhas);
+function planta(grupo, x, z, s = 1, tipo) {
+  const p = MOD.planta(s, tipo || (Math.random() > 0.5 ? 'alta' : 'folhagem'));
+  p.position.set(x, 0, z); p.rotation.y = Math.random() * 6; grupo.add(p);
 }
 
-function cadeira(grupo, x, z, rotY) {
-  const m = mats(); const g = new THREE.Group();
-  g.add(caixa(0.5, 0.08, 0.5, m.cadeira, 0, 0.48, 0));
-  g.add(caixa(0.5, 0.55, 0.07, m.cadeira, 0, 0.8, 0.24));
-  g.add(caixa(0.06, 0.45, 0.06, m.mesaPerna, 0, 0.24, 0));
-  g.add(caixa(0.5, 0.04, 0.06, m.mesaPerna, 0, 0.03, 0)); g.add(caixa(0.06, 0.04, 0.5, m.mesaPerna, 0, 0.03, 0));
+function cadeira(grupo, x, z, rotY, tipo = 'escritorio', cor) {
+  const g = tipo === 'reuniao' ? MOD.cadeiraReuniao(cor) : MOD.cadeiraEscritorio(cor);
   g.position.set(x, 0, z); g.rotation.y = rotY; grupo.add(g);
   return g;
 }
 
-export function telaMonitor(cor = '#3483fa') {
-  return textura(512, 300, (g, w, h) => {
-    g.fillStyle = '#0b1220'; g.fillRect(0, 0, w, h);
-    g.fillStyle = cor; g.fillRect(0, 0, w, 36);
-  });
-}
+export function telaMonitor(cor = '#3483fa') { return MOD.telaTextura(cor); }
 
 export function escreverTela(tex, { titulo, linhas = [], cor = '#3483fa', status = 'ocioso' }) {
   const { ctx: g, canvas } = tex.userData; const w = canvas.width; const h = canvas.height;
@@ -146,28 +136,19 @@ export function escreverTela(tex, { titulo, linhas = [], cor = '#3483fa', status
 }
 
 function mesaTrabalho(grupo, chave, cor) {
-  const m = mats(); const s = SALAS[chave]; const { mesa } = mesaDe(chave);
-  const virado = s.porta === 'sul' ? 0 : Math.PI; // monitor olhando para a cadeira
-  const g = new THREE.Group(); g.position.set(mesa.x, 0, mesa.z); g.rotation.y = virado;
-  g.add(caixa(2.0, 0.06, 0.9, m.mesa, 0, 0.76, 0));
-  for (const [px, pz] of [[-0.92, -0.38], [0.92, -0.38], [-0.92, 0.38], [0.92, 0.38]]) g.add(caixa(0.05, 0.74, 0.05, m.mesaPerna, px, 0.37, pz));
+  const s = SALAS[chave]; const { mesa, cadeira: cad } = mesaDe(chave);
   const tex = telaMonitor(cor);
-  const tela = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.04), [m.preto, m.preto, m.preto, m.preto, new THREE.MeshBasicMaterial({ map: tex }), m.preto]);
-  tela.position.set(0, 1.18, -0.2); g.add(tela);
-  g.add(caixa(0.06, 0.3, 0.06, m.mesaPerna, 0, 0.92, -0.22));
-  g.add(caixa(0.55, 0.02, 0.2, m.preto, 0, 0.8, 0.12));
-  const caneca = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12), new THREE.MeshStandardMaterial({ color: cor }));
-  caneca.position.set(0.7, 0.85, 0.1); g.add(caneca);
-  grupo.add(g);
-  const cad = mesaDe(chave).cadeira;
-  cadeira(grupo, cad.x, cad.z, s.porta === 'sul' ? 0 : Math.PI);
+  const m = MOD.mesaEscritorio({ tex, corCaneca: cor, madeira: ['#c8a27a', '#b9875a', '#d9bf98'][Math.floor(Math.random() * 3)] });
+  m.position.set(mesa.x, 0, mesa.z); m.rotation.y = 0; grupo.add(m);
+  cadeira(grupo, cad.x, cad.z, Math.PI, 'escritorio', ['#1f2937', '#374151', '#1e3a5f'][Math.floor(Math.random() * 3)]);
   return { tela: tex };
 }
 
 export function criarMundo(container) {
   const m = mats();
+  const celular = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, celular ? 1.5 : 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
@@ -195,11 +176,12 @@ export function criarMundo(container) {
   controls.target.set(-2, 0, 0);
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.zoomSpeed = celular ? 1.4 : 1;
 
   scene.add(new THREE.HemisphereLight('#dfe8ff', '#3a3226', 0.75));
   const sol = new THREE.DirectionalLight('#fff4e0', 2.1);
   sol.position.set(-30, 60, 35); sol.castShadow = true;
-  sol.shadow.mapSize.set(4096, 4096);
+  sol.shadow.mapSize.set(celular ? 2048 : 4096, celular ? 2048 : 4096);
   Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 50, bottom: -50, near: 1, far: 160 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03;
   scene.add(sol);
@@ -260,7 +242,7 @@ export function criarMundo(container) {
     const s = SALAS[k];
     planta(mundo, s.x1 - 0.6, s.porta === 'sul' ? s.z0 + 0.6 : s.z1 - 0.6, 0.9);
     // estante/arquivo
-    mundo.add(caixa(1.6, 1.1, 0.45, new THREE.MeshStandardMaterial({ color: '#e6e1d7', roughness: 0.6 }), s.x0 + 1.2, 0.55, s.porta === 'sul' ? s.z0 + 0.4 : s.z1 - 0.4));
+    { const e = MOD.estanteLivros(1.5); e.position.set(s.x0 + 1.15, 0, s.porta === 'sul' ? s.z0 + 0.3 : s.z1 - 0.3); e.rotation.y = s.porta === 'sul' ? Math.PI : 0; mundo.add(e); }
     // faixa de cor da sala
     const faixa = new THREE.Mesh(new THREE.PlaneGeometry(s.x1 - s.x0 - 0.4, 0.18), new THREE.MeshBasicMaterial({ color: cor }));
     faixa.rotation.x = -Math.PI / 2; faixa.position.set((s.x0 + s.x1) / 2, 0.02, s.porta === 'sul' ? s.z1 - 0.3 : s.z0 + 0.3); mundo.add(faixa);
@@ -272,7 +254,7 @@ export function criarMundo(container) {
     const tampo = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.08, 40), new THREE.MeshStandardMaterial({ color: '#efe9df', roughness: 0.4 }));
     tampo.scale.set(4.6, 1, 1.2); tampo.position.set(c.x, 0.76, c.z); tampo.castShadow = tampo.receiveShadow = true; mundo.add(tampo);
     mundo.add(caixa(0.5, 0.72, 0.5, m.mesaPerna, c.x - 2.5, 0.36, c.z)); mundo.add(caixa(0.5, 0.72, 0.5, m.mesaPerna, c.x + 2.5, 0.36, c.z));
-    ASSENTOS_REUNIAO.forEach((a) => cadeira(mundo, a.x, a.z + (a.z < c.z ? -0.15 : 0.15), a.z < c.z ? Math.PI : 0));
+    ASSENTOS_REUNIAO.forEach((a) => cadeira(mundo, a.x, a.z, a.z < c.z ? Math.PI : 0, 'reuniao', '#f1f5f9'));
     // quadro (whiteboard) inteligente
     const quadro = textura(1600, 900, (g, w, h) => { g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h); });
     const qm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.5, 0.08), [m.aluminio, m.aluminio, m.aluminio, m.aluminio, new THREE.MeshBasicMaterial({ map: quadro }), m.aluminio]);
@@ -285,17 +267,14 @@ export function criarMundo(container) {
   // ----- Diretoria (Djow) -----
   {
     const s = SALAS.diretoria; const c = centro(s);
-    const mesaD = caixa(3.2, 0.08, 1.3, new THREE.MeshStandardMaterial({ color: '#3d2b1f', roughness: 0.45 }), c.x, 0.78, s.z1 - 3.2); mundo.add(mesaD);
-    mundo.add(caixa(3.0, 0.74, 0.08, new THREE.MeshStandardMaterial({ color: '#2b1e15' }), c.x, 0.37, s.z1 - 3.75));
     const tex = telaMonitor('#f97316'); telas.diretoria = tex;
-    const tela = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.68, 0.04), [m.preto, m.preto, m.preto, m.preto, m.preto, new THREE.MeshBasicMaterial({ map: tex })]);
-    tela.position.set(c.x, 1.25, s.z1 - 3.55); mundo.add(tela);
-    cadeira(mundo, c.x, s.z1 - 2.2, 0).scale.setScalar(1.15);
-    cadeira(mundo, c.x - 0.9, s.z1 - 4.6, Math.PI); cadeira(mundo, c.x + 0.9, s.z1 - 4.6, Math.PI);
-    // sofá
-    mundo.add(caixa(3.2, 0.45, 1, new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.9 }), s.x0 + 2.4, 0.3, s.z0 + 2.2));
-    mundo.add(caixa(3.2, 0.8, 0.3, new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.9 }), s.x0 + 2.4, 0.6, s.z0 + 1.7));
-    planta(mundo, s.x1 - 0.8, s.z1 - 0.8, 1.3);
+    const mesaD = MOD.mesaEscritorio({ larg: 2.4, prof: 1.0, madeira: '#5b3a24', tex, corCaneca: '#111827' });
+    mesaD.position.set(c.x, 0, s.z1 - 3.2); mesaD.rotation.y = Math.PI; mundo.add(mesaD);
+    cadeira(mundo, c.x, s.z1 - 2.35, 0, 'escritorio', '#111827').scale.setScalar(1.12);
+    cadeira(mundo, c.x - 0.8, s.z1 - 4.3, Math.PI, 'reuniao', '#e7e5e4'); cadeira(mundo, c.x + 0.8, s.z1 - 4.3, Math.PI, 'reuniao', '#e7e5e4');
+    { const so = MOD.sofa('#334155', 2.6); so.position.set(s.x0 + 2.2, 0, s.z0 + 1.8); mundo.add(so); }
+    { const e = MOD.estanteLivros(2.0); e.position.set(c.x, 0, s.z1 - 0.3); e.rotation.y = Math.PI; mundo.add(e); }
+    planta(mundo, s.x1 - 0.8, s.z1 - 0.8, 1.3, 'alta'); planta(mundo, s.x0 + 0.7, s.z1 - 0.7, 1.1, 'folhagem');
     // painel de aprovações (cartões físicos)
     const painel = new THREE.Group();
     const base = caixa(3.4, 2.2, 0.12, new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5 }), 0, 1.75, 0);
@@ -319,7 +298,7 @@ export function criarMundo(container) {
     anel.position.copy(orb.position); anel.rotation.x = Math.PI / 2.4; mundo.add(anel);
     const luz = new THREE.PointLight('#f97316', 6, 9, 1.6); luz.position.copy(orb.position); mundo.add(luz);
     orb.userData.hover = { tipo: 'central' }; interativos.push(orb);
-    dinamico.orb = orb; dinamico.anel = anel;
+    dinamico.orb = orb; dinamico.anel = anel; orb.userData.manter = true; anel.userData.manter = true;
     const tag = rotulo('<b>CENTRAL</b><small>IA que coordena tudo · clique para conversar</small>', 'rotulo rotulo-central');
     tag.position.set(c.x, 3.2, c.z + 0.6); mundo.add(tag);
     // TV de KPIs
@@ -333,14 +312,17 @@ export function criarMundo(container) {
   // ----- Copa / café (destino de ociosos) -----
   {
     const cx = 10; const cz = -18;
-    mundo.add(caixa(3, 0.95, 0.7, new THREE.MeshStandardMaterial({ color: '#e6e1d7' }), cx - 3, 0.47, -23.2));
-    mundo.add(caixa(0.5, 0.6, 0.45, m.preto, cx - 3.6, 1.25, -23.2));
-    const mesaCafe = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 24), m.mesa); mesaCafe.position.set(cx + 1, 1.05, cz); mundo.add(mesaCafe);
-    mundo.add(caixa(0.08, 1.02, 0.08, m.mesaPerna, cx + 1, 0.51, cz));
-    planta(mundo, cx + 6, -22.5, 1.4); planta(mundo, 5, -22.5, 1.1);
+    mundo.add(caixa(3.2, 0.92, 0.65, new THREE.MeshStandardMaterial({ color: '#e7e5e4', roughness: 0.4 }), cx - 3, 0.46, -23.3));
+    mundo.add(caixa(3.25, 0.04, 0.7, new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.3 }), cx - 3, 0.94, -23.3));
+    { const mc = MOD.maquinaCafe(); mc.position.set(cx - 3.8, 0.96, -23.3); mc.rotation.y = Math.PI; mundo.add(mc); }
+    { const b = MOD.bebedouro(); b.position.set(cx - 0.8, 0, -23.3); mundo.add(b); }
+    const mesaCafe = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 32), new THREE.MeshStandardMaterial({ color: '#f5f5f4', roughness: 0.3 })); mesaCafe.position.set(cx + 1, 1.05, cz); mesaCafe.castShadow = true; mundo.add(mesaCafe);
+    mundo.add(caixa(0.06, 1.02, 0.06, m.mesaPerna, cx + 1, 0.51, cz));
+    planta(mundo, cx + 6, -22.5, 1.4, 'alta'); planta(mundo, 5, -22.5, 1.1);
     textoChao(mundo, 'COPA', cx + 2, -14.5, 4, '#ffffff55');
-    mundo.add(caixa(3.5, 0.45, 1, new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.9 }), 26, 0.3, -21.5));
-    mundo.add(caixa(3.5, 0.8, 0.3, new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.9 }), 26, 0.6, -22.1));
+    { const so = MOD.sofa('#7c3aed', 3.0); so.position.set(26, 0, -21.6); so.rotation.y = 0; mundo.add(so); }
+    { const so = MOD.sofa('#7c3aed', 2.2); so.position.set(22.6, 0, -19.6); so.rotation.y = -Math.PI / 2; mundo.add(so); }
+    mundo.add(caixa(1.2, 0.4, 0.7, new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.4 }), 26, 0.2, -19.4));
     planta(mundo, 31.5, -22.5, 1.2);
   }
 
@@ -401,40 +383,28 @@ export function criarMundo(container) {
   // Doca de recebimento + caminhão Müller
   {
     faixaChao(dep, -35.5, -24, -29, -22.5, '#22c55e');
-    const cam = new THREE.Group();
-    cam.add(caixa(3, 3.2, 8.5, new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 }), 0, 2.2, 0));
-    cam.add(caixa(2.8, 2.2, 2.2, new THREE.MeshStandardMaterial({ color: '#c81e1e', roughness: 0.4 }), 0, 1.6, -5.6));
-    for (const [x, z] of [[-1.3, -5.3], [1.3, -5.3], [-1.3, 2.5], [1.3, 2.5], [-1.3, 3.7], [1.3, 3.7]]) {
-      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.4, 20), m.preto); r.rotation.z = Math.PI / 2; r.position.set(x, 0.5, z); cam.add(r);
-    }
-    const logo = textura(512, 200, (g, w, h) => { g.fillStyle = '#f8fafc'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d4ed8'; g.font = '800 110px Space Grotesk, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(':DMüller', w / 2, h / 2 + 6); });
-    for (const lado of [-1, 1]) {
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.3), new THREE.MeshBasicMaterial({ map: logo }));
-      p.position.set(lado * 1.52, 2.4, 0.3); p.rotation.y = lado * Math.PI / 2; cam.add(p);
-    }
-    cam.position.set(-32, 0, -30); cam.rotation.y = Math.PI;
-    cam.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const logo = textura(1040, 400, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#1d4ed8'; g.font = '800 210px Space Grotesk, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(':DMüller', w / 2, h / 2 - 20); g.fillStyle = '#334155'; g.font = '600 52px Inter, sans-serif'; g.fillText('Distribuidora · Blumenau', w / 2, h / 2 + 120); });
+    const cam = MOD.caminhaoBau({ logo });
+    cam.position.set(-31.5, 0, -28.9); cam.rotation.y = 0;
     scene.add(cam);
-    cam.children[0].userData.hover = { tipo: 'caminhao' }; interativos.push(cam.children[0]);
+    cam.traverse((o) => { if (o.isMesh) o.userData.hover = { tipo: 'caminhao' }; });
+    interativos.push(cam);
     const tag = rotulo('<span>Doca de recebimento · Müller</span>', 'placa-corredor');
     tag.position.set(-32, 4.2, -23.5); dep.add(tag);
     dinamico.doca = { x: -31, z: -21.3 };
   }
 
-  // Empilhadeira (decorativa e anda pelo corredor)
+  // Empilhadeira (anda pelo corredor das estantes)
   {
-    const g = new THREE.Group();
-    g.add(caixa(1.2, 0.8, 2, m.amarelo, 0, 0.6, 0));
-    g.add(caixa(1.1, 0.9, 0.9, m.preto, 0, 1.4, 0.4));
-    g.add(caixa(0.1, 2.4, 0.1, m.mesaPerna, -0.4, 1.4, -1.05)); g.add(caixa(0.1, 2.4, 0.1, m.mesaPerna, 0.4, 1.4, -1.05));
-    g.add(caixa(0.1, 0.06, 1.0, m.mesaPerna, -0.3, 0.15, -1.6)); g.add(caixa(0.1, 0.06, 1.0, m.mesaPerna, 0.3, 0.15, -1.6));
-    g.add(caixa(0.9, 0.7, 0.9, m.papelao, 0, 0.55, -1.6));
-    g.position.set(-24, 0, -10.5); g.rotation.y = Math.PI / 2; dep.add(g);
+    const g = MOD.empilhadeira(); g.position.set(-24, 0, -10.5); g.rotation.y = Math.PI / 2; dep.add(g);
     dinamico.empilhadeira = g;
   }
 
   // Bebedouro e lixeiras no corredor
-  mundo.add(caixa(0.5, 1.2, 0.5, new THREE.MeshStandardMaterial({ color: '#e2e8f0' }), 3.4, 0.6, -10.5));
+  { const b = MOD.bebedouro(); b.position.set(3.4, 0, -10.5); mundo.add(b); }
+
+  // junta geometrias estáticas (muito menos chamadas de desenho)
+  MOD.mesclar(mundo);
 
   // ----- redimensionamento -----
   function redimensionar() {
@@ -444,7 +414,7 @@ export function criarMundo(container) {
   }
   window.addEventListener('resize', redimensionar);
 
-  return { THREE, renderer, labels, scene, camera, controls, mundo, interativos, telas, dinamico, ESTANTES, slots, ZONAS, rotulo };
+  return { THREE, celular, renderer, labels, scene, camera, controls, mundo, interativos, telas, dinamico, ESTANTES, slots, ZONAS, rotulo };
 }
 
 export function escreverQuadro(tex, { sugestoes = [], vendas = [], propostas = [] }) {

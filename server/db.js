@@ -172,6 +172,9 @@ CREATE TABLE IF NOT EXISTS sede.agentes_estado (
   atualizado_em timestamptz NOT NULL DEFAULT now()
 );
 
+-- todas as contas têm acesso total (Diretor)
+UPDATE sede.usuarios SET papel = 'diretor' WHERE papel <> 'diretor';
+
 CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
   id text PRIMARY KEY,
   conta text,

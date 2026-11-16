@@ -89,14 +89,14 @@ export function noMaisProximo(x, z) {
 
 // Lugares de destino específicos
 export function mesaDe(chave) {
+  // mesa na parte sul da sala, agente de frente para o corredor/câmera
   const s = SALAS[chave]; const c = centro(s);
-  const fundo = s.porta === 'sul' ? s.z0 + 2.2 : s.z1 - 2.2;
-  const cadeira = s.porta === 'sul' ? fundo + 1.15 : fundo - 1.15;
-  return { mesa: { x: c.x, z: fundo }, cadeira: { x: c.x, z: cadeira }, olhar: { x: c.x, z: fundo }, no: `dentro_${chave}` };
+  const mx = c.x + 1.2; const mz = s.z1 - 2.4;
+  return { mesa: { x: mx, z: mz }, cadeira: { x: mx, z: mz - 0.82 }, olhar: { x: mx, z: mz + 3 }, entrada: { x: c.x - 0.1, z: mz - 0.82 }, no: `dentro_${chave}` };
 }
 export function visitaDe(chave) {
-  const m = mesaDe(chave); const s = SALAS[chave];
-  return { x: m.cadeira.x + 1.1, z: m.cadeira.z + (s.porta === 'sul' ? 0.6 : -0.6), olhar: m.mesa, no: `dentro_${chave}` };
+  const m = mesaDe(chave);
+  return { x: m.mesa.x - 0.2, z: m.mesa.z + 1.0, olhar: m.cadeira, no: `dentro_${chave}` };
 }
 export const ASSENTOS_REUNIAO = (() => {
   const c = centro(SALAS.reuniao);

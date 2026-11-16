@@ -4,7 +4,7 @@ const TIPOS = {
   publicar_ml: ['Novo anúncio ML', '#ffe600'], ajustar_preco_ml: ['Preço ML', '#fde68a'], incluir_site: ['Incluir no site', '#22d3ee'],
   atualizar_site: ['Preço no site', '#a5f3fc'], compra_muller: ['Compra Müller', '#fb923c'], outra: ['Outra', '#cbd5e1'],
 };
-const STATUS = { pendente: 'Aguardando Djow', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', erro: 'Erro na execução' };
+const STATUS = { pendente: 'Aguardando decisão', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', erro: 'Erro na execução' };
 
 export class Paineis {
   constructor(app) {
@@ -70,14 +70,14 @@ export class Paineis {
         ${p.dados?.preco && !s ? `<p class="meta" data-v>Preço proposto: <b>${brl(p.dados.preco)}</b>${p.dados.item_id ? ` · anúncio ${esc(p.dados.item_id)}` : ''}</p>` : ''}
         ${parecer ? `<div class="parecer">${this.avatar('gestor', 20)} <span><b>Gestora:</b> ${esc(parecer.parecer)} ${p.pontuacao != null ? `<em>${Math.round(p.pontuacao)} pts</em>` : ''}</span></div>` : ''}
         ${p.status === 'pendente' ? (diretor ? `<div class="acoes"><input class="motivo" placeholder="Comentário (opcional — os agentes aprendem com ele)"/>
-          <button class="btn verde" data-acao="aprovar">Aprovar</button><button class="btn vermelho" data-acao="recusar">Recusar</button></div>` : '<div class="aguardando">Aguardando decisão do Diretor</div>')
+          <button class="btn verde" data-acao="aprovar">Aprovar</button><button class="btn vermelho" data-acao="recusar">Recusar</button></div>` : '<div class="aguardando">Aguardando decisão</div>')
           : `<div class="status-linha">${STATUS[p.status] || p.status}${p.decidido_por ? ` por ${esc(p.decidido_por)}` : ''} ${p.decidido_em ? `· ${dataHora(p.decidido_em)}` : ''}
             ${p.motivo ? `<br/><small>“${esc(p.motivo)}”</small>` : ''}
             ${p.resultado?.link ? `<br/><a href="${esc(p.resultado.link)}" target="_blank">Ver anúncio publicado ↗</a>` : ''}
             ${p.resultado?.erro ? `<br/><small class="neg">${esc(p.resultado.erro)}</small>${diretor ? ' <button class="btn mini" data-acao="reexecutar">Tentar de novo</button>' : ''}` : ''}</div>`}
       </article>`;
     };
-    this.corpo.innerHTML = `${!diretor ? '<div class="aviso">Você entrou como Operador. Só o Diretor aprova — mas você acompanha tudo aqui.</div>' : ''}
+    this.corpo.innerHTML = `
       ${pend.length ? pend.map(card).join('') : '<div class="vazio">Nenhuma proposta esperando. Os agentes trazem novas a cada ciclo.</div>'}
       ${outras.length ? `<h3 class="sec">Histórico recente</h3>${outras.map(card).join('')}` : ''}`;
     this.corpo.querySelectorAll('[data-acao]').forEach((b) => {

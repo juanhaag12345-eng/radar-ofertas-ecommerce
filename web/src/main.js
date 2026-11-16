@@ -35,7 +35,6 @@ async function telaAcesso() {
           <label class="so-criar">Nome<input name="nome" placeholder="Juan ou Djow"/></label>
           <label>E-mail<input name="email" type="email" required autocomplete="username"/></label>
           <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="current-password"/></label>
-          <label class="so-criar">Papel<select name="papel"><option value="diretor" ${info.tem_diretor ? '' : 'selected'}>Diretor — aprova preços, anúncios e compras</option><option value="operador" ${info.tem_diretor ? 'selected' : ''}>Operador — acompanha, conversa e ensina</option></select></label>
           ${info.exige_convite ? '<label class="so-criar">Código de convite<input name="codigo" placeholder="peça para quem já tem conta"/></label>' : ''}
           <button class="btn laranja grande">Entrar na Sede</button>
           <p class="erro"></p>
@@ -92,7 +91,8 @@ function casca() {
     <div id="dica" class="dica"></div>
     <div id="toasts"></div>
     <div id="ajuda" class="ajuda oculto"><div><h3>Navegação</h3>
-      <p><b>Arrastar (botão esquerdo)</b> move a planta · <b>botão direito</b> gira · <b>roda</b> aproxima no ponto do mouse · <b>duplo clique</b> centraliza.</p>
+      <p class="so-pc"><b>Arrastar (botão esquerdo)</b> move a planta · <b>botão direito</b> gira · <b>roda</b> aproxima no ponto do mouse · <b>duplo clique</b> centraliza.</p>
+      <p class="so-cel"><b>Um dedo</b> move a planta · <b>dois dedos</b> giram e aproximam · <b>toque</b> numa caixa, prateleira ou agente para ver detalhes · <b>toque duplo</b> centraliza.</p>
       <p><b>Passe o mouse</b> em caixas, prateleiras, agentes e quadros para ver detalhes. <b>Clique</b> num agente para conversar ou ensinar.</p>
       <p>🙈 esconde números e etiquetas (útil para mostrar a tela). Atalhos: <b>1–6</b> câmeras, <b>H</b> ocultar dados, <b>Esc</b> fecha painéis.</p>
       <button class="btn laranja">Entendi</button></div></div>
@@ -108,8 +108,16 @@ const CAMERAS = {
   diretoria: { pos: [26, 13, 30], alvo: [26.5, 0, 17] },
 };
 let animCam = null;
+app.pararCamera = () => { animCam = null; };
 function irCamera(nome, alvoCustom) {
-  const c = alvoCustom || CAMERAS[nome]; if (!c) return;
+  let c = alvoCustom || CAMERAS[nome]; if (!c) return;
+  const aspecto = window.innerWidth / window.innerHeight;
+  if (!alvoCustom && aspecto < 1 && nome === 'geral') {
+    c = { pos: [62, 92, 2], alvo: [-1, 0, 0] };
+  } else if (!alvoCustom && aspecto < 1) {
+    const fator = Math.min(2.2, 1.15 / aspecto);
+    c = { alvo: c.alvo, pos: c.pos.map((v, i) => c.alvo[i] + (v - c.alvo[i]) * fator) };
+  }
   const { camera, controls } = app.mundo;
   animCam = { t: 0, de: camera.position.clone(), deAlvo: controls.target.clone(), para: new THREE.Vector3(...c.pos), paraAlvo: new THREE.Vector3(...c.alvo) };
 }
@@ -244,8 +252,9 @@ function configurarInteracao() {
     }
     return null;
   }
+  dica.addEventListener('click', () => { fixo = false; dica.classList.remove('vis', 'fixo'); });
   labels.domElement.addEventListener('pointermove', (ev) => {
-    if (fixo) return;
+    if (fixo || ev.pointerType === 'touch') return;
     const agora = performance.now(); if (agora - ultimo < 40) return; ultimo = agora;
     const h = pick(ev);
     const chave = h ? `${h.tipo}:${h.chave || h.pedido?.id || h.instancia || h.proposta?.id || ''}` : null;
@@ -263,9 +272,13 @@ function configurarInteracao() {
   labels.domElement.addEventListener('pointerup', (ev) => {
     if (!downPos || Math.hypot(ev.clientX - downPos[0], ev.clientY - downPos[1]) > 5 || ev.button !== 0) return;
     const h = pick(ev);
-    if (!h) { fixo = false; dica.classList.remove('vis'); return; }
+    if (!h) { fixo = false; dica.classList.remove('vis', 'fixo'); return; }
+    if (ev.pointerType === 'touch' && h.tipo !== 'agente') {
+      dica.innerHTML = htmlDica(h); dica.classList.add('vis', 'fixo'); fixo = true;
+      if (!['estante', 'quadro', 'aprovacoes', 'proposta', 'central'].includes(h.tipo)) return;
+    }
     if (h.tipo === 'agente') app.paineis.abrir('agente', { chave: h.chave });
-    else if (h.tipo === 'pedido') { fixo = !fixo; dica.classList.toggle('fixo', fixo); }
+    else if (h.tipo === 'pedido' && ev.pointerType !== 'touch') { fixo = !fixo; dica.classList.toggle('fixo', fixo); }
     else if (h.tipo === 'estante' && app.produtosEstante[h.instancia]) app.paineis.abrir('produto', { id: app.produtosEstante[h.instancia].id_erp });
     else if (h.tipo === 'quadro' || h.tipo === 'aprovacoes' || h.tipo === 'proposta') app.paineis.abrir('aprovacoes');
     else if (h.tipo === 'central') app.paineis.abrir('chat', { canal: 'geral' });
@@ -329,7 +342,7 @@ async function iniciar() {
   try { await api('/auth/me'); } catch { return telaAcesso(); }
   casca();
   app.estado = await api('/estado');
-  document.querySelector('#u-nome').innerHTML = `${esc(app.estado.usuario.nome)} <small>${app.estado.usuario.papel === 'diretor' ? 'Diretor' : 'Operador'}</small>`;
+  document.querySelector('#u-nome').innerHTML = `${esc(app.estado.usuario.nome)} <small>Diretor</small>`;
   document.querySelector('#sair').onclick = async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); };
   app.mundo = criarMundo(document.querySelector('#cena'));
   app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
@@ -340,6 +353,7 @@ async function iniciar() {
   await estantes();
   configurarInteracao();
   loop();
+  irCamera('geral');
   conectarStream();
   setInterval(() => app.recarregar().catch(() => {}), 30000);
   setInterval(() => estantes().catch(() => {}), 120000);
