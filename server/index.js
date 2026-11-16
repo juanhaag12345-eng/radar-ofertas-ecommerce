@@ -233,7 +233,7 @@ app.post('/api/agentes/:chave/ciclo', autenticar, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/sync/:qual', autenticar, wrap(async (req, res) => {
-  const fn = { muller: () => sincronizarMuller({ motivo: 'manual' }), ml: async () => ({ ...(await sincronizarPedidosML()), ...(await sincronizarAnunciosML()) }), radar: sincronizarPedidosRadar }[req.params.qual];
+  const fn = { muller: () => sincronizarMuller({ motivo: 'manual' }), ml: async () => ({ ...(await sincronizarPedidosML()), ...(await sincronizarAnunciosML().catch((e) => ({ anuncios_erro: e.message }))) }), radar: sincronizarPedidosRadar }[req.params.qual];
   if (!fn) return res.status(404).json({ erro: 'nada para sincronizar' });
   try { res.json(await fn()); } catch (e) { res.status(500).json({ erro: e.message }); }
 }));
