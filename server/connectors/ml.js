@@ -178,12 +178,10 @@ export async function sincronizarPedidosML() {
 export async function sincronizarAnunciosML() {
   const conta = await contaPrincipal();
   const ids = [];
-  let scroll = null;
-  for (let i = 0; i < 40; i++) {
-    const r = await mlApi(`/users/${conta.sellerId}/items/search?search_type=scan&limit=100${scroll ? `&scroll_id=${scroll}` : ''}`);
+  for (let offset = 0; offset < 1000; offset += 50) {
+    const r = await mlApi(`/users/${conta.sellerId}/items/search?limit=50&offset=${offset}`);
     ids.push(...(r.results || []));
-    scroll = r.scroll_id;
-    if (!r.results?.length) break;
+    if (!r.results?.length || offset + 50 >= (r.paging?.total || 0)) break;
   }
   for (let i = 0; i < ids.length; i += 20) {
     const lote = await mlApi(`/items?ids=${ids.slice(i, i + 20).join(',')}&attributes=id,title,price,available_quantity,sold_quantity,status,listing_type_id,category_id,shipping,permalink,seller_custom_field,attributes`);
