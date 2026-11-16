@@ -5,7 +5,7 @@
   font-family: Inter, system-ui, sans-serif; color: var(--txt); background: var(--bg);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input, select, textarea { font: inherit; color: var(--txt); background: #0b0f16; border: 1px solid var(--borda); border-radius: 8px; padding: 9px 11px; width: 100%; outline: none; }
 input:focus, select:focus, textarea:focus { border-color: var(--laranja); box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15); }
