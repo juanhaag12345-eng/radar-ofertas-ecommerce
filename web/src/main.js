@@ -1,6 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
-import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo } from './api.js';
+import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo, statusEnvio } from './api.js';
 import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
@@ -255,7 +255,7 @@ function htmlDica(h) {
       <div class="prazo nivel-${pz.nivel}">${pz.txt}</div>
       <ul>${(p.itens || []).map((i) => `<li><b>${i.quantidade}×</b> ${esc(i.titulo)}${i.variacao ? ` <small>(${esc(i.variacao)})</small>` : ''}</li>`).join('') || '<li>itens carregando…</li>'}</ul>
       <table data-v><tr><td>Total</td><td>${brl(p.total)}</td></tr><tr><td>Emitido</td><td>${dataHora(p.emitido_em)} <small>(${tempoRelativo(p.emitido_em)})</small></td></tr>
-      <tr><td>Envio</td><td>${esc(p.status_envio || p.status || '')}${p.logistica ? ` · ${esc(p.logistica)}` : ''}</td></tr><tr><td>Destino</td><td>${esc(p.destino || '—')}</td></tr><tr><td>Comprador</td><td>${esc(p.comprador || '—')}</td></tr></table>`;
+      <tr><td>Envio</td><td>${esc(statusEnvio(p.status_envio) || p.status || '')}${p.logistica ? ` · ${esc(p.logistica)}` : ''}</td></tr><tr><td>Destino</td><td>${esc(p.destino || '—')}</td></tr><tr><td>Comprador</td><td>${esc(p.comprador || '—')}</td></tr></table>`;
   }
   if (h.tipo === 'agente') {
     const a = app.estado.agentes.find((x) => x.chave === h.chave);

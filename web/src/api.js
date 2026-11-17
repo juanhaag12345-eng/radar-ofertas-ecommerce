@@ -61,3 +61,8 @@ export function md(texto) {
   if (lista) html += '</ul>';
   return html;
 }
+
+export function statusEnvio(s) {
+  const m = { 'pending:buffered': 'etiqueta libera amanhã', 'ready_to_ship:invoice_pending': 'falta nota fiscal', 'ready_to_ship:ready_to_print': 'pronto para imprimir etiqueta', 'ready_to_ship:printed': 'etiqueta impressa', 'handling': 'em preparação', 'pending': 'pendente' };
+  return m[s] || m[String(s || '').split(':')[0]] || s || '';
+}

@@ -105,8 +105,8 @@ export async function listarContas() {
 // ---------------- Pedidos (caixas do depósito) ----------------
 // Pendente de envio = o que o ML mostra como "para despachar": envio em
 // preparação/pronto para enviar e ainda NÃO entregue à transportadora/agência.
-const ENVIO_PENDENTE = new Set(['handling', 'ready_to_ship']);
-const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list_for_shipment']);
+const ENVIO_PENDENTE = new Set(['pending', 'handling', 'ready_to_ship']); // pending:buffered = etiqueta liberada só amanhã (o ML mostra como 'para amanhã')
+const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list_for_shipment', 'cost_exceeded', 'under_review']);
 
 async function emLotes(lista, n, fn) {
   const out = [];
@@ -116,9 +116,9 @@ async function emLotes(lista, n, fn) {
 
 export async function sincronizarPedidosML() {
   const conta = await contaPrincipal();
-  const desde = new Date(Date.now() - 20 * 86400000).toISOString().replace('Z', '-00:00');
+  const desde = new Date(Date.now() - 30 * 86400000).toISOString().replace('Z', '-00:00');
   const pedidos = [];
-  for (let offset = 0; offset < 600; offset += 50) {
+  for (let offset = 0; offset < 900; offset += 50) {
     const r = await mlApi(`/orders/search?seller=${conta.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${offset}`);
     pedidos.push(...(r.results || []));
     if (!r.results?.length || offset + 50 >= (r.paging?.total || 0)) break;
