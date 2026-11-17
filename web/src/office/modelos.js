@@ -18,9 +18,10 @@ export function mesclar(grupo, excluir = () => false) {
   for (const [material, lista] of porMat) {
     if (lista.length < 2) continue;
     const geos = [];
+    const todosIndexados = lista.every((m) => !!m.geometry.index);
     for (const m of lista) {
       m.updateMatrix();
-      let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      let g = todosIndexados ? m.geometry.clone() : (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone());
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!g.attributes.normal) g.computeVertexNormals();
@@ -40,21 +41,22 @@ export function mesclar(grupo, excluir = () => false) {
 
 
 const cacheMat = new Map();
+const LEVE = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || innerWidth < 760);
 export function mat(cor, { r = 0.7, m = 0, e = null, ei = 0, t = null, o = 1, sheen = 0, cc = 0 } = {}) {
   const k = [cor, r, m, e, ei, o, sheen, cc].join('|');
   if (!t && cacheMat.has(k)) return cacheMat.get(k);
   const p = { color: cor, roughness: r, metalness: m, map: t || null };
   if (e) { p.emissive = e; p.emissiveIntensity = ei; }
   if (o < 1) { p.transparent = true; p.opacity = o; p.depthWrite = o > 0.5; }
-  const material = sheen || cc ? new THREE.MeshPhysicalMaterial({ ...p, sheen, sheenRoughness: 0.8, sheenColor: new THREE.Color(cor).offsetHSL(0, 0, 0.15), clearcoat: cc, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(p);
+  const material = (sheen || cc) && !LEVE ? new THREE.MeshPhysicalMaterial({ ...p, sheen, sheenRoughness: 0.8, sheenColor: new THREE.Color(cor).offsetHSL(0, 0, 0.15), clearcoat: cc, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(p);
   if (!t) cacheMat.set(k, material);
   return material;
 }
-const rbox = (w, h, d, rad = 0.02, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(rad, w / 2.01, h / 2.01, d / 2.01));
+const rbox = (w, h, d, rad = 0.02, seg = 1) => new RoundedBoxGeometry(w, h, d, seg, Math.min(rad, w / 2.01, h / 2.01, d / 2.01));
 export function malha(geo, material, x = 0, y = 0, z = 0, { sombra = true } = {}) {
   const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = sombra; m.receiveShadow = true; return m;
 }
-function cap(r, len, material) { return new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), material); }
+function cap(r, len, material) { return new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), material); }
 
 // ===================================================================
 // PESSOA
@@ -114,7 +116,7 @@ export function criarPessoa(o) {
   // pescoço e cabeça
   const pescoco = malha(new THREE.CylinderGeometry(0.048, 0.054, 0.1, 16), pele, 0, 0.54, 0); tronco.add(pescoco);
   const cabeca = new THREE.Group(); cabeca.position.y = 0.59; tronco.add(cabeca);
-  const cranio = malha(new THREE.SphereGeometry(0.1, 32, 24), pele, 0, 0.065, 0); cranio.scale.set(f ? 0.92 : 0.97, 1.13, 1.04); cabeca.add(cranio);
+  const cranio = malha(new THREE.SphereGeometry(0.1, 24, 18), pele, 0, 0.065, 0); cranio.scale.set(f ? 0.92 : 0.97, 1.13, 1.04); cabeca.add(cranio);
   const queixo = malha(new THREE.SphereGeometry(0.055, 20, 14), pele, 0, 0.008, -0.03); queixo.scale.set(f ? 0.95 : 1.05, 0.72, 0.92); cabeca.add(queixo);
   const nariz = malha(new THREE.CapsuleGeometry(0.012, 0.03, 4, 8), pele, 0, 0.055, -0.103); nariz.rotation.x = 0.35; cabeca.add(nariz);
   const narinas = malha(new THREE.SphereGeometry(0.016, 10, 8), pele, 0, 0.038, -0.105); narinas.scale.set(1.3, 0.7, 0.8); cabeca.add(narinas);
@@ -136,7 +138,7 @@ export function criarPessoa(o) {
   // cabelo
   const est = o.cabelo || 'curto';
   if (est !== 'careca') {
-    const topo = malha(new THREE.SphereGeometry(0.107, 30, 20, 0, Math.PI * 2, 0, est === 'curto' ? Math.PI / 2.3 : Math.PI / 2.05), cabelo, 0, 0.083, 0.012);
+    const topo = malha(new THREE.SphereGeometry(0.107, 22, 14, 0, Math.PI * 2, 0, est === 'curto' ? Math.PI / 2.3 : Math.PI / 2.05), cabelo, 0, 0.083, 0.012);
     topo.scale.set(f ? 0.97 : 1.0, 1.14, 1.08); topo.rotation.x = 0.32; cabeca.add(topo);
     const nuca = malha(new THREE.SphereGeometry(0.1, 24, 14, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.32), cabelo, 0, 0.07, 0.016); nuca.scale.set(1.0, 1.1, 1.06); nuca.rotation.x = -0.5; cabeca.add(nuca);
     if (est === 'longo') {
@@ -388,7 +390,7 @@ export function estanteLivros(larg = 1.4) {
     while (x < larg / 2 - 0.12) {
       const w = 0.025 + Math.random() * 0.03; const h = 0.22 + Math.random() * 0.1;
       if (Math.random() < 0.12) { x += 0.08; continue; }
-      const l = malha(rbox(w, h, 0.22, 0.004), mat(cores[Math.floor(Math.random() * cores.length)], { r: 0.7 }), x + w / 2, 0.045 + p * 0.39 + h / 2, -0.02);
+      const l = malha(new THREE.BoxGeometry(w, h, 0.22), mat(cores[Math.floor(Math.random() * cores.length)], { r: 0.7 }), x + w / 2, 0.045 + p * 0.39 + h / 2, -0.02, { sombra: false });
       if (Math.random() < 0.08) l.rotation.z = 0.25;
       g.add(l); x += w + 0.004;
     }
@@ -434,10 +436,10 @@ function roda(r = 0.48, larg = 0.3, dupla = false) {
   const g = new THREE.Group();
   const pneu = mat('#16171a', { r: 0.95 }); const aro = mat('#c9ced6', { r: 0.2, m: 1 }); const cubo = mat('#6b7280', { r: 0.3, m: 0.9 });
   const fazer = (x) => {
-    const p = malha(new THREE.TorusGeometry(r * 0.72, r * 0.28, 16, 32), pneu, x, 0, 0); p.rotation.y = Math.PI / 2; p.scale.z = larg / (r * 0.56); g.add(p);
+    const p = malha(new THREE.TorusGeometry(r * 0.72, r * 0.28, 10, 24), pneu, x, 0, 0); p.rotation.y = Math.PI / 2; p.scale.z = larg / (r * 0.56); g.add(p);
     const disco = malha(new THREE.CylinderGeometry(r * 0.56, r * 0.56, larg * 0.6, 28), aro, x, 0, 0); disco.rotation.z = Math.PI / 2; g.add(disco);
     const c = malha(new THREE.CylinderGeometry(r * 0.18, r * 0.18, larg * 0.7, 16), cubo, x + (x >= 0 ? 0.01 : -0.01), 0, 0); c.rotation.z = Math.PI / 2; g.add(c);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const pf = malha(new THREE.CylinderGeometry(0.018, 0.018, larg * 0.72, 6), cubo, x, Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32); pf.rotation.z = Math.PI / 2; g.add(pf); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const pf = malha(new THREE.CylinderGeometry(0.018, 0.018, larg * 0.72, 6), cubo, x, Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32); pf.rotation.z = Math.PI / 2; g.add(pf); }
   };
   fazer(0); if (dupla) fazer(-larg * 1.05);
   return g;

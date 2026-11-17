@@ -241,6 +241,10 @@ table.tab tr.destaque td { background: rgba(34, 197, 94, .1); font-weight: 700; 
 .so-cel { display: none; }
 .acesso { overflow-y: auto; }
 
+body.longe .placa-sala, body.longe .placa-corredor { display: none; }
+body.longe .rotulo-agente small, body.longe .rotulo-agente em { display: none; }
+body.longe .rotulo-central small { display: none; }
+
 /* ================== CELULAR ================== */
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
   .so-pc { display: none; } .so-cel { display: block; }
@@ -291,6 +295,9 @@ table.tab tr.destaque td { background: rgba(34, 197, 94, .1); font-weight: 700; 
   .placa-sala { font-size: 9px; padding: 2px 6px; } .placa-corredor { font-size: 10px; }
   .contador-zona { font-size: 11px; padding: 4px 9px; }
   .rotulo-central small { display: none; }
+  body.longe .rotulo-agente { padding: 2px 6px 2px 4px; font-size: 9px; gap: 4px; }
+  body.longe .contador-zona { font-size: 10px; }
+  body.longe .balao { display: none; }
   .balao { font-size: 11px; max-width: 160px; }
   .ajuda > div { margin: 16px; padding: 18px; font-size: 14px; }
 }

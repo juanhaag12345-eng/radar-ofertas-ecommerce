@@ -147,8 +147,8 @@ function mesaTrabalho(grupo, chave, cor) {
 export function criarMundo(container) {
   const m = mats();
   const celular = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, celular ? 1.5 : 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: !celular, powerPreference: celular ? 'default' : 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, celular ? 1.25 : 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
@@ -181,7 +181,7 @@ export function criarMundo(container) {
   scene.add(new THREE.HemisphereLight('#dfe8ff', '#3a3226', 0.75));
   const sol = new THREE.DirectionalLight('#fff4e0', 2.1);
   sol.position.set(-30, 60, 35); sol.castShadow = true;
-  sol.shadow.mapSize.set(celular ? 2048 : 4096, celular ? 2048 : 4096);
+  sol.shadow.mapSize.set(celular ? 1024 : 4096, celular ? 1024 : 4096);
   Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 50, bottom: -50, near: 1, far: 160 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03;
   scene.add(sol);

@@ -298,7 +298,17 @@ function configurarInteracao() {
 function loop() {
   const { renderer, scene, camera, labels, controls, dinamico } = app.mundo;
   const relogio = new THREE.Clock();
+  let perdido = false; let longe = null;
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); perdido = true;
+    app.toast('O 3D foi pausado pelo navegador (pouca memória). Recarregando…', 'erro');
+    setTimeout(() => location.reload(), 2500);
+  });
   const frame = () => {
+    if (perdido) return;
+    const dist = camera.position.distanceTo(controls.target);
+    const eLonge = dist > (app.mundo.celular ? 38 : 70);
+    if (eLonge !== longe) { longe = eLonge; document.body.classList.toggle('longe', eLonge); }
     const dt = Math.min(0.05, relogio.getDelta()); const t = relogio.elapsedTime;
     if (animCam) {
       animCam.t = Math.min(1, animCam.t + dt * 1.4);
