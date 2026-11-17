@@ -148,7 +148,7 @@ export function criarMundo(container, nivel = 'normal') {
   const m = mats();
   const celular = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
   const leve = celular || nivel === 'leve';
-  const renderer = new THREE.WebGLRenderer({ antialias: !leve, powerPreference: leve ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: !leve, depth: true, precision: 'highp', powerPreference: leve ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, leve ? 1 : 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = !leve; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -170,7 +170,7 @@ export function criarMundo(container, nivel = 'normal') {
     pmrem.dispose();
   }
 
-  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.06, 400);
+  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 1.5, 300);
   camera.position.set(-6, 62, 58);
 
   const controls = new MapControls(camera, labels.domElement);

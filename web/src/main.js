@@ -389,6 +389,9 @@ function loop() {
   const frame = () => {
     if (perdido) return;
     const dist = camera.position.distanceTo(controls.target);
+    // plano "near" acompanha o zoom: perto dá para ver rostos; longe evita listras (z-fighting) no celular
+    const near = Math.min(2, Math.max(0.05, dist * 0.025));
+    if (Math.abs(near - camera.near) > camera.near * 0.15) { camera.near = near; camera.far = Math.max(160, dist * 4); camera.updateProjectionMatrix(); }
     const eLonge = dist > (app.mundo.celular ? 38 : 70);
     if (eLonge !== longe) { longe = eLonge; document.body.classList.toggle('longe', eLonge); }
     const dt = Math.min(0.05, relogio.getDelta()); const t = relogio.elapsedTime;
