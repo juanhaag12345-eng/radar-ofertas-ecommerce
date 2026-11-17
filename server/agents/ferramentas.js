@@ -191,7 +191,7 @@ export async function executarFerramenta(nome, input, ctx) {
     }
     case 'resumo_operacao': return resumoOperacao();
     case 'notas_fiscais': {
-      const p = []; let w = 'true';
+      const p = []; let w = "status <> 'ignorada'";
       if (input.status) { p.push(input.status); w = 'status=$1'; }
       p.push(input.limite || 30);
       return many(`SELECT id, numero, serie, emissao, emitente_nome, emitente_cnpj, emitente_uf, valor_total, impostos, jsonb_array_length(itens) itens, duplicatas,
@@ -293,10 +293,10 @@ export async function apuracaoFiscal() {
     FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente')`);
   const hist = await one(`SELECT coalesce(sum(unit_price_snapshot*quantity),0)::numeric(14,2) ano_ml FROM public.sales
     WHERE source='mercadolivre' AND sale_date >= date_trunc('year', now())`).catch(() => ({ ano_ml: null }));
-  const compras = await one(`SELECT count(*)::int notas, coalesce(sum(valor_total),0)::numeric(14,2) total FROM sede.nfes WHERE emissao >= date_trunc('month', now())`);
+  const compras = await one(`SELECT count(*)::int notas, coalesce(sum(valor_total),0)::numeric(14,2) total FROM sede.nfes WHERE status <> 'ignorada' AND emissao >= date_trunc('month', now())`);
   const dups = await many(`SELECT n.id, n.numero, n.emitente_nome, d->>'vencimento' vencimento, (d->>'valor')::numeric valor
     FROM sede.nfes n, jsonb_array_elements(coalesce(n.duplicatas,'[]'::jsonb)) d
-    WHERE (d->>'vencimento')::date >= current_date ORDER BY (d->>'vencimento')::date LIMIT 30`).catch(() => []);
+    WHERE n.status <> 'ignorada' AND (d->>'vencimento')::date >= current_date ORDER BY (d->>'vencimento')::date LIMIT 30`).catch(() => []);
   const anoBase = Math.max(Number(fat.ano_pedidos), Number(hist?.ano_ml || 0));
   const diaAno = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 1)) / 86400000) + 1;
   const projecao = anoBase / diaAno * 365;

@@ -56,6 +56,11 @@ export async function migrarEstoque() {
       atualizado_em timestamptz NOT NULL DEFAULT now()
     );
   `);
+  // NFs de e-mails antigos (antes do corte) não contam
+  const { NF_INICIO } = await import('./connectors/email.js');
+  await q(`UPDATE sede.nfes n SET status='ignorada' WHERE n.status='aguardando'
+           AND (n.gmail_id IS NULL OR EXISTS (SELECT 1 FROM sede.emails e WHERE e.id=n.gmail_id AND e.recebido_em < $1)
+                OR NOT EXISTS (SELECT 1 FROM sede.emails e WHERE e.id=n.gmail_id))`, [NF_INICIO]);
   // Estoque inicial informado por Juan em 17/11/2026 (custo R$ 5,42/un)
   const iniciais = [
     { sku: 'KB-WHITE-39', nome: 'Kinder Bueno White 39g', palavras: ['bueno', 'white'], excluir: [], imagem: IMG('d1292eb9-80d1-4e41-90b2-8735e1187013'), cor: '#f4f1ea', qtd: 16 * 120 + 4 * 30, desc: '16 caixas + 4 displays (caixa = 4 displays × 30 un)' },

@@ -8,6 +8,8 @@ import { q, one, many } from '../db.js';
 import { evento, statusConexao } from '../core.js';
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+// Só NFs que chegarem a partir daqui contam (pedido do Juan em 17/11/2026 17:24).
+export const NF_INICIO = new Date(process.env.NF_INICIO || '2026-11-17T20:24:00Z');
 
 async function contas() {
   return many('SELECT id, email, access_token, refresh_token, expires_at, last_scanned_at FROM public.nfe_email_accounts ORDER BY created_at').catch(() => []);
@@ -134,7 +136,8 @@ export async function sincronizarEmails() {
           if (jaVistos.size || novosEmails <= 3) {
             if (categoria === 'fiscal' || categoria === 'boleto') await evento('email', `E-mail ${categoria === 'fiscal' ? 'fiscal' : 'de cobrança'}: ${assunto.slice(0, 120)}`, { agente: 'contabilidade', detalhe: { id, conta: c.email } });
           }
-          for (const parte of xmls) {
+          const chegouEm = new Date(Number(msg.internalDate || Date.now()));
+          for (const parte of (chegouEm >= NF_INICIO ? xmls : [])) {
             try {
               const anexo = await gmail(tk, `/messages/${id}/attachments/${parte.body.attachmentId}`);
               const xml = Buffer.from(anexo.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf-8');
