@@ -1,4 +1,5 @@
 import './style.css';
+import { diag, nivel3D, definirNivel3D } from './diag.js';
 import * as THREE from 'three';
 import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo, statusEnvio } from './api.js';
 import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
@@ -218,6 +219,7 @@ function escreverQuadroDeposito(tex, est) {
 }
 
 async function estantes() {
+  if (!app.mundo) return;
   const lista = await api('/muller/produtos?ordenar=ranking&limite=200').catch(() => []);
   app.produtosEstante = lista;
   const { slots, ESTANTES } = app.mundo;
@@ -238,12 +240,17 @@ async function estantes() {
 }
 
 function aplicarEstado() {
-  if (!app.mundo) return;
-  kpis(); ticker(); telas();
-  app.coreo.aplicarEstado(app.estado.agentes);
-  app.expedicao.atualizar(app.estado.pedidos, prazoTexto);
-  app.estoque3d?.atualizar(app.estado.estoque || []);
-  app.receb?.atualizar(app.estado.nfes || []);
+  if (!app.estado || !app.paineis) return;
+  kpis(); ticker();
+  if (app.mundo) {
+    try {
+      telas();
+      app.coreo.aplicarEstado(app.estado.agentes);
+      app.expedicao.atualizar(app.estado.pedidos, prazoTexto);
+      app.estoque3d?.atualizar(app.estado.estoque || []);
+      app.receb?.atualizar(app.estado.nfes || []);
+    } catch (e) { diag('aplicarEstado', e); }
+  }
   app.paineis.atualizar();
 }
 
@@ -373,7 +380,10 @@ function loop() {
   let perdido = false; let longe = null;
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); perdido = true;
-    app.toast('O 3D foi pausado pelo navegador (pouca memória). Recarregando…', 'erro');
+    const prox = nivel3D() === 'normal' ? 'leve' : 'off';
+    diag('webglcontextlost', null, { nivel: nivel3D(), prox });
+    definirNivel3D(prox);
+    app.toast(prox === 'leve' ? 'O 3D ficou pesado para este aparelho. Recarregando no modo leve…' : 'Este aparelho não aguentou o 3D. Abrindo a versão sem 3D…', 'erro');
     setTimeout(() => location.reload(), 2500);
   });
   const frame = () => {
@@ -410,11 +420,11 @@ function conectarStream() {
     const ev = JSON.parse(m.data);
     if (ev.tipo === 'agente_estado') {
       const a = app.estado.agentes.find((x) => x.chave === ev.agente);
-      if (a) { a.status = ev.status; a.atividade = ev.atividade; app.coreo.aplicarEstado([a]); telas(); }
+      if (a) { a.status = ev.status; a.atividade = ev.atividade; if (app.mundo) { app.coreo.aplicarEstado([a]); telas(); } }
       return;
     }
     app.estado.eventos.unshift(ev); ticker();
-    app.coreo.evento(ev);
+    app.coreo?.evento(ev);
     if (['venda_ml', 'venda_radar'].includes(ev.tipo)) app.toast(`📦 ${ev.titulo}`);
     if (ev.tipo === 'proposta' && app.estado.usuario.papel === 'diretor') app.toast(`📄 ${ev.titulo}`);
     clearTimeout(pendente); pendente = setTimeout(() => app.recarregar().then(() => { if (ev.tipo.startsWith('muller')) estantes(); }), 1500);
@@ -428,27 +438,43 @@ async function iniciar() {
   app.estado = await api('/estado');
   document.querySelector('#u-nome').innerHTML = `${esc(app.estado.usuario.nome)} <small>Diretor</small>`;
   document.querySelector('#sair').onclick = async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); };
-  app.mundo = criarMundo(document.querySelector('#cena'));
-  app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
-  app.coreo = new Coreografia(app.personagens);
-  app.expedicao = new Expedicao(app.mundo.mundo, app.mundo.ZONAS, app.mundo.rotulo);
-  app.nicolle = new Nicolle(app.mundo.mundo);
-  app.expedicao.onNovaCaixa = (mesh, alvo) => app.nicolle.novaCaixa(mesh, alvo);
-  app.estoque3d = new Estoque(app.mundo.mundo, app.mundo.rotulo);
-  app.receb = new Recebimento(app.mundo.mundo, app.mundo.rotulo, () => app.paineis.abrir('notas'));
+  if (nivel3D() !== 'off') {
+    try {
+      app.mundo = criarMundo(document.querySelector('#cena'), nivel3D());
+      app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
+      app.coreo = new Coreografia(app.personagens);
+      app.expedicao = new Expedicao(app.mundo.mundo, app.mundo.ZONAS, app.mundo.rotulo);
+      app.nicolle = new Nicolle(app.mundo.mundo);
+      app.expedicao.onNovaCaixa = (mesh, alvo) => app.nicolle.novaCaixa(mesh, alvo);
+      app.estoque3d = new Estoque(app.mundo.mundo, app.mundo.rotulo);
+      app.receb = new Recebimento(app.mundo.mundo, app.mundo.rotulo, () => app.paineis.abrir('notas'));
+    } catch (e) {
+      diag('criarMundo', e);
+      app.mundo = null; app.personagens = []; app.coreo = null;
+      document.querySelector('#cena').innerHTML = '';
+    }
+  }
   app.paineis = new Paineis(app);
   aplicarEstado();
-  await estantes();
-  configurarInteracao();
-  loop();
-  irCamera('geral');
+  if (app.mundo) {
+    try {
+      await estantes();
+      configurarInteracao();
+      loop();
+      irCamera('geral');
+      const ri = app.mundo.renderer.info;
+      diag('3d_ok', null, { nivel: nivel3D(), tris: ri.render.triangles, calls: ri.render.calls, geos: ri.memory.geometries, texs: ri.memory.textures });
+    } catch (e) { diag('loop', e); }
+  } else {
+    sem3D();
+  }
   conectarStream();
   setInterval(() => app.recarregar().catch(() => {}), 30000);
   setInterval(() => estantes().catch(() => {}), 120000);
   document.querySelector('#carregando').classList.add('sai');
   setTimeout(() => document.querySelector('#carregando')?.remove(), 600);
 
-  document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => irCamera(b.dataset.cam); });
+  document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => app.mundo && irCamera(b.dataset.cam); });
   document.querySelectorAll('.aba-btn').forEach((b) => { b.onclick = () => (app.paineis.aba === b.dataset.aba ? app.paineis.fechar() : app.paineis.abrir(b.dataset.aba)); });
   const ocultar = () => { document.body.classList.toggle('sem-dados'); document.querySelector('#ocultar').classList.toggle('ativo'); };
   document.querySelector('#ocultar').onclick = ocultar;
@@ -459,7 +485,7 @@ async function iniciar() {
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     const cams = Object.keys(CAMERAS);
-    if (/^[1-6]$/.test(e.key)) irCamera(cams[Number(e.key) - 1]);
+    if (app.mundo && /^[1-6]$/.test(e.key)) irCamera(cams[Number(e.key) - 1]);
     if (e.key.toLowerCase() === 'h') ocultar();
     if (e.key === 'Escape') { app.paineis.fechar(); ajuda.classList.add('oculto'); }
   });
@@ -468,4 +494,12 @@ async function iniciar() {
   }
 }
 
-iniciar();
+function sem3D() {
+  document.body.classList.add('modo-2d');
+  const c = document.querySelector('#cena');
+  c.innerHTML = `<div class="aviso-2d"><b>Versão sem 3D</b><p>Este aparelho não conseguiu abrir o escritório 3D, então a Sede abriu na versão leve. Tudo funciona pelas abas: aprovações, chat, notas, estoque e pedidos.</p><button class="btn">Tentar o 3D de novo</button></div>`;
+  c.querySelector('button').onclick = () => { definirNivel3D('leve'); location.reload(); };
+  setTimeout(() => app.paineis.abrir('pedidos'), 300);
+}
+
+iniciar().catch((e) => { diag('iniciar', e); document.querySelector('#carregando')?.remove(); });

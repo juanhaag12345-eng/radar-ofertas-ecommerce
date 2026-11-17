@@ -71,6 +71,12 @@ app.post('/api/auth/cadastro', wrap(async (req, res) => {
   res.json(u);
 }));
 
+let diagCont = 0; setInterval(() => { diagCont = 0; }, 60000);
+app.post('/api/diag', (req, res) => {
+  if (++diagCont <= 40) console.log('[diag]', JSON.stringify(req.body || {}).slice(0, 3000));
+  res.json({ ok: true });
+});
+
 app.post('/api/auth/login', wrap(async (req, res) => {
   const { email, senha } = req.body || {};
   const u = await one('SELECT * FROM sede.usuarios WHERE lower(email)=lower($1)', [email || '']);

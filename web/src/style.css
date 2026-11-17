@@ -340,3 +340,10 @@ body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
   .balao { font-size: 11px; max-width: 160px; }
   .ajuda > div { margin: 16px; padding: 18px; font-size: 14px; }
 }
+
+/* ---------- versão sem 3D ---------- */
+body.modo-2d #cena { display: flex; align-items: flex-start; justify-content: center; padding: 130px 16px 0; background: radial-gradient(circle at 50% 20%, #1c2330, #0e1116); }
+.aviso-2d { max-width: 420px; background: #161b24; border: 1px solid #2a3240; border-radius: 14px; padding: 16px 18px; color: #cbd5e1; font-size: 14px; }
+.aviso-2d b { color: #ffe600; font-size: 15px; }
+.aviso-2d p { margin: 8px 0 12px; line-height: 1.45; }
+body.modo-2d [data-cam] { display: none; }
