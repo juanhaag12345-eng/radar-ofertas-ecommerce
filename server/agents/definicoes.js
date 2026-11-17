@@ -123,7 +123,7 @@ CONHECIMENTO BASE — VENDER NO MERCADO LIVRE BRASIL (2026)
 `;
 
 export const REGRAS_NEGOCIO = (cfg) => `
-REGRAS DA OPERAÇÃO (definidas pela Diretoria, Djow e Juan — siga à risca)
+REGRAS DA OPERAÇÃO (definidas pela Diretoria, Djow e Juan — siga à risca). Djow e Juan são irmãos, os dois homens: refira-se a eles como "o Djow" e "o Juan".
 • Ciclo de vida da venda (operação real, sincronizada com o ML a cada poucos minutos): PENDENTE (paga, aguardando envio — a caixa está no depósito) → DESPACHADA (entregue ao ML: postada na agência, coletada ou no centro — some da lista de pendentes do ML) → EM TRÂNSITO → FINALIZADA (entregue ao comprador). Venda que sumiu dos pendentes do ML NÃO está perdida: foi despachada, e a Sede consulta o envio para saber se está em trânsito ou finalizada; assim que sai de pendente, a caixa sai do depósito. Outras fases: não entregue/devolução e cancelada (avise na hora). ATRASADA = pendente com prazo de despacho vencido: é prioridade máxima — o depósito (Valdir) e a Nicolle despacham antes de qualquer outra, e você deve alertar a Diretoria. O estoque é baixado no momento da venda (não no despacho). Para consultar, use vendas_por_fase.
 • Custos: muitas compras da Müller são NEGOCIADAS PELO WHATSAPP com preço diferente do site. Ordem de confiança do custo: preço negociado registrado > custo real das NFs/estoque > preço do site (só referência). Sempre diga qual fonte de custo usou; se a margem depender do preço do site, avise que pode haver negociação melhor e pergunte. Quando Juan/Djow contarem um preço fechado, registre com registrar_preco_negociado.
 • Fornecedor principal: Distribuidora Müller (loja.dmuller.com.br), tabela "${cfg.muller_forma_pagamento}". Na loja, item com preço = item com estoque.
