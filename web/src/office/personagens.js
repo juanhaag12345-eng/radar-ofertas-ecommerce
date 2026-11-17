@@ -51,10 +51,12 @@ export class Personagem {
     this.tag.element.dataset.status = d.status || 'ocioso';
   }
 
-  falar(texto, ms = 6000) {
+  falar(texto, ms = 6000, { longo = false } = {}) {
     if (!texto) return;
     const el = this.balao.element;
-    el.textContent = texto.length > 90 ? texto.slice(0, 88) + '…' : texto;
+    const max = longo ? 220 : 90;
+    el.classList.toggle('conversa', longo);
+    el.textContent = texto.length > max ? texto.slice(0, max - 2) + '…' : texto;
     this.balao.visible = true;
     clearTimeout(this._balao);
     this._balao = setTimeout(() => { this.balao.visible = false; }, ms);
@@ -169,6 +171,27 @@ export class Coreografia {
         }
       },
     });
+  }
+
+  // Reunião entre agentes: todos vão para a sala e ficam até acabar
+  reuniaoInicio(lista) {
+    for (const k of lista) {
+      const p = this.get(k); if (!p) continue;
+      p._roteiro = true; p._emReuniao = true;
+      p.irPara('reuniao');
+    }
+  }
+  reuniaoFala(k, texto) {
+    const p = this.get(k); if (!p) return;
+    if (!p._emReuniao) { p._roteiro = true; p._emReuniao = true; p.irPara('reuniao'); }
+    p.falar(texto, Math.min(14000, 4000 + texto.length * 45), { longo: true });
+  }
+  reuniaoFim(lista) {
+    for (const k of lista || []) {
+      const p = this.get(k); if (!p) continue;
+      p._emReuniao = false;
+      setTimeout(() => p.irPara('mesa', { depois: () => { p._roteiro = false; } }), 2500);
+    }
   }
 
   evento(ev) {

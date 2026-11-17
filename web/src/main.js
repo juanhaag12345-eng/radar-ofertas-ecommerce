@@ -81,6 +81,7 @@ function casca() {
     <nav class="abas">
       <button class="aba-btn" data-aba="aprovacoes">✅<span>Aprovações</span><i id="badge-aprov"></i></button>
       <button class="aba-btn" data-aba="chat">💬<span>Conversar</span></button>
+      <button class="aba-btn" data-aba="conversas">🗣️<span>Reuniões</span></button>
       <button class="aba-btn" data-aba="notas">🧾<span>Notas/Fiscal</span><i id="badge-nf"></i></button>
       <button class="aba-btn" data-aba="estoque">🗃️<span>Estoque</span></button>
       <button class="aba-btn" data-aba="pedidos">📦<span>Expedição</span><i id="badge-ped"></i></button>
@@ -457,11 +458,44 @@ function loop() {
   frame();
 }
 
+// ---------------- Caixa de diálogo da reunião ao vivo ----------------
+function conversaAoVivo(ev) {
+  let box = document.querySelector('#reuniao-vivo');
+  const ag = (k) => app.estado.agentes.find((a) => a.chave === k);
+  if (ev.tipo === 'conversa_inicio') {
+    app.coreo?.reuniaoInicio(ev.participantes);
+    if (!box) { box = document.createElement('div'); box.id = 'reuniao-vivo'; document.body.appendChild(box); }
+    box.innerHTML = `<header><span class="ponto"></span><b>Reunião ao vivo</b><small>${esc(ev.titulo || '')}</small><button title="Minimizar">–</button></header><div class="linhas"></div>`;
+    box.classList.remove('min', 'sai');
+    box.querySelector('header button').onclick = (e) => { e.stopPropagation(); box.classList.toggle('min'); };
+    box.onclick = () => app.paineis.abrir('conversas');
+    app.toast(`🗣️ Reunião começou: ${ev.titulo}`);
+  } else if (ev.tipo === 'conversa_fala') {
+    app.coreo?.reuniaoFala(ev.agente, ev.texto);
+    if (box) {
+      const a = ag(ev.agente);
+      const l = box.querySelector('.linhas');
+      l.insertAdjacentHTML('beforeend', `<div class="linha"><span class="avatar" style="--c:${a?.cor || '#f97316'};width:22px;height:22px">${esc((a?.nome || '?')[0])}</span><p><b style="color:${a?.cor || '#fff'}">${esc(a?.nome || ev.agente)}:</b> ${esc(ev.texto)}</p></div>`);
+      while (l.children.length > 3) l.firstElementChild.remove();
+    }
+    app.paineis?.falaAoVivo(ev);
+  } else if (ev.tipo === 'conversa_fim') {
+    app.coreo?.reuniaoFim(ev.participantes);
+    if (box) {
+      box.querySelector('.linhas').insertAdjacentHTML('beforeend', `<div class="linha fim"><p>${ev.erro ? `Reunião interrompida: ${esc(ev.erro)}` : `✅ Reunião encerrada${ev.ideias ? ` · ${ev.ideias} ideia(s) enviada(s) para Aprovações` : ''}`}</p></div>`);
+      setTimeout(() => { box.classList.add('sai'); setTimeout(() => box.remove(), 600); }, 9000);
+    }
+    if (app.paineis?.aba === 'conversas') app.paineis.renderConversas();
+    app.recarregar().catch(() => {});
+  }
+}
+
 function conectarStream() {
   let pendente = null;
   const es = new EventSource('/api/stream');
   es.onmessage = (m) => {
     const ev = JSON.parse(m.data);
+    if (ev.tipo === 'conversa_inicio' || ev.tipo === 'conversa_fala' || ev.tipo === 'conversa_fim') { conversaAoVivo(ev); return; }
     if (ev.tipo === 'agente_estado') {
       const a = app.estado.agentes.find((x) => x.chave === ev.agente);
       if (a) { a.status = ev.status; a.atividade = ev.atividade; if (app.mundo) { app.coreo.aplicarEstado([a]); telas(); } }

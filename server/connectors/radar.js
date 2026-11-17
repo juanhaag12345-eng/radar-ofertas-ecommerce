@@ -80,6 +80,13 @@ export async function sincronizarPedidosRadar() {
       [id, p.numero, p.status, aguardando, p.valor_total, itens ? JSON.stringify(itens) : antigo?.itens ? JSON.stringify(antigo.itens) : null,
         p.cliente_nome, destino, `${p.forma_pagamento || ''}`, p.criado_em]
     );
+    {
+      const st = String(p.status || '').toLowerCase();
+      const fase = aguardando ? 'pendente' : /cancel|estorn|recus/.test(st) ? 'cancelada' : /entreg|conclu|finaliz/.test(st) ? 'finalizada' : /pend|aguard|pagamento/.test(st) ? 'aguardando_pagamento' : 'em_transito';
+      await q(`UPDATE sede.pedidos SET fase=$2, fase_em=CASE WHEN fase IS DISTINCT FROM $2 THEN now() ELSE fase_em END,
+        despachado_em=COALESCE(despachado_em, CASE WHEN $2 IN ('em_transito','finalizada') THEN now() END),
+        entregue_em=COALESCE(entregue_em, CASE WHEN $2='finalizada' THEN now() END) WHERE id=$1`, [id, fase]);
+    }
     if (aguardando && !conhecidos.has(id) && conhecidos.size) {
       await evento('venda_radar', `Novo pedido no Radar Ofertas #${p.numero} — R$ ${Number(p.valor_total).toFixed(2)}`, { agente: 'agente_site', detalhe: { id } });
     }

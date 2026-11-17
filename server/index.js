@@ -1,3 +1,5 @@
+import { vendasPorFase } from './vendas.js';
+import { iniciarConversa, listarConversas, TEMAS, conversaAtiva } from './agents/conversas.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -194,6 +196,22 @@ app.post('/api/nfes/:id/analisar', autenticar, wrap(async (req, res) => {
 }));
 
 // ---------------- Estoque ----------------
+// ---------------- Conversas entre agentes ----------------
+app.get('/api/conversas', autenticar, wrap(async (req, res) => {
+  res.json({ ao_vivo: conversaAtiva(), temas: Object.fromEntries(Object.entries(TEMAS).map(([k, t]) => [k, t.nome])), conversas: await listarConversas(Number(req.query.limite) || 30) });
+}));
+app.post('/api/conversas', autenticar, wrap(async (req, res) => {
+  if (conversaAtiva()) return res.status(409).json({ erro: 'Já tem uma reunião acontecendo agora.' });
+  if (!(await iaDisponivel())) return res.status(400).json({ erro: 'Conecte a IA (Conexões → Anthropic) para os agentes conversarem.' });
+  iniciarConversa({ tema: req.body?.tema, pauta: req.body?.pauta, origem: req.usuario.nome }).catch((e) => console.error('[conversa]', e.message));
+  res.json({ ok: true });
+}));
+
+// ---------------- Vendas por fase (pendentes, atrasadas, em trânsito, finalizadas…) ----------------
+app.get('/api/pedidos', autenticar, wrap(async (req, res) => {
+  res.json(await vendasPorFase({ fase: req.query.fase, dias: Number(req.query.dias) || 30, busca: req.query.q }));
+}));
+
 app.get('/api/estoque', autenticar, wrap(async (req, res) => {
   const [produtos, movimentos, vinculos] = await Promise.all([
     resumoEstoque(),
@@ -453,6 +471,15 @@ async function iniciarRotinas() {
   }, 60, 20000);
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
   agendar('email', sincronizarEmails, 5, 15000);
+  agendar('conversas', async () => {
+    const c = await getConfig();
+    if (!c.conversas_ativas || conversaAtiva() || !(await iaDisponivel())) return;
+    const ult = await one(`SELECT max(criado_em) m FROM sede.conversas`);
+    if (ult?.m && Date.now() - new Date(ult.m).getTime() < (c.intervalo_conversas_min || 60) * 60000) return;
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false }));
+    if (h < 7 || h >= 23) return; // de madrugada a equipe descansa (economiza IA)
+    await iniciarConversa({ origem: 'agendada' });
+  }, 10, 120000);
   agendar('agentes', async () => {
     const c = await getConfig();
     if (!c.agentes_autonomos || !(await iaDisponivel())) return;

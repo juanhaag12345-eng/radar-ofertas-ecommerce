@@ -108,6 +108,45 @@ export async function listarContas() {
 const ENVIO_PENDENTE = new Set(['pending', 'handling', 'ready_to_ship']); // pending:buffered = etiqueta liberada só amanhã (o ML mostra como 'para amanhã')
 const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list_for_shipment', 'cost_exceeded', 'under_review']);
 
+// Ciclo de vida da venda (igual ao painel do ML): pendente → despachada (entregue ao ML) → em trânsito → finalizada
+export function faseEnvio({ st, sub, logistica, pago, cancelado }) {
+  if (cancelado || st === 'cancelled') return 'cancelada';
+  if (st === 'delivered') return 'finalizada';
+  if (st === 'not_delivered') return 'nao_entregue';
+  if (logistica === 'fulfillment') return 'full';
+  if (st === 'shipped') return 'em_transito';
+  if (ENVIO_PENDENTE.has(st) && JA_ENTREGUE_AO_ML.has(sub)) return 'despachada';
+  if (!pago) return 'aguardando_pagamento';
+  if (ENVIO_PENDENTE.has(st)) return 'pendente';
+  return st ? 'em_transito' : 'pendente';
+}
+const FASE_TXT = { despachada: 'despachada (entregue ao ML)', em_transito: 'em trânsito', finalizada: 'finalizada (entregue ao comprador)', nao_entregue: 'não entregue', cancelada: 'cancelada' };
+
+function datasEnvio(envio) {
+  const h = envio?.status_history || {};
+  return {
+    despachado: h.date_shipped || h.date_handling_finished || null,
+    entregue: h.date_delivered || null,
+  };
+}
+
+// Registra mudança de fase e avisa os agentes (a caixa sai do depósito na hora)
+async function registrarFase(id, fase, antiga, envio, resumo) {
+  const d = datasEnvio(envio);
+  await q(`UPDATE sede.pedidos SET fase=$2, fase_em=CASE WHEN fase IS DISTINCT FROM $2 THEN now() ELSE fase_em END,
+             despachado_em=COALESCE(despachado_em, $3::timestamptz, CASE WHEN $2 IN ('despachada','em_transito','finalizada') THEN now() END),
+             entregue_em=COALESCE(entregue_em, $4::timestamptz, CASE WHEN $2='finalizada' THEN now() END)
+           WHERE id=$1`, [id, fase, d.despachado, d.entregue]);
+  if (!antiga || antiga === fase) return;
+  if (['pendente'].includes(antiga) && ['despachada', 'em_transito', 'finalizada'].includes(fase)) {
+    await evento('envio_despachado', `Envio despachado: ${resumo} — agora ${FASE_TXT[fase]}`, { agente: 'deposito', detalhe: { id, fase } });
+  } else if (fase === 'finalizada') {
+    await evento('venda_finalizada', `Venda finalizada (entregue): ${resumo}`, { agente: 'especialista_ml', detalhe: { id } });
+  } else if (fase === 'nao_entregue' || (fase === 'cancelada' && antiga !== 'aguardando_pagamento')) {
+    await evento('envio_problema', `Atenção: venda ${FASE_TXT[fase]} — ${resumo}`, { agente: 'especialista_ml', detalhe: { id, fase } });
+  }
+}
+
 async function emLotes(lista, n, fn) {
   const out = [];
   for (let i = 0; i < lista.length; i += n) out.push(...(await Promise.all(lista.slice(i, i + n).map(fn))));
@@ -124,6 +163,7 @@ export async function sincronizarPedidosML() {
     if (!r.results?.length || offset + 50 >= (r.paging?.total || 0)) break;
   }
   const conhecidosAguardando = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).map((r) => r.id));
+  const fasesAntigas = new Map((await many(`SELECT id, fase FROM sede.pedidos WHERE canal='ml'`)).map((r) => [r.id, r.fase]));
 
   // Agrupa por ENVIO (um pacote com vários pedidos = 1 entrega, igual ao ML)
   const grupos = new Map();
@@ -162,14 +202,41 @@ export async function sincronizarPedidosML() {
         total, JSON.stringify(itens), o.buyer?.nickname || null, destino, logistica, prazo, o.date_created,
         { pedidos: ords.map((x) => x.id), shipping_id: o.shipping?.id }]
     );
+    const resumo = `#${o.pack_id || o.id} ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 110)}`;
+    const fase = faseEnvio({ st, sub, logistica, pago, cancelado: status === 'cancelled' });
+    await registrarFase(id, fase, fasesAntigas.get(id), envio, resumo);
     if (aguardando && !conhecidosAguardando.has(id) && conhecidosAguardando.size) {
       novosAguardando++;
       await evento('venda_ml', `Nova venda ML (${conta.apelido}): ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 140)}`, { agente: 'especialista_ml', detalhe: { id, total } });
     }
   });
   // tudo que estava aguardando e não apareceu agora (formato antigo, fora da janela, já resolvido) sai da expedição
-  const sobras = [...conhecidosAguardando].filter((id) => !vistos.has(id));
-  if (sobras.length) await q(`UPDATE sede.pedidos SET aguardando_envio=false WHERE id = ANY($1)`, [sobras]);
+  // Venda que "sumiu" da lista de pendentes: consulta o envio direto no ML para saber a fase real
+  // (despachada / em trânsito / finalizada). Se não der para consultar, considera despachada.
+  const sobras = (await many(`SELECT id, fase, raw, numero, itens FROM sede.pedidos WHERE canal='ml' AND (aguardando_envio OR fase IN ('pendente','despachada','em_transito')) AND NOT (id = ANY($1))`, [[...vistos]]));
+  await emLotes(sobras, 6, async (p) => {
+    const shipId = p.raw?.shipping_id || (p.id.startsWith('ml:ship:') ? p.id.slice(8) : null);
+    const envio = shipId ? await mlApi(`/shipments/${shipId}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
+    const resumo = `#${p.numero} ${(p.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 110)}`;
+    let fase;
+    if (envio) {
+      const logistica = envio.logistic?.type || envio.logistic_type || null;
+      fase = faseEnvio({ st: envio.status, sub: envio.substatus, logistica, pago: true });
+      await q(`UPDATE sede.pedidos SET status_envio=$2, aguardando_envio=$3, atualizado_em=now() WHERE id=$1`,
+        [p.id, `${envio.status}${envio.substatus ? ':' + envio.substatus : ''}`, fase === 'pendente']);
+    } else {
+      fase = p.fase === 'pendente' || !p.fase ? 'despachada' : p.fase;
+      await q(`UPDATE sede.pedidos SET aguardando_envio=false, atualizado_em=now() WHERE id=$1`, [p.id]);
+    }
+    await registrarFase(p.id, fase, p.fase || 'pendente', envio, resumo);
+  });
+  // Atrasadas: pendentes com o prazo de despacho vencido — alerta o depósito uma vez
+  const atrasadas = await many(`SELECT id, numero, itens, prazo_despacho FROM sede.pedidos
+    WHERE canal='ml' AND aguardando_envio AND prazo_despacho < now() AND NOT alerta_atraso`);
+  for (const a of atrasadas) {
+    await q(`UPDATE sede.pedidos SET alerta_atraso=true WHERE id=$1`, [a.id]);
+    await evento('envio_atrasado', `ATRASADA: despachar já #${a.numero} — ${(a.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 100)}`, { agente: 'deposito', detalhe: { id: a.id } });
+  }
   const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).n;
   console.log('[pedidos-ml] envios por status:', JSON.stringify(contagem), '→ aguardando envio:', total);
   await statusConexao('ml', 'conectado', `${conta.apelido}${conta.nickname ? ` (${conta.nickname})` : ''} · ${total} envios para despachar · ${pedidos.length} pedidos em 20 dias`);

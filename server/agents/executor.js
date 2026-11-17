@@ -5,7 +5,7 @@ import { publicarAnuncioML, alterarPrecoML } from '../connectors/ml.js';
 import { incluirProdutoRadar, atualizarPrecoRadar } from '../connectors/radar.js';
 import { produtoMuller } from '../connectors/muller.js';
 
-const EXECUTOR = { publicar_ml: 'publicador', ajustar_preco_ml: 'publicador', incluir_site: 'agente_site', atualizar_site: 'agente_site', compra_muller: 'gestor', outra: 'gestor' };
+const EXECUTOR = { publicar_ml: 'publicador', ajustar_preco_ml: 'publicador', incluir_site: 'agente_site', atualizar_site: 'agente_site', compra_muller: 'gestor', ideia: 'gestor', outra: 'gestor' };
 
 export async function decidir(id, { aprovar, motivo, usuario }) {
   if (usuario.papel !== 'diretor') throw new Error('Só a Diretoria pode aprovar ou recusar propostas.');
@@ -50,6 +50,10 @@ export async function executar(id) {
       resultado = await incluirProdutoRadar(d.produto_radar);
     } else if (p.tipo === 'atualizar_site') {
       resultado = await atualizarPrecoRadar(d.produto_radar_id, d.preco);
+    } else if (p.tipo === 'ideia') {
+      // Ideia aprovada vira diretriz para toda a equipe seguir e desdobrar em ações/propostas
+      await q('INSERT INTO sede.ensinamentos (agente, texto) VALUES ($1,$2)', ['todos', `DIRETRIZ APROVADA pela Diretoria (ideia de reunião): ${p.titulo.replace(/^💡\s*/, '')} — ${(p.resumo || '').split('\n')[0].slice(0, 400)}. Coloquem em prática e tragam as propostas concretas (preços, anúncios, compras) para aprovação.`]);
+      resultado = { registrado: true, observacao: 'Ideia aprovada: virou diretriz para todos os agentes, que vão trazer as ações concretas para aprovação.' };
     } else {
       resultado = { registrado: true, observacao: 'Aprovação registrada. Compras e ações manuais seguem fora do sistema por enquanto.' };
     }

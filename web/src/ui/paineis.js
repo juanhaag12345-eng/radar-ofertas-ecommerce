@@ -2,7 +2,7 @@ import { api, brl, pct, esc, md, tempoRelativo, dataHora, hora, prazoTexto } fro
 
 const TIPOS = {
   publicar_ml: ['Novo anúncio ML', '#ffe600'], ajustar_preco_ml: ['Preço ML', '#fde68a'], incluir_site: ['Incluir no site', '#22d3ee'],
-  atualizar_site: ['Preço no site', '#a5f3fc'], compra_muller: ['Compra Müller', '#fb923c'], outra: ['Outra', '#cbd5e1'],
+  atualizar_site: ['Preço no site', '#a5f3fc'], compra_muller: ['Compra Müller', '#fb923c'], ideia: ['Ideia de reunião', '#a78bfa'], outra: ['Outra', '#cbd5e1'],
 };
 const STATUS = { pendente: 'Aguardando decisão', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', erro: 'Erro na execução' };
 
@@ -33,13 +33,13 @@ export class Paineis {
     this.render();
   }
   fechar() { this.el.classList.remove('aberta'); document.body.classList.remove('gaveta-aberta'); this.aba = null; document.querySelectorAll('.aba-btn').forEach((b) => b.classList.remove('ativo')); }
-  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque'].includes(this.aba)) this.render(); }
+  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque', 'conversas'].includes(this.aba)) this.render(); }
 
   render() {
     const fn = {
       aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
       muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
-      regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(),
+      regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(), conversas: () => this.renderConversas(),
     }[this.aba];
     fn?.();
   }
@@ -450,18 +450,59 @@ export class Paineis {
 
   // ---------------- Pedidos ----------------
   renderPedidos() {
-    const lista = this.estado.pedidos;
-    this.titulo.innerHTML = `Expedição <span class="pill">${lista.length} aguardando</span>`;
-    const cardNicolle = `<div class="nicolle-card"><img class="foto" src="/api/rosto/nicolle?v=${Date.now()}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'avatar',textContent:'N',style:'--c:#ffe600;width:56px;height:56px'}))"/>
+    const filtro = this.filtroVendas || 'pendente';
+    const FILTROS = [['pendente', '📦 Pendentes'], ['atrasada', '⏰ Atrasadas'], ['transito', '🚚 Em trânsito'], ['finalizada', '✅ Finalizadas'], ['problema', '⚠️ Canceladas/devolução'], ['todas', 'Todas']];
+    const FASE = { atrasada: ['Atrasada', '#ef4444'], pendente: ['Pendente', '#f59e0b'], despachada: ['Despachada', '#38bdf8'], em_transito: ['Em trânsito', '#60a5fa'], finalizada: ['Finalizada', '#22c55e'], nao_entregue: ['Não entregue', '#f97316'], cancelada: ['Cancelada', '#94a3b8'], aguardando_pagamento: ['Aguard. pagamento', '#a78bfa'], full: ['Full', '#facc15'] };
+    const pendentes = this.estado.pedidos;
+    const nAtras = pendentes.filter((p) => p.prazo_despacho && new Date(p.prazo_despacho) < new Date()).length;
+    this.titulo.innerHTML = `Expedição <span class="pill">${pendentes.length} aguardando</span>${nAtras ? ` <span class="pill neg">${nAtras} atrasada${nAtras > 1 ? 's' : ''}</span>` : ''}`;
+    const cardNicolle = `<div class="nicolle-card"><img class="foto" src="/api/rosto/nicolle?v=${this._fotoV || (this._fotoV = Date.now())}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'avatar',textContent:'N',style:'--c:#ffe600;width:56px;height:56px'}))"/>
       <div><b>Nicolle</b><small>Embalagem · Expedição</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
-    this.corpo.innerHTML = cardNicolle + (lista.length ? lista.map((p) => {
+    const chips = `<div class="chips-fase">${FILTROS.map(([k, t]) => `<button class="chip ${k === filtro ? 'ativo' : ''}" data-f="${k}">${t}${this._contFases && this._contFases[k] != null ? ` <b>${this._contFases[k]}</b>` : k === 'pendente' ? ` <b>${pendentes.length}</b>` : k === 'atrasada' && nAtras ? ` <b>${nAtras}</b>` : ''}</button>`).join('')}</div>
+      ${filtro !== 'pendente' ? `<input class="busca-vendas" placeholder="Buscar nº do pedido, comprador ou produto" value="${esc(this._buscaVendas || '')}"/>` : ''}`;
+    const card = (p) => {
+      const fase = p.fase || (p.prazo_despacho && new Date(p.prazo_despacho) < new Date() ? 'atrasada' : 'pendente');
+      const [ft, fc] = FASE[fase] || [fase, '#94a3b8'];
       const pz = prazoTexto(p.prazo_despacho);
-      return `<div class="pedido nivel-${pz.nivel}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : 'Radar'}</span><b>#${esc(p.numero)}</b><span class="prazo">${pz.txt}</span></header>
+      const aberto = ['pendente', 'atrasada'].includes(fase);
+      return `<div class="pedido ${aberto ? `nivel-${pz.nivel}` : ''} fase-${fase}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : 'Radar'}</span><b>#${esc(p.numero)}</b>
+        <span class="tag" style="--c:${fc}">${ft}</span>${aberto ? `<span class="prazo">${pz.txt}</span>` : ''}</header>
         <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
-        <small data-v>${brl(p.total)} · emitido ${dataHora(p.emitido_em)} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
-    }).join('') : '<div class="vazio">Nenhuma venda aguardando envio. 🎉</div>');
-    this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
-    this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
+        <small data-v>${brl(p.total)} · venda ${dataHora(p.emitido_em)}${p.despachado_em ? ` · despachada ${dataHora(p.despachado_em)}` : ''}${p.entregue_em ? ` · entregue ${dataHora(p.entregue_em)}` : ''} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
+    };
+    const pintar = (lista, extra = '') => {
+      this.corpo.innerHTML = cardNicolle + chips + extra + (lista.length ? lista.map(card).join('') : `<div class="vazio">${filtro === 'pendente' ? 'Nenhuma venda aguardando envio. 🎉' : filtro === 'atrasada' ? 'Nenhuma venda atrasada. 👏' : 'Nenhuma venda nessa fase nos últimos 30 dias.'}</div>`);
+      this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
+      this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this._fotoV = Date.now(); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
+      this.corpo.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { this.filtroVendas = b.dataset.f; this.renderPedidos(); }; });
+      const busca = this.corpo.querySelector('.busca-vendas');
+      if (busca) busca.onchange = () => { this._buscaVendas = busca.value.trim(); this.renderPedidos(); };
+    };
+    if (filtro === 'pendente') {
+      const ord = [...pendentes].sort((a, b) => new Date(a.prazo_despacho || 8e15) - new Date(b.prazo_despacho || 8e15));
+      pintar(ord);
+      if (!this._contFases) this.carregarFases();
+      return;
+    }
+    pintar([], '<div class="vazio">Carregando…</div>');
+    const fase = filtro === 'problema' ? 'todas' : filtro;
+    api(`/pedidos?fase=${fase}&dias=30${this._buscaVendas ? `&q=${encodeURIComponent(this._buscaVendas)}` : ''}`).then((r) => {
+      this.guardarContagem(r.contagem);
+      if (this.aba !== 'pedidos' || (this.filtroVendas || 'pendente') !== filtro) return;
+      let lista = r.vendas;
+      if (filtro === 'problema') lista = lista.filter((v) => ['cancelada', 'nao_entregue'].includes(v.fase));
+      const tot = lista.reduce((a, v) => a + Number(v.total || 0), 0);
+      pintar(lista, `<p class="meta">${lista.length} venda${lista.length === 1 ? '' : 's'} · ${brl(tot)} · últimos 30 dias</p>`);
+    }).catch((e) => pintar([], `<div class="vazio neg">${esc(e.message)}</div>`));
+  }
+
+  guardarContagem(c) {
+    const n = (k) => c[k]?.n || 0;
+    this._contFases = { pendente: n('pendente') + n('atrasada'), atrasada: n('atrasada'), transito: n('despachada') + n('em_transito'), finalizada: n('finalizada'), problema: n('cancelada') + n('nao_entregue') };
+  }
+
+  carregarFases() {
+    api('/pedidos?fase=atrasada&dias=30').then((r) => { this.guardarContagem(r.contagem); if (this.aba === 'pedidos' && (this.filtroVendas || 'pendente') === 'pendente') this.renderPedidos(); }).catch(() => {});
   }
 
   recortarRosto(arquivo) {
@@ -498,6 +539,45 @@ export class Paineis {
         this.app.nicolle?.carregarRosto(); this.app.toast('Rosto da Nicolle atualizado!'); fechar(); this.renderPedidos();
       } catch (err) { this.app.toast(err.message, 'erro'); }
     };
+  }
+
+  // ---------------- Reuniões (conversas entre agentes) ----------------
+  async renderConversas() {
+    this.titulo.innerHTML = 'Reuniões da equipe <span class="pill">carregando…</span>';
+    let r;
+    try { r = await api('/conversas?limite=25'); } catch (e) { this.corpo.innerHTML = `<div class="vazio neg">${esc(e.message)}</div>`; return; }
+    if (this.aba !== 'conversas') return;
+    this._conversas = r.conversas;
+    const vivo = r.conversas.find((c) => c.status === 'ao_vivo');
+    this.titulo.innerHTML = `Reuniões da equipe ${vivo ? '<span class="pill vivo">● ao vivo</span>' : `<span class="pill">${r.conversas.length}</span>`}`;
+    const nome = (k) => this.agente(k)?.nome || k;
+    const fala = (f) => `<div class="fala">${this.avatar(f.agente, 26)}<div><b style="color:${this.agente(f.agente)?.cor || '#fff'}">${esc(nome(f.agente))}</b> <small>${hora(f.em)}</small><p>${esc(f.texto)}</p></div></div>`;
+    const conv = (c, aberta) => `<details class="conversa ${c.status}" data-id="${c.id}" ${aberta ? 'open' : ''}>
+      <summary><div class="rostos">${c.participantes.map((k) => this.avatar(k, 24)).join('')}</div>
+        <div><b>${esc(c.titulo || c.tema)}</b><small>${c.status === 'ao_vivo' ? '● acontecendo agora' : dataHora(c.criado_em)} · ${c.participantes.map(nome).join(', ')}</small></div></summary>
+      <div class="falas">${(c.falas || []).map(fala).join('') || '<p class="meta">Começando…</p>'}</div>
+      ${c.resumo ? `<div class="ata"><b>Ata:</b> ${esc(c.resumo)}</div>` : ''}
+      ${(c.ideias || []).length ? `<ul class="ideias">${c.ideias.map((i) => `<li>${i.importante ? '💡' : '•'} <b>${esc(i.titulo)}</b> — ${esc(i.descricao || '')}${i.proposta_id ? ' <span class="tag" style="--c:#a78bfa">enviada para Aprovações</span>' : ''}</li>`).join('')}</ul>` : ''}
+    </details>`;
+    this.corpo.innerHTML = `<div class="puxar-reuniao"><select>${Object.entries(r.temas).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+        <button class="btn laranja" ${vivo ? 'disabled' : ''}>${vivo ? 'Reunião em andamento' : '🗣️ Puxar reunião agora'}</button></div>
+      <p class="meta">A equipe se reúne sozinha a cada hora (das 7h às 23h) para achar formas de vender mais, aumentar a margem e evitar riscos jurídicos. Ideias importantes chegam em <b>Aprovações</b>.</p>
+      ${r.conversas.length ? r.conversas.map((c, i) => conv(c, i === 0)).join('') : '<div class="vazio">Nenhuma reunião ainda. Puxe a primeira acima.</div>'}`;
+    const btn = this.corpo.querySelector('.puxar-reuniao button');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { await api('/conversas', { method: 'POST', body: { tema: this.corpo.querySelector('.puxar-reuniao select').value } }); this.app.toast('Chamando a equipe para a sala de reunião…'); setTimeout(() => this.aba === 'conversas' && this.renderConversas(), 2500); } catch (e) { this.app.toast(e.message, 'erro'); btn.disabled = false; }
+    };
+  }
+
+  // fala ao vivo chegando pelo stream
+  falaAoVivo(ev) {
+    if (this.aba !== 'conversas') return;
+    const box = this.corpo.querySelector(`.conversa[data-id="${ev.conversa_id}"] .falas`);
+    if (!box) { this.renderConversas(); return; }
+    box.querySelector('.meta')?.remove();
+    box.insertAdjacentHTML('beforeend', `<div class="fala nova">${this.avatar(ev.agente, 26)}<div><b style="color:${this.agente(ev.agente)?.cor || '#fff'}">${esc(this.agente(ev.agente)?.nome || ev.agente)}</b> <small>${hora(ev.criado_em)}</small><p>${esc(ev.texto)}</p></div></div>`);
+    box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   renderEventos() {

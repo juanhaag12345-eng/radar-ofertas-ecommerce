@@ -84,6 +84,8 @@ export const CONFIG_PADRAO = {
   agentes_autonomos: true,
   modelo_chat: 'claude-sonnet-5-5',
   modelo_autonomo: 'claude-haiku-5-5',
+  conversas_ativas: true,
+  intervalo_conversas_min: 60,
 };
 
 export async function getConfig() {
@@ -107,6 +109,8 @@ export async function setConfig(patch) {
 
 // ---------- Eventos (alimentam o escritório 3D em tempo real) ----------
 const ouvintes = new Set();
+// Transmite ao vivo sem gravar na linha do tempo (ex.: falas de uma conversa entre agentes)
+export function transmitir(obj) { for (const fn of ouvintes) { try { fn({ criado_em: new Date(), ...obj }); } catch { /* */ } } }
 export function onEvento(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); }
 
 export async function evento(tipo, titulo, { agente = null, detalhe = null } = {}) {

@@ -72,6 +72,7 @@ export const DEFINICOES = {
   emails_recentes: { description: 'E-mails recentes das caixas conectadas (remetente, assunto, trecho, categoria: nf, boleto, fiscal, mercado_livre, fornecedor, outro).', input_schema: S({ categoria: { type: 'string' }, dias: { type: 'integer' }, limite: { type: 'integer' } }) },
   apuracao_fiscal: { description: 'Faturamento do mês e do ano (ML + Radar) contra o limite do MEI, % usado, projeção para o fim do ano, compras por NF no mês e duplicatas a vencer.', input_schema: S({}) },
   registrar_preco_negociado: { description: 'Registra um preço negociado com a Müller pelo WhatsApp (vale mais que o preço do site em todas as contas). Use quando Juan/Djow contarem um preço fechado.', input_schema: S({ id_erp: { type: 'string', description: 'código Müller, se souber (use buscar_produtos_muller)' }, descricao: { type: 'string' }, preco_unitario: { type: 'number', description: 'R$ por UNIDADE' }, validade: { type: 'string', description: 'AAAA-MM-DD (opcional)' }, observacao: { type: 'string' } }, ['descricao', 'preco_unitario']) },
+  vendas_por_fase: { description: 'Vendas do ML e do Radar por fase do ciclo: atrasada (prazo de despacho vencido — prioridade máxima), pendente (aguardando envio, está no depósito), despachada (já entregue ao ML/coleta), em_transito, finalizada (entregue ao comprador), nao_entregue, cancelada. Use fase "transito" para despachada+em_transito. Traz contagem por fase e a lista.', input_schema: S({ fase: { type: 'string', description: 'atrasada | pendente | transito | despachada | em_transito | finalizada | nao_entregue | cancelada | todas' }, dias: { type: 'number', description: 'janela em dias (padrão 30)' }, busca: { type: 'string', description: 'número do pedido, comprador ou produto' } }) },
   estoque_atual: { description: 'Estoque físico do depósito: saldo em unidades, caixas/displays, custo médio, valor parado, vendidos 7 dias, dias de cobertura.', input_schema: S({}) },
   acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
 };
@@ -79,7 +80,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'registrar_preco_negociado'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -220,6 +221,11 @@ export async function executarFerramenta(nome, input, ctx) {
         [input.id_erp || null, input.descricao, input.preco_unitario, input.validade || null, input.observacao || null, ctx.usuarioId ? `usuário ${ctx.usuarioId}` : ctx.agente]);
       await evento('preco_negociado', `Preço negociado registrado: ${input.descricao} a R$ ${Number(input.preco_unitario).toFixed(2)}/un`, { agente: ctx.agente || 'analista_muller' });
       return { ok: true };
+    }
+    case 'vendas_por_fase': {
+      const { vendasPorFase } = await import('../vendas.js');
+      const r = await vendasPorFase({ fase: input.fase, dias: input.dias || 30, busca: input.busca, limite: 60 });
+      return { ...r, vendas: r.vendas.map((v) => ({ numero: v.numero, canal: v.canal, fase: v.fase, status_envio: v.status_envio, total: v.total, itens: (v.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join('; '), comprador: v.comprador, destino: v.destino, prazo_despacho: v.prazo_despacho, emitido_em: v.emitido_em, despachado_em: v.despachado_em, entregue_em: v.entregue_em })) };
     }
     case 'estoque_atual': { const { resumoEstoque } = await import('../estoque.js'); return (await resumoEstoque()).map(({ palavras, excluir, imagem, ...r }) => r); }
     case 'acionar_agente': {

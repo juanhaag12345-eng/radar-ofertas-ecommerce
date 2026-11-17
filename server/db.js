@@ -118,6 +118,25 @@ CREATE TABLE IF NOT EXISTS sede.pedidos (
   raw jsonb
 );
 CREATE INDEX IF NOT EXISTS pedidos_aguardando_idx ON sede.pedidos (aguardando_envio, emitido_em DESC);
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS fase text;              -- pendente | despachada | em_transito | finalizada | nao_entregue | cancelada | aguardando_pagamento | full
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS fase_em timestamptz;
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS despachado_em timestamptz;
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS entregue_em timestamptz;
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS alerta_atraso boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS sede.conversas (
+  id serial PRIMARY KEY,
+  tema text NOT NULL,
+  titulo text,
+  participantes text[] NOT NULL,
+  falas jsonb NOT NULL DEFAULT '[]',
+  resumo text,
+  ideias jsonb,
+  status text NOT NULL DEFAULT 'ao_vivo',   -- ao_vivo | concluida | erro
+  origem text,
+  criado_em timestamptz NOT NULL DEFAULT now(),
+  concluida_em timestamptz
+);
+CREATE INDEX IF NOT EXISTS pedidos_fase_idx ON sede.pedidos (fase, emitido_em DESC);
 
 CREATE TABLE IF NOT EXISTS sede.propostas (
   id serial PRIMARY KEY,
