@@ -275,6 +275,13 @@ body.longe .rotulo-central small { display: none; }
 .rotulo-nicolle { border-color: rgba(255,230,0,.75); }
 body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
 
+.nicolle-card { display: flex; gap: 12px; align-items: center; background: var(--painel2); border: 1px solid rgba(255,230,0,.35); border-radius: 12px; padding: 10px; }
+.nicolle-card .foto { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: #333; }
+.nicolle-card b { display: block; } .nicolle-card small { display: block; margin-bottom: 6px; }
+.recorte { max-width: 360px; } .recorte .vp { position: relative; width: 300px; height: 300px; overflow: hidden; border-radius: 12px; background: #111; margin: 10px auto; touch-action: none; cursor: grab; }
+.recorte .vp img { position: absolute; left: 0; top: 0; user-select: none; pointer-events: none; }
+.recorte .oval { position: absolute; left: 50%; top: 50%; width: 228px; height: 276px; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.55); border: 2px dashed #ffe600; pointer-events: none; }
+
 /* ================== CELULAR ================== */
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
   .so-pc { display: none; } .so-cel { display: block; }

@@ -452,12 +452,52 @@ export class Paineis {
   renderPedidos() {
     const lista = this.estado.pedidos;
     this.titulo.innerHTML = `Expedição <span class="pill">${lista.length} aguardando</span>`;
-    this.corpo.innerHTML = lista.length ? lista.map((p) => {
+    const cardNicolle = `<div class="nicolle-card"><img class="foto" src="/api/rosto/nicolle?v=${Date.now()}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'avatar',textContent:'N',style:'--c:#ffe600;width:56px;height:56px'}))"/>
+      <div><b>Nicolle</b><small>Embalagem · Expedição</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
+    this.corpo.innerHTML = cardNicolle + (lista.length ? lista.map((p) => {
       const pz = prazoTexto(p.prazo_despacho);
       return `<div class="pedido nivel-${pz.nivel}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : 'Radar'}</span><b>#${esc(p.numero)}</b><span class="prazo">${pz.txt}</span></header>
         <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
         <small data-v>${brl(p.total)} · emitido ${dataHora(p.emitido_em)} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
-    }).join('') : '<div class="vazio">Nenhuma venda aguardando envio. 🎉</div>';
+    }).join('') : '<div class="vazio">Nenhuma venda aguardando envio. 🎉</div>');
+    this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
+    this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
+  }
+
+  recortarRosto(arquivo) {
+    const url = URL.createObjectURL(arquivo);
+    const modal = document.createElement('div'); modal.className = 'ajuda';
+    modal.innerHTML = `<div class="recorte"><h3>Enquadre o rosto no oval</h3>
+      <div class="vp"><img src="${url}" draggable="false"/><i class="oval"></i></div>
+      <label>Zoom<input type="range" min="0.2" max="4" step="0.01" value="1"/></label>
+      <p class="meta">Arraste a foto para centralizar: testa no topo do oval e queixo embaixo.</p>
+      <div class="botoes"><button class="btn laranja" data-ok>Usar esta foto</button><button class="btn" data-x>Cancelar</button></div></div>`;
+    document.body.appendChild(modal);
+    const vp = modal.querySelector('.vp'); const img = modal.querySelector('img'); const zoom = modal.querySelector('input');
+    const V = 300; let x = 0; let y = 0; let z = 1; let base = 1;
+    const aplicar = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${base * z})`; };
+    img.onload = () => { base = V / Math.min(img.naturalWidth, img.naturalHeight); x = (V - img.naturalWidth) / 2; y = (V - img.naturalHeight) / 2; img.style.transformOrigin = `${img.naturalWidth / 2}px ${img.naturalHeight / 2}px`; aplicar(); };
+    let arr = null;
+    vp.onpointerdown = (e) => { arr = { sx: e.clientX, sy: e.clientY, x, y }; vp.setPointerCapture(e.pointerId); };
+    vp.onpointermove = (e) => { if (!arr) return; x = arr.x + e.clientX - arr.sx; y = arr.y + e.clientY - arr.sy; aplicar(); };
+    vp.onpointerup = () => { arr = null; };
+    zoom.oninput = () => { z = Number(zoom.value); aplicar(); };
+    const fechar = () => { modal.remove(); URL.revokeObjectURL(url); };
+    modal.querySelector('[data-x]').onclick = fechar;
+    modal.querySelector('[data-ok]').onclick = async () => {
+      const S = 512; const k = S / V;
+      const c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d');
+      const esc2 = base * z; const w = img.naturalWidth; const h = img.naturalHeight;
+      g.translate((x + w / 2) * k, (y + h / 2) * k); g.scale(esc2 * k, esc2 * k); g.drawImage(img, -w / 2, -h / 2);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const m = document.createElement('canvas'); m.width = S; m.height = S; const mg = m.getContext('2d');
+      mg.filter = 'blur(16px)'; mg.fillStyle = '#fff'; mg.beginPath(); mg.ellipse(S / 2, S / 2, S * 0.38, S * 0.46, 0, 0, Math.PI * 2); mg.fill();
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0);
+      try {
+        await api('/rosto/nicolle', { method: 'PUT', body: { imagem: c.toDataURL('image/png') } });
+        this.app.nicolle?.carregarRosto(); this.app.toast('Rosto da Nicolle atualizado!'); fechar(); this.renderPedidos();
+      } catch (err) { this.app.toast(err.message, 'erro'); }
+    };
   }
 
   renderEventos() {

@@ -6,7 +6,7 @@ import { criarPessoa } from './modelos.js';
 import { rotulo } from './world.js';
 
 const VISUAL = {
-  sexo: 'f', pele: '#f3c7a6', olhos: '#4a3222', cabelo: 'ondulado', cabeloCor: '#8a6646', mechas: '#d8b98c',
+  sexo: 'f', pele: '#e9b99b', olhos: '#4a3222', cabelo: 'ondulado', cabeloCor: '#8a6646', mechas: '#d8b98c',
   batom: '#a3333c', colar: true, tipo: 'polo', camisa: '#f97316', calca: '#3b5b8a', sapato: '#f5f5f4', sola: '#e7e5e4', corCracha: '#ffe600',
 };
 const BANCADA = { x: -20.5, z: 3.25 };
@@ -41,7 +41,15 @@ export class Nicolle {
     const placa = rotulo('<span>Embalagem</span>', 'placa-corredor'); placa.position.set(BANCADA.x, 2.4, BANCADA.z - 0.6); mundo.add(placa);
     this.caixaMao = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.32), new THREE.MeshStandardMaterial({ color: '#c69c6d', roughness: 0.85 }));
     this.caixaMao.position.set(0, 1.12, -0.36); this.caixaMao.visible = false; this.obj.add(this.caixaMao);
+    this.carregarRosto();
     this.fila = []; this.rota = []; this.estado = 'parado'; this.t = 0; this.feitas = 0;
+  }
+
+  carregarRosto() {
+    new THREE.TextureLoader().load(`/api/rosto/nicolle?v=${Date.now()}`,
+      (tex) => { tex.anisotropy = 8; this.pessoa.definirRosto(tex); this.temFoto = true; },
+      undefined,
+      () => { this.pessoa.definirRosto(null); this.temFoto = false; });
   }
 
   falar(txt, ms = 4000) {

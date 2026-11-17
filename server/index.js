@@ -22,7 +22,7 @@ import { resumoOperacao, apuracaoFiscal } from './agents/ferramentas.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '12mb' }));
 app.use(cookieParser());
 
 const SEGREDO = process.env.SEDE_SECRET || process.env.JWT_SECRET || 'dev-secret-troque-isto';
@@ -233,6 +233,26 @@ app.get('/api/img', autenticar, wrap(async (req, res) => {
     cacheImg.set(u, buf);
   }
   res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }).send(buf);
+}));
+
+// ---------------- Fotos de rosto (só no banco, só para quem está logado) ----------------
+app.get('/api/rosto/:chave', autenticar, wrap(async (req, res) => {
+  const m = await one('SELECT mime, dados, atualizado_em FROM sede.midia WHERE chave=$1', [`rosto:${req.params.chave}`]);
+  if (!m) return res.status(404).end();
+  res.set({ 'Content-Type': m.mime, 'Cache-Control': 'private, max-age=300' }).send(m.dados);
+}));
+app.put('/api/rosto/:chave', autenticar, wrap(async (req, res) => {
+  const m = String(req.body.imagem || '').match(/^data:image\/(png|jpe?g|webp);base64,(.+)$/);
+  if (!m) return res.status(400).json({ erro: 'Envie uma imagem.' });
+  const sharp = (await import('sharp')).default;
+  const buf = await sharp(Buffer.from(m[2], 'base64')).resize(384, 384, { fit: 'cover' }).png().toBuffer();
+  await q(`INSERT INTO sede.midia (chave, mime, dados) VALUES ($1,'image/png',$2) ON CONFLICT (chave) DO UPDATE SET dados=$2, atualizado_em=now()`, [`rosto:${req.params.chave}`, buf]);
+  await evento('rosto', `${req.usuario.nome} atualizou a foto do rosto de ${req.params.chave}`);
+  res.json({ ok: true });
+}));
+app.delete('/api/rosto/:chave', autenticar, wrap(async (req, res) => {
+  await q('DELETE FROM sede.midia WHERE chave=$1', [`rosto:${req.params.chave}`]);
+  res.json({ ok: true });
 }));
 
 // ---------------- Chat ----------------

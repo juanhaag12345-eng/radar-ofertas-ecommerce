@@ -202,6 +202,13 @@ CREATE TABLE IF NOT EXISTS sede.nfes (
 );
 CREATE INDEX IF NOT EXISTS nfes_status_idx ON sede.nfes (status, recebida_em DESC);
 
+CREATE TABLE IF NOT EXISTS sede.midia (
+  chave text PRIMARY KEY,
+  mime text NOT NULL,
+  dados bytea NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+
 -- todas as contas têm acesso total (Diretor)
 UPDATE sede.usuarios SET papel = 'diretor' WHERE papel <> 'diretor';
 

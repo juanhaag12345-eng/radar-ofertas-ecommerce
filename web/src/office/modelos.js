@@ -116,10 +116,11 @@ export function criarPessoa(o) {
   // pescoço e cabeça
   const pescoco = malha(new THREE.CylinderGeometry(0.048, 0.054, 0.1, 16), pele, 0, 0.54, 0); tronco.add(pescoco);
   const cabeca = new THREE.Group(); cabeca.position.y = 0.59; tronco.add(cabeca);
+  const feicoes = new THREE.Group(); cabeca.add(feicoes);
   const cranio = malha(new THREE.SphereGeometry(0.1, 24, 18), pele, 0, 0.065, 0); cranio.scale.set(f ? 0.92 : 0.97, 1.13, 1.04); cabeca.add(cranio);
   const queixo = malha(new THREE.SphereGeometry(0.055, 20, 14), pele, 0, 0.008, -0.03); queixo.scale.set(f ? 0.95 : 1.05, 0.72, 0.92); cabeca.add(queixo);
-  const nariz = malha(new THREE.CapsuleGeometry(0.012, 0.03, 4, 8), pele, 0, 0.055, -0.103); nariz.rotation.x = 0.35; cabeca.add(nariz);
-  const narinas = malha(new THREE.SphereGeometry(0.016, 10, 8), pele, 0, 0.038, -0.105); narinas.scale.set(1.3, 0.7, 0.8); cabeca.add(narinas);
+  const nariz = malha(new THREE.CapsuleGeometry(0.012, 0.03, 4, 8), pele, 0, 0.055, -0.103); nariz.rotation.x = 0.35; feicoes.add(nariz);
+  const narinas = malha(new THREE.SphereGeometry(0.016, 10, 8), pele, 0, 0.038, -0.105); narinas.scale.set(1.3, 0.7, 0.8); feicoes.add(narinas);
   for (const s of [-1, 1]) { const orelha = malha(new THREE.SphereGeometry(0.024, 12, 10), pele, s * 0.097, 0.062, 0.005); orelha.scale.set(0.45, 1, 0.75); cabeca.add(orelha); }
   const olhos = [];
   for (const s of [-1, 1]) {
@@ -129,18 +130,23 @@ export function criarPessoa(o) {
     const pup = malha(new THREE.SphereGeometry(0.0045, 8, 6), preto, 0, 0, -0.0175, { sombra: false });
     const brilho = malha(new THREE.SphereGeometry(0.0016, 6, 4), mat('#ffffff', { e: '#ffffff', ei: 1 }), 0.003, 0.003, -0.02, { sombra: false });
     const palpebra = malha(new THREE.SphereGeometry(0.0168, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), pele, 0, 0, 0, { sombra: false }); palpebra.rotation.x = -0.25;
-    g.add(esclera, ir, pup, brilho, palpebra); cabeca.add(g); olhos.push(g);
-    const sobr = malha(rbox(0.036, 0.007, 0.01, 0.003), mat(o.cabeloCor || '#2b1d14', { r: 0.8 }), s * 0.037, 0.108, -0.093, { sombra: false }); sobr.rotation.z = -s * 0.12; cabeca.add(sobr);
-    if (f) { const cil = malha(rbox(0.03, 0.004, 0.006, 0.002), preto, s * 0.037, 0.095, -0.1, { sombra: false }); cabeca.add(cil); }
+    g.add(esclera, ir, pup, brilho, palpebra); feicoes.add(g); olhos.push(g);
+    const sobr = malha(rbox(0.036, 0.007, 0.01, 0.003), mat(o.cabeloCor || '#2b1d14', { r: 0.8 }), s * 0.037, 0.108, -0.093, { sombra: false }); sobr.rotation.z = -s * 0.12; feicoes.add(sobr);
+    if (f) { const cil = malha(rbox(0.03, 0.004, 0.006, 0.002), preto, s * 0.037, 0.095, -0.1, { sombra: false }); feicoes.add(cil); }
   }
-  const boca = malha(new THREE.CapsuleGeometry(o.batom ? 0.0075 : 0.0055, 0.03, 4, 8), labio, 0, 0.02, -0.097, { sombra: false }); boca.rotation.z = Math.PI / 2; cabeca.add(boca);
+  const boca = malha(new THREE.CapsuleGeometry(o.batom ? 0.0075 : 0.0055, 0.03, 4, 8), labio, 0, 0.02, -0.097, { sombra: false }); boca.rotation.z = Math.PI / 2; feicoes.add(boca);
   if (o.colar) { const c = malha(new THREE.TorusGeometry(0.06, 0.0022, 6, 32), mat('#e7c873', { r: 0.2, m: 1 }), 0, 0.5, -0.02, { sombra: false }); c.rotation.x = Math.PI / 2.15; tronco.add(c); }
+  // máscara para foto real do rosto (fica escondida até receber a textura)
+  const sx = f ? 0.92 : 0.97;
+  const rostoGeo = new THREE.SphereGeometry(0.1035, 40, 30, Math.PI * 1.5 - 1.15, 2.3, 0.36, 1.6);
+  const rosto = new THREE.Mesh(rostoGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, transparent: true, alphaTest: 0.02 }));
+  rosto.position.set(0, 0.065, 0); rosto.scale.set(sx, 1.13, 1.04); rosto.visible = false; rosto.userData.manter = true; cabeca.add(rosto);
   if (o.barba) { const b = malha(new THREE.SphereGeometry(0.075, 20, 14, 0, Math.PI * 2, Math.PI / 2.1, Math.PI / 2.2), cabelo, 0, 0.04, -0.02); b.scale.set(1.18, 1, 1.12); cabeca.add(b); boca.position.z = -0.104; }
   // cabelo
   const est = o.cabelo || 'curto';
   if (est !== 'careca') {
     const topo = malha(new THREE.SphereGeometry(0.107, 22, 14, 0, Math.PI * 2, 0, est === 'curto' ? Math.PI / 2.3 : Math.PI / 2.05), cabelo, 0, 0.083, 0.012);
-    topo.scale.set(f ? 0.97 : 1.0, 1.14, 1.08); topo.rotation.x = 0.32; cabeca.add(topo);
+    topo.scale.set(f ? 0.97 : 1.0, 1.14, 1.08); topo.rotation.x = 0.32; cabeca.add(topo); topo.userData.manter = true; cabeca.userData.topo = topo;
     const nuca = malha(new THREE.SphereGeometry(0.1, 24, 14, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.32), cabelo, 0, 0.07, 0.016); nuca.scale.set(1.0, 1.1, 1.06); nuca.rotation.x = -0.5; cabeca.add(nuca);
     if (est === 'longo') {
       const tras = malha(rbox(0.2, 0.3, 0.07, 0.035), cabelo, 0, -0.04, 0.07); cabeca.add(tras);
@@ -232,6 +238,11 @@ export function criarPessoa(o) {
 
   return {
     raiz, pelvis, tronco, cabeca, bracos, pernas, olhos,
+    definirRosto(tex) {
+      if (tex) { tex.colorSpace = THREE.SRGBColorSpace; rosto.material.map = tex; rosto.material.needsUpdate = true; }
+      rosto.visible = !!tex; feicoes.visible = !tex;
+      if (cabeca.userData.topo) cabeca.userData.topo.rotation.x = tex ? 0.72 : 0.32; // libera a testa para a foto
+    },
     // ---- poses ----
     animar(estado, t, dt) {
       const [bE, bD] = bracos; const [pE, pD] = pernas;

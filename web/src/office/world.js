@@ -166,13 +166,13 @@ export function criarMundo(container) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.5, 400);
+  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.06, 400);
   camera.position.set(-6, 62, 58);
 
   const controls = new MapControls(camera, labels.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.screenSpacePanning = false; controls.zoomToCursor = true;
-  controls.minDistance = 6; controls.maxDistance = 140; controls.maxPolarAngle = Math.PI * 0.46;
+  controls.minDistance = 1.2; controls.maxDistance = 140; controls.maxPolarAngle = Math.PI * 0.46;
   controls.target.set(-2, 0, 0);
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
