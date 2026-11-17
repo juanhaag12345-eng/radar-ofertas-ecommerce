@@ -5,6 +5,7 @@ import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/w
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
 import { Estoque, Recebimento } from './office/deposito3d.js';
+import { Nicolle } from './office/nicolle.js';
 import { Paineis } from './ui/paineis.js';
 
 const app = {
@@ -290,6 +291,7 @@ function htmlDica(h) {
       <small>clique para ver movimentos e ajustar</small>`;
   }
   if (h.tipo === 'calendario') return '<b>Calendário fiscal</b><p>DAS, boletos das NFs e o limite do MEI. Clique para abrir a Contabilidade.</p>';
+  if (h.tipo === 'nicolle') return `<header><span class="avatar" style="--c:#ffe600">N</span><b>Nicolle</b><small>Embalagem · Expedição</small></header><p>Quando chega venda, ela pega a caixa no estoque, embala na bancada e leva para o lugar de envio.</p><small>${app.nicolle.fila.length ? `${app.nicolle.fila.length} caixa(s) na fila para embalar` : 'Em dia com as embalagens'}</small>`;
   if (h.tipo === 'diretor') return `<b>${esc(h.nome)} · Diretor</b><p>A Diretoria (Djow e Juan) aprova propostas e autoriza a entrada de mercadoria.</p>`;
   if (h.tipo === 'proposta') return `<b>${esc(h.proposta.titulo)}</b><p>${esc(h.proposta.resumo || '')}</p><small>clique para decidir</small>`;
   if (h.tipo === 'quadro') return '<b>Quadro da sala de reunião</b><p>Propostas em pauta, vendas dos últimos 7 dias e o top da Müller. Clique para ver as propostas.</p>';
@@ -305,7 +307,7 @@ function configurarInteracao() {
   const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2();
   const dica = document.querySelector('#dica');
   let atual = null; let ultimo = 0; let fixo = false;
-  const alvos = () => [...app.mundo.interativos, ...app.expedicao.objetos(), ...(app.estoque3d?.objs || []), ...(app.receb?.objs || []), ...(app.cartoes || []), ...app.personagens.map((p) => p.obj), ...(app.mundo.dinamico.diretores || []).map((d) => d.obj)];
+  const alvos = () => [...app.mundo.interativos, ...app.expedicao.objetos(), ...(app.estoque3d?.objs || []), ...(app.receb?.objs || []), ...(app.cartoes || []), ...app.personagens.map((p) => p.obj), ...(app.mundo.dinamico.diretores || []).map((d) => d.obj), ...(app.nicolle ? [app.nicolle.obj] : [])];
   function pick(ev) {
     const r = labels.domElement.getBoundingClientRect();
     mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -352,6 +354,7 @@ function configurarInteracao() {
     else if (h.tipo === 'estoque') app.paineis.abrir('estoque');
     else if (h.tipo === 'calendario') app.paineis.abrir('notas', { secao: 'fiscal' });
     else if (h.tipo === 'diretor') app.paineis.abrir('aprovacoes');
+    else if (h.tipo === 'nicolle') app.paineis.abrir('pedidos');
     else if (h.tipo === 'caminhao') app.paineis.abrir('muller');
   });
   labels.domElement.addEventListener('dblclick', (ev) => {
@@ -387,6 +390,7 @@ function loop() {
     }
     controls.update();
     for (const p of app.personagens) p.tick(dt);
+    app.nicolle?.tick(dt);
     for (const d of dinamico.diretores || []) d.pessoa.animar(Math.sin((t + d.fase) * 0.12) > -0.3 ? 'digitando' : 'falando_sentado', t + d.fase, dt);
     app.coreo.tick();
     app.expedicao.tick(dt, t);
@@ -428,6 +432,8 @@ async function iniciar() {
   app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
   app.coreo = new Coreografia(app.personagens);
   app.expedicao = new Expedicao(app.mundo.mundo, app.mundo.ZONAS, app.mundo.rotulo);
+  app.nicolle = new Nicolle(app.mundo.mundo);
+  app.expedicao.onNovaCaixa = (mesh, alvo) => app.nicolle.novaCaixa(mesh, alvo);
   app.estoque3d = new Estoque(app.mundo.mundo, app.mundo.rotulo);
   app.receb = new Recebimento(app.mundo.mundo, app.mundo.rotulo, () => app.paineis.abrir('notas'));
   app.paineis = new Paineis(app);

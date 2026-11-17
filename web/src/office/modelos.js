@@ -71,7 +71,7 @@ export function criarPessoa(o) {
   const branco = mat('#f8f8f6', { r: 0.3 });
   const iris = mat(o.olhos || '#3b2a1a', { r: 0.2 });
   const preto = mat('#0d0d0d', { r: 0.3 });
-  const labio = mat(new THREE.Color(o.pele).offsetHSL(-0.02, 0.1, -0.12).getStyle(), { r: 0.5 });
+  const labio = mat(o.batom || new THREE.Color(o.pele).offsetHSL(-0.02, 0.1, -0.12).getStyle(), { r: o.batom ? 0.35 : 0.5 });
   const f = o.sexo === 'f';
   const mangaLonga = ['social', 'blazer', 'moletom'].includes(o.tipo);
 
@@ -133,7 +133,8 @@ export function criarPessoa(o) {
     const sobr = malha(rbox(0.036, 0.007, 0.01, 0.003), mat(o.cabeloCor || '#2b1d14', { r: 0.8 }), s * 0.037, 0.108, -0.093, { sombra: false }); sobr.rotation.z = -s * 0.12; cabeca.add(sobr);
     if (f) { const cil = malha(rbox(0.03, 0.004, 0.006, 0.002), preto, s * 0.037, 0.095, -0.1, { sombra: false }); cabeca.add(cil); }
   }
-  const boca = malha(new THREE.CapsuleGeometry(0.0055, 0.03, 4, 8), labio, 0, 0.02, -0.097, { sombra: false }); boca.rotation.z = Math.PI / 2; cabeca.add(boca);
+  const boca = malha(new THREE.CapsuleGeometry(o.batom ? 0.0075 : 0.0055, 0.03, 4, 8), labio, 0, 0.02, -0.097, { sombra: false }); boca.rotation.z = Math.PI / 2; cabeca.add(boca);
+  if (o.colar) { const c = malha(new THREE.TorusGeometry(0.06, 0.0022, 6, 32), mat('#e7c873', { r: 0.2, m: 1 }), 0, 0.5, -0.02, { sombra: false }); c.rotation.x = Math.PI / 2.15; tronco.add(c); }
   if (o.barba) { const b = malha(new THREE.SphereGeometry(0.075, 20, 14, 0, Math.PI * 2, Math.PI / 2.1, Math.PI / 2.2), cabelo, 0, 0.04, -0.02); b.scale.set(1.18, 1, 1.12); cabeca.add(b); boca.position.z = -0.104; }
   // cabelo
   const est = o.cabelo || 'curto';
@@ -144,6 +145,28 @@ export function criarPessoa(o) {
     if (est === 'longo') {
       const tras = malha(rbox(0.2, 0.3, 0.07, 0.035), cabelo, 0, -0.04, 0.07); cabeca.add(tras);
       for (const s of [-1, 1]) { const lado = malha(rbox(0.04, 0.24, 0.08, 0.02), cabelo, s * 0.093, -0.01, 0.01); cabeca.add(lado); }
+    } else if (est === 'ondulado') {
+      const mecha = mat(o.mechas || '#d9b98a', { r: 0.55, sheen: 0.5 });
+      // massa de cabelo atrás, caindo até os ombros/costas
+      const massa = malha(new THREE.CapsuleGeometry(0.1, 0.2, 8, 20), cabelo, 0, -0.07, 0.055); massa.scale.set(1.18, 1, 0.58); cabeca.add(massa);
+      // cortinas laterais emoldurando o rosto
+      for (const sx of [-1, 1]) {
+        const lado = malha(new THREE.CapsuleGeometry(0.042, 0.2, 6, 14), cabelo, sx * 0.093, -0.045, 0.012); lado.rotation.z = sx * 0.1; lado.scale.z = 0.8; cabeca.add(lado);
+        const luz = malha(new THREE.CapsuleGeometry(0.022, 0.2, 4, 10), mecha, sx * 0.1, -0.06, -0.012); luz.rotation.z = sx * 0.14; cabeca.add(luz);
+      }
+      // mechas claras sobre a massa (luzes)
+      for (let i = 0; i < 5; i++) {
+        const x = -0.08 + i * 0.04;
+        const m1 = malha(new THREE.CapsuleGeometry(0.016, 0.22, 4, 8), mecha, x, -0.08, 0.1 - Math.abs(x) * 0.25); m1.rotation.z = -x * 0.8; cabeca.add(m1);
+      }
+      // ondas nas pontas
+      for (let i = 0; i < 11; i++) {
+        const ang = -Math.PI * 0.62 + (i / 10) * Math.PI * 1.24;
+        const r = 0.1;
+        const cx = Math.sin(ang) * r * 1.12; const cz = Math.cos(ang) * r * 0.62 + 0.04;
+        const onda = malha(new THREE.SphereGeometry(0.036, 12, 10), i % 3 === 1 ? mecha : cabelo, cx, -0.27 + Math.abs(Math.sin(i * 1.7)) * 0.03, cz);
+        onda.scale.set(1, 1.25, 0.85); cabeca.add(onda);
+      }
     } else if (est === 'rabo') {
       const pr = malha(new THREE.CapsuleGeometry(0.035, 0.18, 6, 12), cabelo, 0, 0.0, 0.13); pr.rotation.x = 0.35; cabeca.add(pr);
       cabeca.add(malha(new THREE.TorusGeometry(0.03, 0.008, 6, 14), mat('#e11d48', { r: 0.5 }), 0, 0.09, 0.11));
@@ -215,6 +238,24 @@ export function criarPessoa(o) {
       const lerp = (obj, prop, alvo, k = 10) => { obj.rotation[prop] += (alvo - obj.rotation[prop]) * Math.min(1, dt * k); };
       // piscar
       const piscar = (t % 4.2) < 0.12 ? 0.1 : 1; olhos.forEach((g) => { g.scale.y = piscar; });
+      if (estado === 'carregando') {
+        const c = t * 7.6; const s = Math.sin(c);
+        lerp(pE.quad, 'x', s * 0.42, 20); lerp(pD.quad, 'x', -s * 0.42, 20);
+        lerp(pE.joelho, 'x', -Math.max(0, -Math.cos(c)) * 0.8 - 0.05, 20); lerp(pD.joelho, 'x', -Math.max(0, Math.cos(c)) * 0.8 - 0.05, 20);
+        for (const b of bracos) { lerp(b.ombro, 'x', 0.75, 12); lerp(b.cotovelo, 'x', 0.75, 12); }
+        bE.ombro.rotation.z = 0.22; bD.ombro.rotation.z = -0.22;
+        pelvis.position.y = 0.93 + Math.abs(Math.cos(c)) * 0.02 - 0.01; lerp(tronco, 'x', -0.04);
+        return;
+      }
+      if (estado === 'embalando') {
+        pelvis.position.y += (0.93 - pelvis.position.y) * Math.min(1, dt * 8);
+        for (const p of pernas) { lerp(p.quad, 'x', 0.02); lerp(p.joelho, 'x', -0.05); }
+        bE.ombro.rotation.x = 0.42 + Math.sin(t * 5) * 0.1; bD.ombro.rotation.x = 0.38 + Math.sin(t * 5 + 2) * 0.14;
+        bE.cotovelo.rotation.x = 0.55 + Math.cos(t * 5) * 0.12; bD.cotovelo.rotation.x = 0.5 + Math.sin(t * 7) * 0.18;
+        bE.ombro.rotation.z = 0.12 + Math.sin(t * 2.5) * 0.08; bD.ombro.rotation.z = -0.12 - Math.sin(t * 2.5) * 0.08;
+        lerp(tronco, 'x', 0.18); lerp(cabeca, 'x', 0.3); cabeca.rotation.y = Math.sin(t * 1.3) * 0.15;
+        return;
+      }
       if (estado === 'andando') {
         const c = t * 8.2; const s = Math.sin(c);
         lerp(pE.quad, 'x', s * 0.5, 20); lerp(pD.quad, 'x', -s * 0.5, 20);

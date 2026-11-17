@@ -80,7 +80,8 @@ export class Expedicao {
           mesh = new THREE.Mesh(geoCaixa, this.cache.get(chaveMat));
           mesh.castShadow = true; mesh.receiveShadow = true;
           const novo = !!this._iniciado;
-          if (novo) { mesh.position.set(-31, 1.25, 1.2); this.animando.push({ mesh, fase: 0, alvo: new THREE.Vector3(s.x, s.y, s.z) }); }
+          if (novo && this.onNovaCaixa) { mesh.position.set(s.x, s.y, s.z); this.onNovaCaixa(mesh, new THREE.Vector3(s.x, s.y, s.z)); }
+          else if (novo) { mesh.position.set(-31, 1.25, 1.2); this.animando.push({ mesh, fase: 0, alvo: new THREE.Vector3(s.x, s.y, s.z) }); }
           else mesh.position.set(s.x, s.y, s.z);
           this.grupo.add(mesh); this.caixas.set(p.id, mesh);
         } else {

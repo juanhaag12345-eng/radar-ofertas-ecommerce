@@ -272,6 +272,7 @@ body.longe .rotulo-central small { display: none; }
 .placa-recebimento.alerta { animation: pulsa 1.6s infinite; }
 @keyframes pulsa { 50% { box-shadow: 0 0 0 8px rgba(34,197,94,.25); } }
 .rotulo-diretor { border-color: rgba(249,115,22,.7); }
+.rotulo-nicolle { border-color: rgba(255,230,0,.75); }
 body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
 
 /* ================== CELULAR ================== */
