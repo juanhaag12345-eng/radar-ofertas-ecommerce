@@ -1,0 +1,217 @@
+// Estoque físico do depósito. Saldo = soma dos movimentos (em UNIDADES).
+// Entradas: estoque inicial, NF de fornecedor autorizada, ajustes.
+// Saídas: cada venda (ML ou Radar) emitida depois do início do controle,
+// casada ao produto pelo título do anúncio e com as unidades do anúncio.
+import { q, one, many } from './db.js';
+import { evento } from './core.js';
+import { similaridade } from './agents/ferramentas.js';
+
+const IMG = (id) => `https://prod-superon-public-media.s3-sa-east-1.amazonaws.com/shared/product-image/${id}.webp`;
+
+export async function migrarEstoque() {
+  await q(`
+    CREATE TABLE IF NOT EXISTS sede.estoque_produtos (
+      id serial PRIMARY KEY,
+      sku text UNIQUE,
+      nome text NOT NULL,
+      ean text,
+      id_erp_muller text,
+      unidades_por_display integer,
+      unidades_por_caixa integer,
+      custo_unit numeric(12,4),
+      imagem text,
+      cor text,
+      palavras text[] NOT NULL DEFAULT '{}',
+      excluir text[] NOT NULL DEFAULT '{}',
+      ativo boolean NOT NULL DEFAULT true,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS sede.estoque_movimentos (
+      id bigserial PRIMARY KEY,
+      produto_id integer NOT NULL REFERENCES sede.estoque_produtos(id),
+      tipo text NOT NULL,                 -- inicial | entrada_nf | saida_venda | estorno | ajuste
+      quantidade integer NOT NULL,        -- unidades (+ entra, − sai)
+      custo_unit numeric(12,4),
+      origem text NOT NULL,               -- 'inicial' | 'nf:<id>' | 'ml:<pedido>' | 'radar:<pedido>' | 'ajuste:<n>'
+      descricao text,
+      criado_em timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (origem, produto_id, tipo)
+    );
+    CREATE TABLE IF NOT EXISTS sede.precos_negociados (
+      id serial PRIMARY KEY,
+      id_erp text,                        -- código do item na Müller (quando houver)
+      descricao text NOT NULL,
+      preco_unitario numeric(12,4) NOT NULL,
+      origem text NOT NULL DEFAULT 'whatsapp',
+      validade date,
+      observacao text,
+      autor text,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS sede.estoque_vinculos (
+      chave text PRIMARY KEY,             -- item_id do ML ou título normalizado
+      produto_id integer REFERENCES sede.estoque_produtos(id),
+      unidades integer NOT NULL DEFAULT 1,
+      ignorar boolean NOT NULL DEFAULT false,
+      atualizado_em timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  // Estoque inicial informado por Juan em 17/11/2026 (custo R$ 5,42/un)
+  const iniciais = [
+    { sku: 'KB-WHITE-39', nome: 'Kinder Bueno White 39g', palavras: ['bueno', 'white'], excluir: [], imagem: IMG('d1292eb9-80d1-4e41-90b2-8735e1187013'), cor: '#f4f1ea', qtd: 16 * 120 + 4 * 30, desc: '16 caixas + 4 displays (caixa = 4 displays × 30 un)' },
+    { sku: 'KB-LEITE-43', nome: 'Kinder Bueno ao Leite 43g', palavras: ['bueno'], excluir: ['white', 'branco'], imagem: IMG('e6686e05-c669-4a37-bcfe-0774abdc1c5a'), cor: '#c0392b', qtd: 5 * 120, desc: '5 caixas (caixa = 4 displays × 30 un)' },
+  ];
+  for (const p of iniciais) {
+    const r = await one(
+      `INSERT INTO sede.estoque_produtos (sku, nome, palavras, excluir, imagem, cor, unidades_por_display, unidades_por_caixa, custo_unit)
+       VALUES ($1,$2,$3,$4,$5,$6,30,120,5.42) ON CONFLICT (sku) DO UPDATE SET imagem = EXCLUDED.imagem RETURNING id`,
+      [p.sku, p.nome, p.palavras, p.excluir, p.imagem, p.cor]
+    );
+    await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, custo_unit, origem, descricao) VALUES ($1,'inicial',$2,5.42,'inicial',$3)
+             ON CONFLICT DO NOTHING`, [r.id, p.qtd, `Estoque inicial: ${p.desc}`]);
+  }
+}
+
+async function inicioControle() {
+  return (await one(`SELECT min(criado_em) m FROM sede.estoque_movimentos WHERE tipo='inicial'`))?.m || new Date();
+}
+
+// Quantas unidades do produto um item de venda representa
+export function unidadesDoTitulo(titulo, produto, tipoVenda) {
+  const t = String(titulo || '').toLowerCase();
+  const pats = [/(\d+)\s*(?:un\b|und\b|unid|unidades|uni\b|barras|pacotes)/, /(?:c\/|com|kit(?: com)?|caixa(?: com)?|cx(?: com)?|display(?: com)?|pack(?: com)?)\s*(\d+)/, /(\d+)\s*x\s*\d+\s*g/];
+  for (const re of pats) { const m = t.match(re); if (m && Number(m[1]) > 1 && Number(m[1]) <= 500) return Number(m[1]); }
+  if (/display/.test(t)) return produto.unidades_por_display || 30;
+  if (tipoVenda === 'caixa') return produto.unidades_por_display || produto.unidades_por_caixa || 1;
+  return 1;
+}
+
+export function produtoDoTitulo(titulo, produtos) {
+  const t = String(titulo || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  let melhor = null; let pontos = 0;
+  for (const p of produtos) {
+    if (!p.ativo || !p.palavras?.length) continue;
+    if (!p.palavras.every((w) => t.includes(w))) continue;
+    if (p.excluir?.some((w) => t.includes(w))) continue;
+    if (p.palavras.length > pontos) { melhor = p; pontos = p.palavras.length; }
+  }
+  if (!melhor) {
+    for (const p of produtos) { const s = similaridade(p.nome, titulo); if (s >= 0.8 && s > pontos) { melhor = p; pontos = s; } }
+  }
+  return melhor;
+}
+
+// Baixa automática das vendas
+export async function baixarVendas() {
+  const desde = await inicioControle();
+  const produtos = await many('SELECT * FROM sede.estoque_produtos');
+  const vinculos = new Map((await many('SELECT * FROM sede.estoque_vinculos')).map((v) => [v.chave, v]));
+  const pedidos = await many(`SELECT id, canal, numero, status, itens, emitido_em FROM sede.pedidos WHERE emitido_em >= $1 AND itens IS NOT NULL`, [desde]);
+  let baixas = 0;
+  for (const p of pedidos) {
+    const cancelado = ['cancelled', 'cancelado', 'pagamento_pendente'].includes(p.status);
+    const porProduto = new Map();
+    for (const it of p.itens || []) {
+      const chave = it.item_id || String(it.titulo || '').toLowerCase().trim();
+      const v = vinculos.get(chave);
+      if (v?.ignorar) continue;
+      const prod = v?.produto_id ? produtos.find((x) => x.id === v.produto_id) : produtoDoTitulo(it.titulo, produtos);
+      if (!prod) continue;
+      const un = (v?.unidades || unidadesDoTitulo(it.titulo, prod, it.tipo_venda)) * Number(it.quantidade || 1);
+      const atual = porProduto.get(prod.id) || { un: 0, desc: [] };
+      atual.un += un; atual.desc.push(`${it.quantidade}× ${it.titulo} (${un} un)`);
+      porProduto.set(prod.id, atual);
+    }
+    for (const [produtoId, x] of porProduto) {
+      if (!cancelado) {
+        const r = await one(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, origem, descricao, criado_em)
+          VALUES ($1,'saida_venda',$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [produtoId, -x.un, p.id, `Venda ${p.canal === 'ml' ? 'ML' : 'Radar'} #${p.numero}: ${x.desc.join('; ')}`, p.emitido_em]);
+        if (r) baixas++;
+      } else {
+        const saiu = await one(`SELECT quantidade FROM sede.estoque_movimentos WHERE origem=$1 AND produto_id=$2 AND tipo='saida_venda'`, [p.id, produtoId]);
+        if (saiu) await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, origem, descricao) VALUES ($1,'estorno',$2,$3,$4) ON CONFLICT DO NOTHING`,
+          [produtoId, -saiu.quantidade, p.id, `Pedido #${p.numero} cancelado — volta ao estoque`]);
+      }
+    }
+  }
+  if (baixas) await alertasEstoqueBaixo();
+  return { baixas };
+}
+
+async function alertasEstoqueBaixo() {
+  const baixos = await many(`SELECT p.id, p.nome, sum(m.quantidade)::int saldo FROM sede.estoque_produtos p JOIN sede.estoque_movimentos m ON m.produto_id=p.id
+    GROUP BY p.id HAVING sum(m.quantidade) <= coalesce(p.unidades_por_caixa, 60)`);
+  for (const b of baixos) {
+    const ja = await one(`SELECT 1 FROM sede.eventos WHERE tipo='estoque_baixo' AND detalhe->>'id' = $1 AND criado_em > now() - interval '24 hours'`, [String(b.id)]);
+    if (!ja) await evento('estoque_baixo', `Estoque baixo: ${b.nome} — ${b.saldo} un`, { agente: 'deposito', detalhe: { id: String(b.id), saldo: b.saldo } });
+  }
+}
+
+// Entrada de mercadoria quando a Diretoria autoriza a NF
+export async function entradaPorNf(nfId) {
+  const nf = await one('SELECT * FROM sede.nfes WHERE id=$1', [nfId]);
+  if (!nf) throw new Error('NF não encontrada');
+  const produtos = await many('SELECT * FROM sede.estoque_produtos');
+  const linhas = [];
+  for (const it of nf.itens || []) {
+    // quantas unidades vieram: CX/DP → usa o catálogo Müller (mesmo EAN/DUN ou nome) para saber unidades por caixa
+    const muller = await one(`SELECT id_erp, nome, unidades_caixa, imagem, ean_unidade, dun FROM sede.muller_produtos
+      WHERE (ean_unidade = $1 OR dun = $1 OR id_erp = $2) LIMIT 1`, [it.ean || '-', String(it.codigo || '-')]).catch(() => null);
+    const un = String(it.unidade || '').toUpperCase();
+    let prod = produtos.find((p) => (it.ean && p.ean === it.ean) || (muller && p.id_erp_muller === muller.id_erp)) || produtoDoTitulo(it.descricao, produtos);
+    let porEmbalagem = 1;
+    if (/^(DP|DISP)/.test(un)) porEmbalagem = prod?.unidades_por_display || unidadesDoTitulo(it.descricao, {}, null) || 1;
+    else if (/^(CX|CXA|FD|FDO|PCT|PC)/.test(un)) porEmbalagem = muller?.unidades_caixa || prod?.unidades_por_caixa || unidadesDoTitulo(it.descricao, {}, null) || 1;
+    const unidades = Math.round(Number(it.quantidade) * porEmbalagem);
+    if (!unidades) continue;
+    if (!prod) {
+      const palavras = [...new Set(String(it.descricao).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+        .filter((w) => w.length > 3 && !/^\d+$/.test(w) && !['chocolate', 'caixa', 'display', 'unidades', 'com'].includes(w)))].slice(0, 3);
+      prod = await one(`INSERT INTO sede.estoque_produtos (sku, nome, ean, id_erp_muller, unidades_por_caixa, custo_unit, imagem, palavras)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (sku) DO UPDATE SET nome=EXCLUDED.nome RETURNING *`,
+        [`NF-${it.codigo || it.ean || palavras.join('-')}`, muller?.nome || it.descricao, it.ean, muller?.id_erp || null, porEmbalagem > 1 ? porEmbalagem : null,
+          Number(it.valor_total) / unidades, muller?.imagem || null, palavras]);
+      produtos.push(prod);
+    }
+    await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, custo_unit, origem, descricao) VALUES ($1,'entrada_nf',$2,$3,$4,$5)
+             ON CONFLICT (origem, produto_id, tipo) DO UPDATE SET quantidade = sede.estoque_movimentos.quantidade + EXCLUDED.quantidade`,
+      [prod.id, unidades, Number(it.valor_total) / unidades, `nf:${nfId}`, `NF ${nf.numero} (${nf.emitente_nome}): ${it.quantidade} ${it.unidade} de ${it.descricao}`]);
+    // custo médio ponderado
+    const s = await one(`SELECT sum(quantidade)::numeric saldo FROM sede.estoque_movimentos WHERE produto_id=$1`, [prod.id]);
+    const anterior = Math.max(0, Number(s.saldo) - unidades);
+    const custoNovo = anterior + unidades > 0 ? ((anterior * Number(prod.custo_unit || 0)) + Number(it.valor_total)) / (anterior + unidades) : Number(it.valor_total) / unidades;
+    await q('UPDATE sede.estoque_produtos SET custo_unit=$2 WHERE id=$1', [prod.id, custoNovo.toFixed(4)]);
+    linhas.push(`${unidades} un de ${prod.nome}`);
+  }
+  await evento('estoque_entrada', `Entrada no estoque pela NF ${nf.numero}: ${linhas.join(', ').slice(0, 180)}`, { agente: 'deposito', detalhe: { id: nfId } });
+  return linhas;
+}
+
+export async function resumoEstoque() {
+  const produtos = await many(`SELECT p.*, coalesce(sum(m.quantidade),0)::int saldo,
+      coalesce(-sum(m.quantidade) FILTER (WHERE m.tipo='saida_venda' AND m.criado_em > now() - interval '7 days'),0)::int vendidos_7d
+    FROM sede.estoque_produtos p LEFT JOIN sede.estoque_movimentos m ON m.produto_id=p.id WHERE p.ativo GROUP BY p.id ORDER BY saldo DESC`);
+  for (const p of produtos) {
+    p.valor = +(p.saldo * Number(p.custo_unit || 0)).toFixed(2);
+    p.media_dia = +(p.vendidos_7d / 7).toFixed(1);
+    p.dias_cobertura = p.media_dia ? Math.round(p.saldo / p.media_dia) : null;
+    if (p.unidades_por_caixa) {
+      p.caixas = Math.floor(p.saldo / p.unidades_por_caixa);
+      const resto = p.saldo - p.caixas * p.unidades_por_caixa;
+      p.displays = p.unidades_por_display ? Math.floor(resto / p.unidades_por_display) : 0;
+      p.avulsas = resto - p.displays * (p.unidades_por_display || 0);
+    }
+  }
+  return produtos;
+}
+
+// Custo que vale para as contas: negociação (WhatsApp) > custo real em estoque/NF > preço do site
+export async function custoEfetivo(prod) {
+  const neg = await one(`SELECT preco_unitario, validade, observacao, criado_em FROM sede.precos_negociados
+    WHERE (id_erp = $1 OR lower(descricao) = lower($2)) AND (validade IS NULL OR validade >= current_date) ORDER BY criado_em DESC LIMIT 1`, [String(prod.id_erp || ''), prod.nome || '']);
+  if (neg) return { custo: Number(neg.preco_unitario), fonte: `negociado (WhatsApp) em ${new Date(neg.criado_em).toLocaleDateString('pt-BR')}${neg.validade ? ` até ${new Date(neg.validade).toLocaleDateString('pt-BR')}` : ''}`, site: Number(prod.preco_unitario) };
+  const produtos = await many(`SELECT p.*, coalesce((SELECT sum(quantidade) FROM sede.estoque_movimentos m WHERE m.produto_id=p.id),0)::int saldo FROM sede.estoque_produtos p WHERE p.ativo`);
+  const est = produtos.find((p) => p.saldo > 0 && ((prod.id_erp && p.id_erp_muller === String(prod.id_erp)) || (prod.ean_unidade && p.ean === prod.ean_unidade))) || (produtos.filter((p) => p.saldo > 0).find((p) => produtoDoTitulo(prod.nome, [p])));
+  if (est?.custo_unit) return { custo: Number(est.custo_unit), fonte: `custo real do estoque (${est.nome}, ${est.saldo} un)`, site: Number(prod.preco_unitario) };
+  return { custo: Number(prod.preco_unitario), fonte: 'preço do site Müller', site: Number(prod.preco_unitario) };
+}

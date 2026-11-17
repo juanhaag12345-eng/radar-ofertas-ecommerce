@@ -108,7 +108,9 @@ function dims(dimTxt) {
 export async function montarProdutoRadar(produtoMuller, { categoria_id, nome, descricao } = {}) {
   const cfg = await getConfig();
   const unidades = Number(produtoMuller.unidades_caixa) || 1;
-  const precoUnit = precoRadar(produtoMuller.preco_unitario, cfg.radar_markup_pct);
+  const { custoEfetivo } = await import('../estoque.js');
+  const ce = await custoEfetivo(produtoMuller);
+  const precoUnit = precoRadar(ce.custo, cfg.radar_markup_pct);
   const caixa = dims(produtoMuller.dimensoes);
   const pesoCaixa = Number(produtoMuller.peso_bruto_kg) || null;
   const pesoUnit = pesoCaixa && unidades ? Math.max(0.05, +(pesoCaixa / unidades).toFixed(3)) : 0.3;
@@ -118,7 +120,7 @@ export async function montarProdutoRadar(produtoMuller, { categoria_id, nome, de
     descricao: descricao || `${produtoMuller.nome}${produtoMuller.fornecedor ? ` — ${produtoMuller.fornecedor}` : ''}. Produto original, entrega rápida em Blumenau.`,
     preco_original: precoUnit,
     preco_promocional: null,
-    preco_custo: Number(produtoMuller.preco_unitario).toFixed(2),
+    preco_custo: Number(ce.custo).toFixed(2),
     estoque_atual: cfg.radar_estoque_padrao,
     estoque_minimo_alerta: 3,
     status: 'ativo',
@@ -135,7 +137,7 @@ export async function montarProdutoRadar(produtoMuller, { categoria_id, nome, de
     caixa_altura_cm: caixa?.a || null, caixa_largura_cm: caixa?.l || null, caixa_comprimento_cm: caixa?.c || null,
     imagem: produtoMuller.imagem,
     _calculo: {
-      custo_unitario: Number(produtoMuller.preco_unitario),
+      custo_unitario: ce.custo, fonte_custo: ce.fonte,
       markup_pct: cfg.radar_markup_pct,
       preco_unitario_site: precoUnit,
       preco_caixa_site: unidades > 1 ? +(precoUnit * unidades * (1 - cfg.radar_desconto_caixa_pct / 100)).toFixed(2) : null,

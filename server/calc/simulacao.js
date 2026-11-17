@@ -5,6 +5,7 @@
 import { getConfig } from '../core.js';
 import { tarifaVenda, simularFreteML, freteHistorico, preverCategoria } from '../connectors/ml.js';
 import { produtoMuller } from '../connectors/muller.js';
+import { custoEfetivo } from '../estoque.js';
 
 function dimsCaixa(txt) {
   const p = String(txt || '').split(/x/i).map((v) => parseFloat(String(v).replace(',', '.'))).filter((v) => v > 0);
@@ -40,7 +41,8 @@ export async function simularVendaML({ id_erp, unidades = 1, preco, categoria, t
     const cats = await preverCategoria(titulo || prod.nome).catch(() => []);
     categoria = cats[0]?.category_id;
   }
-  const custo = Number(prod.preco_unitario) * unidades;
+  const ce = await custoEfetivo(prod);
+  const custo = ce.custo * unidades;
   const pacote = pacoteAnuncio(prod, unidades);
   const avisos = [];
 
@@ -78,7 +80,7 @@ export async function simularVendaML({ id_erp, unidades = 1, preco, categoria, t
   const noInformado = preco ? await calcular(Number(preco)) : null;
   const base = noInformado || noSugerido;
   return {
-    produto: { id_erp: prod.id_erp, nome: prod.nome, custo_unitario: Number(prod.preco_unitario), unidades_caixa: prod.unidades_caixa, imagem: prod.imagem, ean: prod.ean_unidade },
+    produto: { id_erp: prod.id_erp, nome: prod.nome, custo_unitario: ce.custo, fonte_custo: ce.fonte, preco_site: ce.site, unidades_caixa: prod.unidades_caixa, imagem: prod.imagem, ean: prod.ean_unidade },
     anuncio: { unidades, categoria, tipo, logistica: logisticaML, pacote },
     no_preco_informado: noInformado,
     no_preco_sugerido: noSugerido,

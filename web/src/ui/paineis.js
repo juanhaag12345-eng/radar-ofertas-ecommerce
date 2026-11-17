@@ -33,13 +33,13 @@ export class Paineis {
     this.render();
   }
   fechar() { this.el.classList.remove('aberta'); document.body.classList.remove('gaveta-aberta'); this.aba = null; document.querySelectorAll('.aba-btn').forEach((b) => b.classList.remove('ativo')); }
-  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto'].includes(this.aba)) this.render(); }
+  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque'].includes(this.aba)) this.render(); }
 
   render() {
     const fn = {
       aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
       muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
-      regras: () => this.renderRegras(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(),
+      regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(),
     }[this.aba];
     fn?.();
   }
@@ -177,7 +177,12 @@ export class Paineis {
         <div class="meta">Cód. ${esc(p.id_erp)} · EAN ${esc(p.ean_unidade || '—')} · DUN ${esc(p.dun || '—')}</div>
         <div class="meta">Peso cx ${p.peso_bruto_kg || '—'} kg · ${esc(p.dimensoes || '—')} cm · NCM ${esc(p.ncm || '—')} · ${esc(p.fornecedor || '')}</div>
         <div class="meta">${p.com_preco ? '<span class="ok">● com preço (em estoque)</span>' : '<span class="neg">● sem preço (sem estoque)</span>'} · visto ${tempoRelativo(p.visto_em)}</div></div></div>
-      <h3 class="sec">Histórico de preço</h3>${spark}
+      <h3 class="sec">Preço negociado (WhatsApp)</h3>
+      <form class="negociado"><label>R$ por unidade<input name="preco_unitario" type="number" step="0.0001" placeholder="ex.: 5,10"/></label>
+        <label>Válido até (opcional)<input name="validade" type="date"/></label><label>Obs.<input name="observacao" placeholder="ex.: fechado com vendedor, pedido 10 cx"/></label>
+        <button class="btn">Registrar preço negociado</button></form>
+      <p class="meta">Vale mais que o preço do site em todas as contas (simulações, propostas, preço do Radar).</p>
+      <h3 class="sec">Histórico de preço no site</h3>${spark}
       <h3 class="sec">Simular venda no Mercado Livre</h3>
       <form class="simular"><label>Unidades no anúncio<input name="unidades" type="number" min="1" value="1"/></label>
         <label>Preço de venda (vazio = sugerido)<input name="preco" type="number" step="0.01"/></label>
@@ -185,6 +190,13 @@ export class Paineis {
         <button class="btn laranja">Simular com taxas reais</button><button type="button" class="btn" data-fracoes>Unidade × display × caixa</button></form>
       <div class="sim-res"></div>`;
     const res = this.corpo.querySelector('.sim-res');
+    const fneg = this.corpo.querySelector('.negociado');
+    fneg.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(fneg));
+      try { await api('/precos-negociados', { method: 'POST', body: { ...fd, id_erp: p.id_erp, descricao: p.nome, preco_unitario: Number(String(fd.preco_unitario).replace(',', '.')) } }); this.app.toast('Preço negociado registrado.'); fneg.reset(); }
+      catch (err) { this.app.toast(err.message, 'erro'); }
+    };
     const form = this.corpo.querySelector('.simular');
     const linha = (r, rot) => `<tr><td>${rot}</td><td>${brl(r.preco)}</td><td>${brl(r.tarifa)}</td><td>${brl(r.frete)}</td><td>${brl(r.custo_muller)}</td><td class="${r.lucro >= 0 ? 'pos' : 'neg'}">${brl(r.lucro)}</td><td class="${r.margem_pct >= this.estado.config.margem_minima_pct ? 'pos' : 'neg'}">${pct(r.margem_pct)}</td></tr>`;
     form.onsubmit = async (e) => {
@@ -194,9 +206,10 @@ export class Paineis {
         const s = await api('/simular', { method: 'POST', body: { id_erp: p.id_erp, unidades: Number(fd.unidades), preco: fd.preco ? Number(fd.preco) : undefined, tipo: fd.tipo } });
         res.innerHTML = `<table class="tab" data-v><tr><th></th><th>Preço</th><th>Tarifa</th><th>Frete</th><th>Custo</th><th>Lucro</th><th>Margem</th></tr>
           ${s.no_preco_informado ? linha(s.no_preco_informado, 'Informado') : ''}${linha(s.no_preco_sugerido, 'Mínimo viável')}</table>
+          <small class="meta"><b>Custo usado:</b> ${brl(s.produto.custo_unitario)}/un — ${esc(s.produto.fonte_custo || '')}${s.produto.preco_site && Math.abs(s.produto.preco_site - s.produto.custo_unitario) > 0.004 ? ` (site: ${brl(s.produto.preco_site)})` : ''}</small><br/>
           <small class="meta">Categoria ${esc(s.anuncio.categoria || '?')} · pacote ${s.anuncio.pacote.peso_g} g (cúbico ${s.anuncio.pacote.peso_cubico_g} g) · frete: ${esc((s.no_preco_informado || s.no_preco_sugerido).fonte_frete)}</small>
           ${s.avisos?.length ? `<div class="aviso">${s.avisos.map(esc).join('<br/>')}</div>` : ''}
-          <button class="btn verde" data-propor>Mandar como proposta para o Djow</button>`;
+          <button class="btn verde" data-propor>Mandar como proposta para a Diretoria</button>`;
         res.querySelector('[data-propor]').onclick = async () => {
           try {
             const r = await api('/propostas', { method: 'POST', body: { tipo: 'publicar_ml', titulo: `Anunciar ${p.nome}${Number(fd.unidades) > 1 ? ` (${fd.unidades} un)` : ''}`, id_erp: p.id_erp, unidades: Number(fd.unidades), preco: fd.preco ? Number(fd.preco) : undefined, tipo_anuncio: fd.tipo, agente: 'analista_muller' } });
@@ -247,6 +260,12 @@ export class Paineis {
         <p class="meta">Pedidos: ${esc(c.ml.detalhe || '—')}</p>
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
+      <section class="conexao"><header><b>E-mail (Gmail)</b>${st(c.email)}</header>
+        <p class="meta">A Sede lê os e-mails a cada 5 minutos: NF-e de fornecedor (XML) vira palete na doca para autorizar; e-mails fiscais e boletos vão para a Contabilidade.</p>
+        <p>Caixas conectadas: ${(c.email.contas || []).map((x) => `<b>${esc(x.email)}</b>`).join(', ') || '<span class="neg">nenhuma</span>'}</p>
+        <p class="meta">${esc(c.email.detalhe || '')}</p>
+        ${c.email.conectar ? `<a class="btn laranja" href="${esc(c.email.conectar)}" target="_blank" rel="noopener">Conectar um Gmail</a>` : ''} <button class="btn" data-sync="email">Ler e-mails agora</button>
+        <p class="meta">A conexão usa a mesma autorização de leitura (somente leitura) do Painel de Vendas. Para conectar a caixa do Djow, ele abre o botão logado no Gmail dele.</p></section>
       <section class="conexao"><header><b>Loja Müller</b>${st(c.muller)}</header>
         <form data-con="muller"><label>Login (CPF/CNPJ ou e-mail)<input name="login" value="${esc(c.muller.login || '')}" autocomplete="off"/></label>
         <label>Senha<input name="senha" type="password" placeholder="${c.muller.tem_senha ? '•••••••• (salva)' : ''}" autocomplete="new-password"/></label>
@@ -332,6 +351,101 @@ export class Paineis {
       try { await api(`/agentes/${a.chave}/ciclo`, { method: 'POST', body: {} }); this.app.toast(`${a.nome} começou a trabalhar.`); }
       catch (e) { this.app.toast(e.message, 'erro'); }
     };
+  }
+
+  // ---------------- Notas fiscais / contabilidade ----------------
+  async renderNotas() {
+    const nfes = this.estado.nfes || []; const f = this.estado.fiscal; const emails = this.estado.emails || [];
+    if (this.opts?.id) return this.renderNota(this.opts.id);
+    const ag = nfes.filter((n) => n.status === 'aguardando');
+    this.titulo.innerHTML = `Notas & Contabilidade ${ag.length ? `<span class="pill">${ag.length} para autorizar</span>` : ''}`;
+    const linhaNf = (n) => `<button class="nf-linha status-${n.status}" data-id="${n.id}"><span><b>NF ${esc(n.numero)} · ${esc(n.emitente_nome || '')}</b>
+      <small>${dataHora(n.emissao)} · ${(n.itens || []).length} itens · ${n.analise ? '🧾 analisada' : 'aguardando análise'}${n.decidido_por ? ` · ${n.status === 'autorizada' ? 'autorizada' : 'recusada'} por ${esc(n.decidido_por)}` : ''}</small></span><b data-v>${brl(n.valor_total)}</b></button>`;
+    this.corpo.innerHTML = `
+      ${f ? `<section class="fiscal ${f.pct_limite > 90 ? 'risco' : f.pct_limite > 70 ? 'atencao' : ''}" data-v><header><b>Limite do MEI 2026</b><span>${pct(f.pct_limite)}</span></header>
+        <div class="barra"><i style="width:${Math.min(100, f.pct_limite)}%"></i></div>
+        <small>Faturado no ano ${brl(f.faturamento_ano)} de ${brl(f.limite_anual)} · projeção p/ dezembro ${brl(f.projecao_ano)} · ${esc(f.alerta)}. Em 2027 o limite passa a ${brl(f.limite_2027)}.</small></section>` : ''}
+      <h3 class="sec">Aguardando autorização de entrada</h3>
+      ${ag.length ? ag.map(linhaNf).join('') : '<div class="vazio">Nenhuma NF esperando. As NFs chegam sozinhas pelo e-mail conectado.</div>'}
+      ${nfes.filter((n) => n.status !== 'aguardando').length ? `<h3 class="sec">Decididas recentemente</h3>${nfes.filter((n) => n.status !== 'aguardando').map(linhaNf).join('')}` : ''}
+      <h3 class="sec">Boletos e vencimentos</h3>
+      ${(f?.duplicatas_a_vencer || []).length ? `<table class="tab" data-v><tr><th>Vence</th><th>NF / fornecedor</th><th>Valor</th></tr>${f.duplicatas_a_vencer.map((d) => `<tr><td>${new Date(d.vencimento + 'T12:00').toLocaleDateString('pt-BR')}</td><td>${esc(d.numero)} · ${esc(String(d.emitente_nome || '').slice(0, 24))}</td><td>${brl(d.valor)}</td></tr>`).join('')}</table>` : '<p class="meta">Sem boletos de NF a vencer.</p>'}
+      <h3 class="sec">E-mails importantes</h3>
+      <div class="emails">${emails.filter((e) => e.importante || e.categoria !== 'outro').slice(0, 25).map((e) => `<div class="email cat-${e.categoria}"><span class="tag" style="--c:${{ nf: '#22c55e', boleto: '#f59e0b', fiscal: '#ef4444', mercado_livre: '#facc15', fornecedor: '#38bdf8' }[e.categoria] || '#94a3b8'}">${{ nf: 'NF', boleto: 'Boleto', fiscal: 'Fiscal', mercado_livre: 'ML', fornecedor: 'Fornecedor' }[e.categoria] || 'Outro'}</span>
+        <div><b>${esc(e.assunto || '(sem assunto)')}</b><small>${esc(e.de || '')} · ${dataHora(e.recebido_em)}</small><p>${esc(e.trecho || '')}</p></div></div>`).join('') || '<p class="meta">Nenhum e-mail lido ainda — conecte o Gmail em Conexões.</p>'}</div>
+      <div class="botoes"><button class="btn" data-a="chat">💬 Falar com a Contabilidade</button><button class="btn" data-a="ciclo">▶ Pedir revisão fiscal agora</button></div>`;
+    this.corpo.querySelectorAll('.nf-linha').forEach((b) => { b.onclick = () => this.abrir('notas', { id: Number(b.dataset.id) }); });
+    this.corpo.querySelector('[data-a=chat]').onclick = () => this.abrir('chat', { canal: 'contabilidade' });
+    this.corpo.querySelector('[data-a=ciclo]').onclick = async () => { await api('/agentes/contabilidade/ciclo', { method: 'POST', body: {} }); this.app.toast('A Contabilidade começou a revisão.'); };
+  }
+
+  async renderNota(id) {
+    const n = await api(`/nfes/${id}`);
+    const imp = n.impostos || {};
+    this.titulo.innerHTML = `<a href="#" class="voltar">←</a> NF ${esc(n.numero)} <small>${esc(n.emitente_nome || '')}</small>`;
+    this.titulo.querySelector('.voltar').onclick = (e) => { e.preventDefault(); this.abrir('notas'); };
+    this.corpo.innerHTML = `
+      <div class="nf-cab" data-v><div class="grande">${brl(n.valor_total)}</div>
+        <small>Série ${esc(n.serie || '')} · emitida ${dataHora(n.emissao)} · ${esc(n.natureza || '')}</small>
+        <small>${esc(n.emitente_nome || '')} · CNPJ ${esc(n.emitente_cnpj || '')} · ${esc(n.emitente_uf || '')} → ${esc(n.destinatario_nome || '')} (${esc(n.destinatario_uf || '')})</small>
+        <small>Chave ${esc(n.chave || '—')}</small></div>
+      ${n.status === 'aguardando' ? `<div class="acoes"><input class="obs" placeholder="Observação (opcional — ex.: faltou 1 caixa)"/>
+        <button class="btn verde" data-d="1">Autorizar entrada no estoque</button><button class="btn vermelho" data-d="0">Recusar</button></div>`
+        : `<div class="status-linha">${n.status === 'autorizada' ? '✅ Entrada autorizada' : '⛔ Recusada'} ${n.decidido_em ? `em ${dataHora(n.decidido_em)}` : ''} ${n.observacao ? `— “${esc(n.observacao)}”` : ''}</div>`}
+      <h3 class="sec">Análise da Contabilidade</h3>
+      ${n.analise ? `<article class="relatorio" data-v>${md(n.analise)}</article>` : `<div class="aviso">Ainda sem análise. <button class="btn mini" data-a="analisar">Pedir análise agora</button></div>`}
+      <h3 class="sec">Impostos destacados</h3>
+      <table class="sim" data-v><tr><td>ICMS</td><td>${brl(imp.icms)}</td><td>ICMS-ST</td><td>${brl(imp.icms_st)}</td></tr>
+        <tr><td>IPI</td><td>${brl(imp.ipi)}</td><td>FCP-ST</td><td>${brl(imp.fcp_st)}</td></tr>
+        <tr><td>PIS</td><td>${brl(imp.pis)}</td><td>COFINS</td><td>${brl(imp.cofins)}</td></tr>
+        <tr><td>Frete</td><td>${brl(imp.frete)}</td><td>Desconto</td><td>${brl(imp.desconto)}</td></tr>
+        ${imp.ibs || imp.cbs ? `<tr><td>IBS (teste)</td><td>${brl(imp.ibs)}</td><td>CBS (teste)</td><td>${brl(imp.cbs)}</td></tr>` : ''}
+        <tr class="tot"><td>Tributos aprox.</td><td colspan="3">${brl(imp.tributos_aprox)}</td></tr></table>
+      <h3 class="sec">Boletos / duplicatas</h3>
+      ${(n.duplicatas || []).length ? `<table class="tab" data-v>${n.duplicatas.map((d) => `<tr><td>${esc(d.numero || '')}</td><td>${new Date(d.vencimento + 'T12:00').toLocaleDateString('pt-BR')}</td><td>${brl(d.valor)}</td></tr>`).join('')}</table>` : '<p class="meta">Sem duplicatas (à vista ou fora da nota).</p>'}
+      <h3 class="sec">Itens (${(n.itens || []).length})</h3>
+      <table class="tab" data-v><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr>
+        ${(n.itens || []).map((i) => `<tr><td>${esc(i.descricao)}<br/><small>NCM ${esc(i.ncm || '')} · CFOP ${esc(i.cfop || '')} · ${i.icms?.csosn ? `CSOSN ${esc(i.icms.csosn)}` : `CST ${esc(i.icms?.cst || '')}`}${i.icms?.st_valor ? ` · ST ${brl(i.icms.st_valor)}` : ''}${i.ean ? ` · EAN ${esc(i.ean)}` : ''}</small></td><td>${i.quantidade} ${esc(i.unidade || '')}</td><td>${brl(i.valor_unitario)}</td><td>${brl(i.valor_total)}</td></tr>`).join('')}</table>
+      ${n.info_adicional ? `<h3 class="sec">Informações adicionais</h3><p class="meta">${esc(n.info_adicional)}</p>` : ''}
+      <div class="botoes"><a class="btn" href="/api/nfes/${n.id}/xml">⬇ XML da nota</a><button class="btn" data-a="chat">💬 Perguntar à Contabilidade</button></div>`;
+    this.corpo.querySelectorAll('[data-d]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const r = await api(`/nfes/${id}/decidir`, { method: 'POST', body: { aprovar: b.dataset.d === '1', observacao: this.corpo.querySelector('.obs')?.value } });
+          this.app.toast(b.dataset.d === '1' ? `Entrada autorizada${r.entrada?.length ? `: ${r.entrada.join(', ')}` : ''}.` : 'NF recusada.');
+          await this.app.recarregar(); this.renderNota(id);
+        } catch (e) { this.app.toast(e.message, 'erro'); b.disabled = false; }
+      };
+    });
+    this.corpo.querySelector('[data-a=analisar]')?.addEventListener('click', async () => { await api(`/nfes/${id}/analisar`, { method: 'POST' }); this.app.toast('A Contabilidade está analisando a nota.'); });
+    this.corpo.querySelector('[data-a=chat]').onclick = () => this.abrir('chat', { canal: 'contabilidade' });
+  }
+
+  // ---------------- Estoque ----------------
+  async renderEstoque() {
+    this.titulo.innerHTML = 'Estoque do depósito';
+    const e = await api('/estoque');
+    const neg = await api('/precos-negociados').catch(() => []);
+    this.corpo.innerHTML = `
+      <div class="estoque-cards">${e.produtos.map((p) => `<div class="est-card" style="--c:${p.cor || '#22c55e'}">
+        <img src="/api/img?u=${encodeURIComponent(p.imagem || '')}" onerror="this.style.visibility='hidden'"/>
+        <div data-v><b>${esc(p.nome)}</b><div class="grande">${p.saldo.toLocaleString('pt-BR')} <small>un</small></div>
+          <small>${p.caixas != null ? `${p.caixas} cx${p.displays ? ` + ${p.displays} displays` : ''}${p.avulsas ? ` + ${p.avulsas} un` : ''} · ` : ''}custo ${brl(p.custo_unit)}/un · ${brl(p.valor)} parado</small>
+          <small>Saiu ${p.vendidos_7d} un em 7 dias (${p.media_dia}/dia)${p.dias_cobertura != null ? ` · cobre ${p.dias_cobertura} dias` : ''}</small></div></div>`).join('') || '<div class="vazio">Sem produtos no estoque.</div>'}</div>
+      <form class="ajuste"><select name="produto_id">${e.produtos.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select>
+        <input name="quantidade" type="number" placeholder="+/− unidades"/><input name="motivo" placeholder="motivo (ex.: contagem, avaria)"/><button class="btn">Ajustar</button></form>
+      <p class="meta">A baixa é automática a cada venda do ML e do Radar (pelo título do anúncio e as unidades do anúncio) e a entrada é automática quando vocês autorizam uma NF.</p>
+      <h3 class="sec">Movimentos</h3>
+      <div class="movs">${e.movimentos.map((m) => `<div class="mov ${m.quantidade > 0 ? 'ent' : 'sai'}"><b data-v>${m.quantidade > 0 ? '+' : ''}${m.quantidade}</b><span>${esc(m.produto)}<small>${esc(m.descricao || '')} · ${dataHora(m.criado_em)}</small></span></div>`).join('')}</div>
+      <h3 class="sec">Preços negociados (WhatsApp)</h3>
+      <form class="negociado2"><input name="descricao" placeholder="produto (ex.: Kinder Bueno White 39g)"/><input name="preco_unitario" type="number" step="0.0001" placeholder="R$/un"/><input name="validade" type="date"/><button class="btn">Registrar</button></form>
+      <div class="movs">${neg.map((n) => `<div class="mov"><b data-v>${brl(n.preco_unitario)}</b><span>${esc(n.descricao)}<small>${esc(n.autor || '')} · ${dataHora(n.criado_em)}${n.validade ? ` · até ${new Date(n.validade).toLocaleDateString('pt-BR')}` : ''}${n.observacao ? ` · ${esc(n.observacao)}` : ''}</small></span><button class="x" data-del="${n.id}">✕</button></div>`).join('') || '<p class="meta">Nenhum ainda. Dá pra registrar aqui, no produto da Müller ou só falando no chat: “fechei Kinder Bueno a 5,10 no whats”.</p>'}</div>`;
+    const fa = this.corpo.querySelector('.ajuste');
+    fa.onsubmit = async (ev) => { ev.preventDefault(); try { await api('/estoque/ajuste', { method: 'POST', body: Object.fromEntries(new FormData(fa)) }); this.app.toast('Estoque ajustado.'); await this.app.recarregar(); this.renderEstoque(); } catch (err) { this.app.toast(err.message, 'erro'); } };
+    const fn = this.corpo.querySelector('.negociado2');
+    fn.onsubmit = async (ev) => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(fn)); try { await api('/precos-negociados', { method: 'POST', body: { ...fd, preco_unitario: Number(String(fd.preco_unitario).replace(',', '.')) } }); this.app.toast('Preço negociado registrado.'); this.renderEstoque(); } catch (err) { this.app.toast(err.message, 'erro'); } };
+    this.corpo.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { await api(`/precos-negociados/${b.dataset.del}`, { method: 'DELETE' }); this.renderEstoque(); }; });
   }
 
   // ---------------- Pedidos ----------------

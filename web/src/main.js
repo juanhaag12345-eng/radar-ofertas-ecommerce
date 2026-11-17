@@ -4,6 +4,7 @@ import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo } from '.
 import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
+import { Estoque, Recebimento } from './office/deposito3d.js';
 import { Paineis } from './ui/paineis.js';
 
 const app = {
@@ -28,7 +29,7 @@ async function telaAcesso() {
     <div class="acesso">
       <div class="acesso-arte"><div class="logo-grande">SEDE<span>DOS AGENTES</span></div>
         <p>O depósito e o escritório da sua operação Mercado Livre · Radar Ofertas · Müller — com 7 agentes de IA trabalhando 24 h.</p>
-        <ul><li>📦 Cada venda vira uma caixa esperando despacho</li><li>🧑‍💼 Agentes que pesquisam, calculam margem e propõem</li><li>✅ O Diretor aprova, eles executam</li></ul></div>
+        <ul><li>📦 Cada venda vira uma caixa esperando despacho</li><li>🧑‍💼 Agentes que pesquisam, calculam margem e propõem</li><li>✅ A Diretoria (Djow e Juan) aprova, eles executam</li></ul></div>
       <div class="acesso-form">
         <div class="abas-acesso"><button data-m="entrar" class="${primeiro ? '' : 'ativo'}">Entrar</button><button data-m="criar" class="${primeiro ? 'ativo' : ''}">Criar conta</button></div>
         <form id="f-acesso">
@@ -78,6 +79,8 @@ function casca() {
     <nav class="abas">
       <button class="aba-btn" data-aba="aprovacoes">✅<span>Aprovações</span><i id="badge-aprov"></i></button>
       <button class="aba-btn" data-aba="chat">💬<span>Conversar</span></button>
+      <button class="aba-btn" data-aba="notas">🧾<span>Notas/Fiscal</span><i id="badge-nf"></i></button>
+      <button class="aba-btn" data-aba="estoque">🗃️<span>Estoque</span></button>
       <button class="aba-btn" data-aba="pedidos">📦<span>Expedição</span><i id="badge-ped"></i></button>
       <button class="aba-btn" data-aba="relatorios">📊<span>Relatórios</span></button>
       <button class="aba-btn" data-aba="muller">🏷️<span>Müller</span></button>
@@ -124,18 +127,22 @@ function irCamera(nome, alvoCustom) {
 
 function kpis() {
   const r = app.estado.resumo; const ag = r.aguardando_envio || {};
+  const nfAg = (app.estado.nfes || []).filter((n) => n.status === 'aguardando').length;
   const con = Object.fromEntries((app.estado.conexoes || []).map((c) => [c.chave, c.status]));
   const dot = (k, nome) => `<span class="dot ${con[k] === 'conectado' ? 'ok' : con[k] === 'erro' ? 'erro' : ''}" title="${nome}: ${con[k] || 'desconectado'}"></span>`;
   document.querySelector('#kpis').innerHTML = `
     <div class="kpi clic" data-aba="pedidos"><small>Aguardando envio</small><b data-v>${(ag.ml || 0) + (ag.radar || 0)}</b><em data-v>ML ${ag.ml || 0} · Radar ${ag.radar || 0}</em></div>
     <div class="kpi ${ag.urgentes ? 'alerta' : ''} clic" data-aba="pedidos"><small>Urgentes</small><b data-v>${ag.urgentes || 0}</b><em>despachar &lt; 6 h</em></div>
+    <div class="kpi clic ${nfAg ? 'alerta' : ''}" data-aba="notas"><small>NF p/ autorizar</small><b data-v>${nfAg}</b><em data-v>${app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria'}</em></div>
+    <div class="kpi clic" data-aba="estoque"><small>Estoque</small><b data-v>${(app.estado.estoque || []).reduce((a, p) => a + p.saldo, 0).toLocaleString('pt-BR')} un</b><em data-v>${brl((app.estado.estoque || []).reduce((a, p) => a + Number(p.valor || 0), 0))} parado</em></div>
     <div class="kpi clic" data-aba="aprovacoes"><small>Para aprovar</small><b data-v>${r.propostas?.pendentes || 0}</b><em data-v>${r.propostas?.executadas_7d || 0} feitas em 7 d</em></div>
     <div class="kpi"><small>Mês × meta</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>
     <div class="kpi clic" data-aba="muller"><small>Catálogo Müller</small><b data-v>${r.muller?.com_preco || 0}</b><em data-v>${r.muller?.precos_24h || 0} preços mudaram 24 h</em></div>
-    <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
+    <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
   const pend = r.propostas?.pendentes || 0;
   document.querySelector('#badge-aprov').textContent = pend || '';
+  document.querySelector('#badge-nf').textContent = nfAg || '';
   document.querySelector('#badge-ped').textContent = (ag.ml || 0) + (ag.radar || 0) || '';
 }
 
@@ -155,9 +162,11 @@ function telas() {
     });
   }
   const pend = app.estado.propostas.filter((p) => p.status === 'pendente');
-  escreverTela(T.diretoria, { titulo: 'Diretoria · Djow', cor: '#f97316', status: pend.length ? 'levando_proposta' : 'ocioso', linhas: [`${pend.length} propostas aguardando`, ...pend.slice(0, 5).map((p) => `• ${p.titulo}`)] });
+  escreverTela(T.diretoria, { titulo: 'Diretoria · Djow & Juan', cor: '#f97316', status: pend.length ? 'levando_proposta' : 'ocioso', linhas: [`${pend.length} propostas aguardando`, ...pend.slice(0, 5).map((p) => `• ${p.titulo}`)] });
   escreverQuadro(T.quadro, { sugestoes: app.estado.quadro.sugestoes, vendas: app.estado.quadro.vendas, propostas: app.estado.propostas.slice(0, 9) });
   escreverTV(T.tv, { resumo: app.estado.resumo });
+  escreverCalendario(T.calendario, app.estado);
+  escreverQuadroDeposito(T.quadroDeposito, app.estado);
   // cartões físicos no painel de aprovações
   const painel = app.mundo.dinamico.painelAprovacoes;
   painel.children.filter((c) => c.userData.cartao).forEach((c) => painel.remove(c));
@@ -169,6 +178,42 @@ function telas() {
     painel.add(m);
   });
   app.cartoes = painel.children.filter((c) => c.userData.cartao);
+}
+
+function escreverCalendario(tex, est) {
+  if (!tex) return;
+  const { ctx: g, canvas } = tex.userData; const w = canvas.width; const h = canvas.height;
+  g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#334155'; g.fillRect(0, 0, w, 90);
+  g.fillStyle = '#fff'; g.font = '700 50px Space Grotesk, Inter, sans-serif'; g.fillText('CALENDÁRIO FISCAL', 30, 62);
+  const f = est.fiscal || {};
+  const hoje = new Date(); const das = new Date(hoje.getFullYear(), hoje.getMonth() + (hoje.getDate() > 20 ? 1 : 0), 20);
+  const itens = [[das, 'DAS do MEI', null], ...((f.duplicatas_a_vencer || []).slice(0, 7).map((d) => [new Date(d.vencimento + 'T12:00:00'), `Boleto NF ${d.numero} · ${String(d.emitente_nome || '').slice(0, 18)}`, d.valor]))].sort((a, b) => a[0] - b[0]);
+  g.font = '500 34px Inter, sans-serif';
+  itens.slice(0, 8).forEach(([d, t, v], i) => {
+    const y = 150 + i * 62; const dias = Math.ceil((d - hoje) / 86400000);
+    g.fillStyle = dias <= 3 ? '#dc2626' : dias <= 7 ? '#d97706' : '#0f766e';
+    g.fillText(d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), 30, y);
+    g.fillStyle = '#1f2937'; g.fillText(t, 160, y);
+    if (v) g.fillText(`R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, w - 300, y);
+  });
+  const pctL = Math.min(100, f.pct_limite || 0);
+  g.fillStyle = '#334155'; g.font = '600 32px Inter'; g.fillText(`Limite MEI 2026: ${pctL}% usado (R$ ${Number(f.faturamento_ano || 0).toLocaleString('pt-BR')} de R$ 81 mil)`, 30, h - 70);
+  g.fillStyle = '#e5e7eb'; g.fillRect(30, h - 50, w - 60, 26);
+  g.fillStyle = pctL > 90 ? '#dc2626' : pctL > 70 ? '#d97706' : '#16a34a'; g.fillRect(30, h - 50, (w - 60) * pctL / 100, 26);
+  tex.needsUpdate = true;
+}
+function escreverQuadroDeposito(tex, est) {
+  if (!tex) return;
+  const { ctx: g, canvas } = tex.userData; const w = canvas.width; const h = canvas.height;
+  g.fillStyle = '#111827'; g.fillRect(0, 0, w, h); g.fillStyle = '#f59e0b'; g.fillRect(0, 0, w, 44);
+  g.fillStyle = '#111'; g.font = '700 26px Inter'; g.fillText('DEPÓSITO HOJE', 14, 31);
+  const nf = (est.nfes || []).filter((n) => n.status === 'aguardando').length;
+  const ag = est.resumo?.aguardando_envio || {};
+  g.fillStyle = '#e5e7eb'; g.font = '600 26px Inter';
+  [`NF para autorizar: ${nf}`, `Para despachar: ${(ag.ml || 0) + (ag.radar || 0)} (${ag.urgentes || 0} urgentes)`,
+    ...(est.estoque || []).slice(0, 3).map((p) => `${p.nome.slice(0, 22)}: ${p.saldo} un`)].forEach((t, i) => g.fillText(t, 14, 84 + i * 40));
+  tex.needsUpdate = true;
 }
 
 async function estantes() {
@@ -196,6 +241,8 @@ function aplicarEstado() {
   kpis(); ticker(); telas();
   app.coreo.aplicarEstado(app.estado.agentes);
   app.expedicao.atualizar(app.estado.pedidos, prazoTexto);
+  app.estoque3d?.atualizar(app.estado.estoque || []);
+  app.receb?.atualizar(app.estado.nfes || []);
   app.paineis.atualizar();
 }
 
@@ -226,9 +273,27 @@ function htmlDica(h) {
       ${ev ? `<div class="prazo ${ev.detalhe.var_pct > 0 ? 'nivel-atrasado' : 'nivel-ok'}">${ev.detalhe.var_pct > 0 ? '▲' : '▼'} ${pct(ev.detalhe.var_pct)} · ${tempoRelativo(ev.criado_em)}</div>` : ''}
       <small>clique para simular no Mercado Livre</small>`;
   }
+  if (h.tipo === 'nf') {
+    const n = h.nf; const imp = n.impostos || {};
+    return `<header><span class="canal-tag radar">NF ${esc(n.numero)}</span><b>${esc(n.emitente_nome || '')}</b></header>
+      <table data-v><tr><td>Valor</td><td><b>${brl(n.valor_total)}</b></td></tr><tr><td>Emissão</td><td>${dataHora(n.emissao)}</td></tr>
+      <tr><td>Itens</td><td>${(n.itens || []).length} produto(s)</td></tr><tr><td>Impostos</td><td>ICMS ${brl(imp.icms)} · ST ${brl(imp.icms_st)} · IPI ${brl(imp.ipi)}</td></tr>
+      <tr><td>Boletos</td><td>${(n.duplicatas || []).map((d) => `${new Date(d.vencimento + 'T12:00').toLocaleDateString('pt-BR')} ${brl(d.valor)}`).join(' · ') || '—'}</td></tr></table>
+      <div class="prazo nivel-urgente">Aguardando autorização de entrada</div><small>${n.analise ? 'Contabilidade já analisou · ' : ''}clique para conferir e autorizar</small>`;
+  }
+  if (h.tipo === 'estoque') {
+    const p = h.produto;
+    return `<header><img src="/api/img?u=${encodeURIComponent(p.imagem || '')}" onerror="this.remove()"/><b>${esc(p.nome)}</b></header>
+      <table data-v><tr><td>Saldo</td><td><b>${p.saldo.toLocaleString('pt-BR')} un</b>${p.caixas != null ? ` · ${p.caixas} cx${p.displays ? ` + ${p.displays} disp` : ''}${p.avulsas ? ` + ${p.avulsas} un` : ''}` : ''}</td></tr>
+      <tr><td>Custo médio</td><td>${brl(p.custo_unit)} /un</td></tr><tr><td>Valor parado</td><td>${brl(p.valor)}</td></tr>
+      <tr><td>Saída 7 dias</td><td>${p.vendidos_7d} un (${p.media_dia}/dia)</td></tr><tr><td>Cobertura</td><td>${p.dias_cobertura != null ? `${p.dias_cobertura} dias` : '—'}</td></tr></table>
+      <small>clique para ver movimentos e ajustar</small>`;
+  }
+  if (h.tipo === 'calendario') return '<b>Calendário fiscal</b><p>DAS, boletos das NFs e o limite do MEI. Clique para abrir a Contabilidade.</p>';
+  if (h.tipo === 'diretor') return `<b>${esc(h.nome)} · Diretor</b><p>A Diretoria (Djow e Juan) aprova propostas e autoriza a entrada de mercadoria.</p>`;
   if (h.tipo === 'proposta') return `<b>${esc(h.proposta.titulo)}</b><p>${esc(h.proposta.resumo || '')}</p><small>clique para decidir</small>`;
   if (h.tipo === 'quadro') return '<b>Quadro da sala de reunião</b><p>Propostas em pauta, vendas dos últimos 7 dias e o top da Müller. Clique para ver as propostas.</p>';
-  if (h.tipo === 'aprovacoes') return `<b>Painel de aprovações do Diretor</b><p>${app.estado.propostas.filter((p) => p.status === 'pendente').length} cartões esperando decisão.</p>`;
+  if (h.tipo === 'aprovacoes') return `<b>Painel de aprovações da Diretoria</b><p>${app.estado.propostas.filter((p) => p.status === 'pendente').length} cartões esperando decisão.</p>`;
   if (h.tipo === 'central') return '<b>Central</b><p>A IA que enxerga toda a operação. Clique para perguntar qualquer coisa.</p>';
   if (h.tipo === 'tv') return '<b>Painel da operação</b><p>KPIs ao vivo.</p>';
   if (h.tipo === 'caminhao') return `<b>Caminhão Müller</b><p>Catálogo: ${app.estado.resumo.muller?.com_preco || 0} itens com preço · última varredura ${tempoRelativo(app.estado.resumo.muller?.ultima_varredura)}.</p>`;
@@ -240,7 +305,7 @@ function configurarInteracao() {
   const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2();
   const dica = document.querySelector('#dica');
   let atual = null; let ultimo = 0; let fixo = false;
-  const alvos = () => [...app.mundo.interativos, ...app.expedicao.objetos(), ...(app.cartoes || []), ...app.personagens.map((p) => p.obj)];
+  const alvos = () => [...app.mundo.interativos, ...app.expedicao.objetos(), ...(app.estoque3d?.objs || []), ...(app.receb?.objs || []), ...(app.cartoes || []), ...app.personagens.map((p) => p.obj), ...(app.mundo.dinamico.diretores || []).map((d) => d.obj)];
   function pick(ev) {
     const r = labels.domElement.getBoundingClientRect();
     mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -275,7 +340,7 @@ function configurarInteracao() {
     if (!h) { fixo = false; dica.classList.remove('vis', 'fixo'); return; }
     if (ev.pointerType === 'touch' && h.tipo !== 'agente') {
       dica.innerHTML = htmlDica(h); dica.classList.add('vis', 'fixo'); fixo = true;
-      if (!['estante', 'quadro', 'aprovacoes', 'proposta', 'central'].includes(h.tipo)) return;
+      if (!['estante', 'quadro', 'aprovacoes', 'proposta', 'central', 'nf', 'calendario'].includes(h.tipo)) return;
     }
     if (h.tipo === 'agente') app.paineis.abrir('agente', { chave: h.chave });
     else if (h.tipo === 'pedido' && ev.pointerType !== 'touch') { fixo = !fixo; dica.classList.toggle('fixo', fixo); }
@@ -283,6 +348,10 @@ function configurarInteracao() {
     else if (h.tipo === 'quadro' || h.tipo === 'aprovacoes' || h.tipo === 'proposta') app.paineis.abrir('aprovacoes');
     else if (h.tipo === 'central') app.paineis.abrir('chat', { canal: 'geral' });
     else if (h.tipo === 'tv') app.paineis.abrir('eventos');
+    else if (h.tipo === 'nf') app.paineis.abrir('notas', { id: h.nf.id });
+    else if (h.tipo === 'estoque') app.paineis.abrir('estoque');
+    else if (h.tipo === 'calendario') app.paineis.abrir('notas', { secao: 'fiscal' });
+    else if (h.tipo === 'diretor') app.paineis.abrir('aprovacoes');
     else if (h.tipo === 'caminhao') app.paineis.abrir('muller');
   });
   labels.domElement.addEventListener('dblclick', (ev) => {
@@ -318,6 +387,7 @@ function loop() {
     }
     controls.update();
     for (const p of app.personagens) p.tick(dt);
+    for (const d of dinamico.diretores || []) d.pessoa.animar(Math.sin((t + d.fase) * 0.12) > -0.3 ? 'digitando' : 'falando_sentado', t + d.fase, dt);
     app.coreo.tick();
     app.expedicao.tick(dt, t);
     if (dinamico.esteira) dinamico.esteira.offset.x -= dt * 0.6;
@@ -358,6 +428,8 @@ async function iniciar() {
   app.personagens = app.estado.agentes.map((a, i) => new Personagem(app.mundo.mundo, a, i));
   app.coreo = new Coreografia(app.personagens);
   app.expedicao = new Expedicao(app.mundo.mundo, app.mundo.ZONAS, app.mundo.rotulo);
+  app.estoque3d = new Estoque(app.mundo.mundo, app.mundo.rotulo);
+  app.receb = new Recebimento(app.mundo.mundo, app.mundo.rotulo, () => app.paineis.abrir('notas'));
   app.paineis = new Paineis(app);
   aplicarEstado();
   await estantes();

@@ -18,7 +18,11 @@ export const SALAS = {
   central: { x0: 4 + 3 * W, x1: 34, z0: 0, z1: 8, porta: 'norte', titulo: 'Central' },
   // fileira sul (portas para C2, z = 12)
   reuniao: { x0: 4, x1: 19, z0: 12, z1: 22, porta: 'norte', titulo: 'Sala de Reunião' },
-  diretoria: { x0: 19, x1: 34, z0: 12, z1: 22, porta: 'norte', titulo: 'Diretoria · Djow' },
+  diretoria: { x0: 19, x1: 34, z0: 12, z1: 22, porta: 'norte', titulo: 'Diretoria · Djow & Juan' },
+  // fundos (porta para o corredor da copa, z = -13)
+  contabilidade: { x0: 20, x1: 34, z0: -24, z1: -14, porta: 'sul', zc: -13, titulo: 'Contabilidade' },
+  // posto do encarregado dentro do depósito (sem paredes)
+  deposito: { x0: -10, x1: -2, z0: -23, z1: -15, porta: 'sul', zc: -13, aberto: true, titulo: 'Encarregado do Depósito' },
 };
 
 export const centro = (s) => ({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 });
@@ -40,15 +44,18 @@ export const NOS = {
   dep_expedicao: { x: -16, z: 8 },
   dep_estantes: { x: -20, z: -4 },
   dep_recebimento: { x: -27, z: -16 },
+  dep_lateral: { x: -2.5, z: -13 },
+  doca: { x: -11, z: -21.8 },
+  copa_leste: { x: 17, z: -13 },
 };
 const ARESTAS = [
   ['copa', 'v_copa'], ['v_copa', 'v_c1'], ['v_c1', 'v_entrada'], ['v_entrada', 'v_c2'], ['v_entrada', 'dep_entrada'],
-  ['dep_entrada', 'dep_corredor'], ['dep_corredor', 'dep_expedicao'], ['dep_corredor', 'dep_estantes'], ['dep_estantes', 'dep_recebimento'],
+  ['dep_entrada', 'dep_corredor'], ['dep_entrada', 'dep_lateral'], ['dep_lateral', 'c_deposito'], ['c_deposito', 'doca'], ['copa', 'copa_leste'], ['copa_leste', 'c_contabilidade'], ['dep_corredor', 'dep_expedicao'], ['dep_corredor', 'dep_estantes'], ['dep_estantes', 'dep_recebimento'],
 ];
 // nós de corredor diante de cada porta
 for (const [k, s] of Object.entries(SALAS)) {
   const p = portaDe(s);
-  const zc = s.porta === 'sul' || (s.porta === 'norte' && s.z0 === 0) ? -2 : 10;
+  const zc = s.zc ?? (s.porta === 'sul' || (s.porta === 'norte' && s.z0 === 0) ? -2 : 10);
   NOS[`c_${k}`] = { x: p.x, z: zc };
   NOS[`porta_${k}`] = { x: p.x, z: p.z };
   NOS[`dentro_${k}`] = { x: p.x, z: p.z + (s.porta === 'sul' ? -1.4 : 1.4) };

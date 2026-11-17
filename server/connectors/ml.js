@@ -103,7 +103,10 @@ export async function listarContas() {
 }
 
 // ---------------- Pedidos (caixas do depósito) ----------------
-const ENVIO_PENDENTE = new Set(['pending', 'handling', 'ready_to_ship']);
+// Pendente de envio = o que o ML mostra como "para despachar": envio em
+// preparação/pronto para enviar e ainda NÃO entregue à transportadora/agência.
+const ENVIO_PENDENTE = new Set(['handling', 'ready_to_ship']);
+const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list_for_shipment']);
 
 async function emLotes(lista, n, fn) {
   const out = [];
@@ -112,66 +115,65 @@ async function emLotes(lista, n, fn) {
 }
 
 export async function sincronizarPedidosML() {
-  const cfg = await getConfig();
   const conta = await contaPrincipal();
   const desde = new Date(Date.now() - 20 * 86400000).toISOString().replace('Z', '-00:00');
   const pedidos = [];
-  for (let offset = 0; offset < 400; offset += 50) {
+  for (let offset = 0; offset < 600; offset += 50) {
     const r = await mlApi(`/orders/search?seller=${conta.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${offset}`);
     pedidos.push(...(r.results || []));
     if (!r.results?.length || offset + 50 >= (r.paging?.total || 0)) break;
   }
-  const jaFinalizados = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND NOT aguardando_envio AND status_envio IN ('shipped','delivered','cancelled','not_delivered')`)).map((r) => r.id));
   const conhecidosAguardando = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).map((r) => r.id));
+
+  // Agrupa por ENVIO (um pacote com vários pedidos = 1 entrega, igual ao ML)
+  const grupos = new Map();
+  for (const o of pedidos) {
+    const chave = o.shipping?.id ? `ml:ship:${o.shipping.id}` : `ml:${o.pack_id || o.id}`;
+    if (!grupos.has(chave)) grupos.set(chave, []);
+    grupos.get(chave).push(o);
+  }
+  const vistos = new Set(); const contagem = {};
   let novosAguardando = 0;
-  const visitados = new Set();
-  await emLotes(pedidos, 6, async (o) => {
-    const id = `ml:${o.pack_id || o.id}`;
-    if (visitados.has(id + ':' + o.id)) return;
-    visitados.add(id + ':' + o.id);
-    if (jaFinalizados.has(id)) return;
-    let envio = null;
-    if (o.shipping?.id) {
-      envio = await mlApi(`/shipments/${o.shipping.id}`, { headers: { 'x-format-new': 'true' } }).catch(() => null);
-    }
-    const st = envio?.status || null;
-    const aguardando = o.status === 'paid' && (!envio || ENVIO_PENDENTE.has(st));
-    const itens = (o.order_items || []).map((it) => ({
+  await emLotes([...grupos.entries()], 6, async ([id, ords]) => {
+    vistos.add(id);
+    const o = ords[0];
+    const envio = o.shipping?.id ? await mlApi(`/shipments/${o.shipping.id}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
+    const st = envio?.status || null; const sub = envio?.substatus || null;
+    const logistica = envio?.logistic?.type || envio?.logistic_type || o.shipping?.logistic_type || null;
+    const pago = ords.some((x) => x.status === 'paid');
+    const aguardando = pago && !!envio && ENVIO_PENDENTE.has(st) && !JA_ENTREGUE_AO_ML.has(sub) && logistica !== 'fulfillment';
+    const k = `${st || 'sem_envio'}:${sub || '-'}:${logistica || '-'}${pago ? '' : ':nao_pago'}`; contagem[k] = (contagem[k] || 0) + 1;
+    const itens = ords.flatMap((x) => (x.order_items || []).map((it) => ({
       titulo: it.item?.title, item_id: it.item?.id, sku: it.item?.seller_sku || it.item?.seller_custom_field,
       quantidade: it.quantity, preco_unitario: it.unit_price, tarifa: it.sale_fee, variacao: it.item?.variation_attributes?.map((v) => v.value_name).join(' / '),
-    }));
+    })));
     const prazo = envio?.lead_time?.estimated_schedule_limit?.date || envio?.shipping_option?.estimated_handling_limit?.date
       || envio?.lead_time?.estimated_handling_limit?.date || null;
-    const destino = envio?.destination?.shipping_address
-      ? `${envio.destination.shipping_address.city?.name || ''}/${envio.destination.shipping_address.state?.id?.replace('BR-', '') || ''}`
-      : envio?.receiver_address ? `${envio.receiver_address.city?.name || ''}/${envio.receiver_address.state?.id?.replace('BR-', '') || ''}` : null;
-    const logistica = envio?.logistic?.type || envio?.logistic_type || o.shipping?.logistic_type || null;
-    const existente = await one('SELECT itens FROM sede.pedidos WHERE id=$1', [id]);
-    let todosItens = itens;
-    if (existente && o.pack_id) {
-      const ant = (existente.itens || []).filter((x) => !itens.some((y) => y.item_id === x.item_id));
-      todosItens = [...ant, ...itens];
-    }
+    const end = envio?.destination?.shipping_address || envio?.receiver_address;
+    const destino = end ? `${end.city?.name || ''}/${(end.state?.id || '').replace('BR-', '')}` : null;
+    const total = ords.reduce((a, x) => a + Number(x.total_amount || 0), 0);
+    const status = ords.every((x) => x.status === 'cancelled') ? 'cancelled' : pago ? 'paid' : o.status;
     await q(
       `INSERT INTO sede.pedidos (id, canal, conta, numero, status, status_envio, aguardando_envio, total, itens, comprador, destino, logistica, prazo_despacho, emitido_em, raw, atualizado_em)
        VALUES ($1,'ml',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())
        ON CONFLICT (id) DO UPDATE SET status=$4, status_envio=$5, aguardando_envio=$6, total=$7, itens=$8, comprador=$9, destino=$10,
          logistica=$11, prazo_despacho=$12, raw=$14, atualizado_em=now()`,
-      [id, conta.apelido, String(o.pack_id || o.id), o.status, st ? `${st}${envio?.substatus ? ':' + envio.substatus : ''}` : null, aguardando,
-        o.total_amount, JSON.stringify(todosItens), o.buyer?.nickname || null, destino, logistica, prazo, o.date_created,
-        { order_id: o.id, shipping_id: o.shipping?.id, tags: o.tags }]
+      [id, conta.apelido, String(o.pack_id || o.id), status, st ? `${st}${sub ? ':' + sub : ''}` : null, aguardando,
+        total, JSON.stringify(itens), o.buyer?.nickname || null, destino, logistica, prazo, o.date_created,
+        { pedidos: ords.map((x) => x.id), shipping_id: o.shipping?.id }]
     );
-    if (aguardando && !conhecidosAguardando.has(id)) {
+    if (aguardando && !conhecidosAguardando.has(id) && conhecidosAguardando.size) {
       novosAguardando++;
-      if (conhecidosAguardando.size || novosAguardando <= 3) {
-        await evento('venda_ml', `Nova venda ML (${conta.apelido}): ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 140)}`, { agente: 'especialista_ml', detalhe: { id, total: o.total_amount } });
-      }
+      await evento('venda_ml', `Nova venda ML (${conta.apelido}): ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 140)}`, { agente: 'especialista_ml', detalhe: { id, total } });
     }
   });
-  // Pedidos que estavam aguardando e não vieram mais na busca (mais antigos que 20 dias) — reconsulta rápida
-  await q(`UPDATE sede.pedidos SET aguardando_envio=false WHERE canal='ml' AND aguardando_envio AND emitido_em < now() - interval '25 days'`);
-  await statusConexao('ml', 'conectado', `${conta.apelido}${conta.nickname ? ` (${conta.nickname})` : ''} · ${pedidos.length} pedidos nos últimos 20 dias`);
-  return { pedidos: pedidos.length, novosAguardando };
+  // tudo que estava aguardando e não apareceu agora (formato antigo, fora da janela, já resolvido) sai da expedição
+  const sobras = [...conhecidosAguardando].filter((id) => !vistos.has(id));
+  if (sobras.length) await q(`UPDATE sede.pedidos SET aguardando_envio=false WHERE id = ANY($1)`, [sobras]);
+  const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).n;
+  console.log('[pedidos-ml] envios por status:', JSON.stringify(contagem), '→ aguardando envio:', total);
+  await statusConexao('ml', 'conectado', `${conta.apelido}${conta.nickname ? ` (${conta.nickname})` : ''} · ${total} envios para despachar · ${pedidos.length} pedidos em 20 dias`);
+  return { pedidos: pedidos.length, envios: grupos.size, aguardando: total, novosAguardando };
 }
 
 // ---------------- Anúncios ativos ----------------

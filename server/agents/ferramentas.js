@@ -66,13 +66,20 @@ export const DEFINICOES = {
   escrever_relatorio: { description: 'Publica um relatório para Juan e Djow (markdown curto e objetivo, com números).', input_schema: S({ titulo: { type: 'string' }, conteudo: { type: 'string' } }, ['titulo', 'conteudo']) },
   registrar_aprendizado: { description: 'Guarda um ensinamento dado por Juan ou Djow para usar sempre daqui pra frente.', input_schema: S({ texto: { type: 'string' }, agente: { type: 'string', description: 'chave do agente ou "todos"' } }, ['texto']) },
   resumo_operacao: { description: 'Resumo: vendas aguardando envio, propostas, catálogo Müller, conexões, meta do mês.', input_schema: S({}) },
+  notas_fiscais: { description: 'NF-e de fornecedores recebidas por e-mail (status aguardando/autorizada/recusada), com emitente, valor, impostos totais e se já tem análise contábil.', input_schema: S({ status: { type: 'string', enum: ['aguardando', 'autorizada', 'recusada'] }, limite: { type: 'integer' } }) },
+  detalhe_nf: { description: 'Detalhe completo de uma NF-e: itens (NCM, CEST, CFOP, CST/CSOSN, ICMS, ST, IPI, PIS/COFINS), totais de impostos, duplicatas com vencimento, forma de pagamento, informações adicionais.', input_schema: S({ id: { type: 'integer' } }, ['id']) },
+  registrar_analise_nf: { description: 'Contabilidade: grava a análise da NF (impostos, quando e quanto se paga, riscos e o que fazer). Aparece para a Diretoria na hora de autorizar a entrada.', input_schema: S({ id: { type: 'integer' }, analise: { type: 'string', description: 'markdown curto e objetivo' } }, ['id', 'analise']) },
+  emails_recentes: { description: 'E-mails recentes das caixas conectadas (remetente, assunto, trecho, categoria: nf, boleto, fiscal, mercado_livre, fornecedor, outro).', input_schema: S({ categoria: { type: 'string' }, dias: { type: 'integer' }, limite: { type: 'integer' } }) },
+  apuracao_fiscal: { description: 'Faturamento do mês e do ano (ML + Radar) contra o limite do MEI, % usado, projeção para o fim do ano, compras por NF no mês e duplicatas a vencer.', input_schema: S({}) },
+  registrar_preco_negociado: { description: 'Registra um preço negociado com a Müller pelo WhatsApp (vale mais que o preço do site em todas as contas). Use quando Juan/Djow contarem um preço fechado.', input_schema: S({ id_erp: { type: 'string', description: 'código Müller, se souber (use buscar_produtos_muller)' }, descricao: { type: 'string' }, preco_unitario: { type: 'number', description: 'R$ por UNIDADE' }, validade: { type: 'string', description: 'AAAA-MM-DD (opcional)' }, observacao: { type: 'string' } }, ['descricao', 'preco_unitario']) },
+  estoque_atual: { description: 'Estoque físico do depósito: saldo em unidades, caixas/displays, custo médio, valor parado, vendidos 7 dias, dias de cobertura.', input_schema: S({}) },
   acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
 };
 
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'registrar_preco_negociado'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -183,6 +190,38 @@ export async function executarFerramenta(nome, input, ctx) {
       return { ok: true };
     }
     case 'resumo_operacao': return resumoOperacao();
+    case 'notas_fiscais': {
+      const p = []; let w = 'true';
+      if (input.status) { p.push(input.status); w = 'status=$1'; }
+      p.push(input.limite || 30);
+      return many(`SELECT id, numero, serie, emissao, emitente_nome, emitente_cnpj, emitente_uf, valor_total, impostos, jsonb_array_length(itens) itens, duplicatas,
+                     status, (analise IS NOT NULL) analisada, recebida_em, conta_email FROM sede.nfes WHERE ${w} ORDER BY recebida_em DESC LIMIT $${p.length}`, p);
+    }
+    case 'detalhe_nf': {
+      const n = await one('SELECT * FROM sede.nfes WHERE id=$1', [input.id]);
+      if (!n) return { erro: 'NF não encontrada' };
+      delete n.xml; return n;
+    }
+    case 'registrar_analise_nf': {
+      const n = await one('UPDATE sede.nfes SET analise=$2, analisada_em=now() WHERE id=$1 RETURNING numero, emitente_nome', [input.id, input.analise]);
+      if (!n) return { erro: 'NF não encontrada' };
+      await evento('nf_analisada', `Contabilidade analisou a NF ${n.numero} de ${n.emitente_nome}`, { agente: 'contabilidade', detalhe: { id: input.id } });
+      return { ok: true };
+    }
+    case 'emails_recentes': {
+      const p = [input.dias || 3]; let w = `recebido_em > now() - ($1 || ' days')::interval`;
+      if (input.categoria) { p.push(input.categoria); w += ` AND categoria=$${p.length}`; }
+      p.push(input.limite || 40);
+      return many(`SELECT conta, de, assunto, trecho, categoria, importante, recebido_em FROM sede.emails WHERE ${w} ORDER BY recebido_em DESC LIMIT $${p.length}`, p);
+    }
+    case 'apuracao_fiscal': return apuracaoFiscal();
+    case 'registrar_preco_negociado': {
+      await q('INSERT INTO sede.precos_negociados (id_erp, descricao, preco_unitario, validade, observacao, autor) VALUES ($1,$2,$3,$4,$5,$6)',
+        [input.id_erp || null, input.descricao, input.preco_unitario, input.validade || null, input.observacao || null, ctx.usuarioId ? `usuário ${ctx.usuarioId}` : ctx.agente]);
+      await evento('preco_negociado', `Preço negociado registrado: ${input.descricao} a R$ ${Number(input.preco_unitario).toFixed(2)}/un`, { agente: ctx.agente || 'analista_muller' });
+      return { ok: true };
+    }
+    case 'estoque_atual': { const { resumoEstoque } = await import('../estoque.js'); return (await resumoEstoque()).map(({ palavras, excluir, imagem, ...r }) => r); }
     case 'acionar_agente': {
       const { rodarCiclo } = await import('./cerebro.js');
       rodarCiclo(input.agente, { instrucao: input.instrucao, origem: 'central' }).catch(() => {});
@@ -244,4 +283,28 @@ export async function criarProposta(input, ctx = {}) {
   await evento('proposta', `${AGENTES[ctx.agente]?.nome || 'Central'} propôs: ${input.titulo}`, { agente: ctx.agente, detalhe: { id: row.id, tipo: input.tipo } });
   if (ctx.agente) await estadoAgente(ctx.agente, 'levando_proposta', `Levando proposta #${row.id} para a Gestora`);
   return { ok: true, id: row.id };
+}
+
+export async function apuracaoFiscal() {
+  const limiteAno = 81000;
+  const fat = await one(`SELECT
+      coalesce(sum(total) FILTER (WHERE emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')),0)::numeric(14,2) mes,
+      coalesce(sum(total) FILTER (WHERE emitido_em >= date_trunc('year', now() AT TIME ZONE 'America/Sao_Paulo')),0)::numeric(14,2) ano_pedidos
+    FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente')`);
+  const hist = await one(`SELECT coalesce(sum(unit_price_snapshot*quantity),0)::numeric(14,2) ano_ml FROM public.sales
+    WHERE source='mercadolivre' AND sale_date >= date_trunc('year', now())`).catch(() => ({ ano_ml: null }));
+  const compras = await one(`SELECT count(*)::int notas, coalesce(sum(valor_total),0)::numeric(14,2) total FROM sede.nfes WHERE emissao >= date_trunc('month', now())`);
+  const dups = await many(`SELECT n.id, n.numero, n.emitente_nome, d->>'vencimento' vencimento, (d->>'valor')::numeric valor
+    FROM sede.nfes n, jsonb_array_elements(coalesce(n.duplicatas,'[]'::jsonb)) d
+    WHERE (d->>'vencimento')::date >= current_date ORDER BY (d->>'vencimento')::date LIMIT 30`).catch(() => []);
+  const anoBase = Math.max(Number(fat.ano_pedidos), Number(hist?.ano_ml || 0));
+  const diaAno = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 1)) / 86400000) + 1;
+  const projecao = anoBase / diaAno * 365;
+  return {
+    regime: 'MEI', limite_anual: limiteAno, limite_2027: 110000,
+    faturamento_mes: Number(fat.mes), faturamento_ano: anoBase, pct_limite: +(anoBase / limiteAno * 100).toFixed(1),
+    projecao_ano: Math.round(projecao), alerta: anoBase > limiteAno * 1.2 ? 'ACIMA de 20% do limite — risco de desenquadramento retroativo' : anoBase > limiteAno ? 'acima do limite (até 20%) — desenquadra em janeiro e paga complemento' : projecao > limiteAno ? 'projeção ultrapassa o limite até dezembro' : anoBase > limiteAno * 0.7 ? 'acima de 70% do limite' : 'dentro do limite',
+    compras_mes: compras, duplicatas_a_vencer: dups,
+    observacao: 'Faturamento do ano usa o maior entre os pedidos sincronizados na Sede e o histórico do Painel de Vendas (ML).',
+  };
 }

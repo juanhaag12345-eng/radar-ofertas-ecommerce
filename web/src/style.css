@@ -245,6 +245,35 @@ body.longe .placa-sala, body.longe .placa-corredor { display: none; }
 body.longe .rotulo-agente small, body.longe .rotulo-agente em { display: none; }
 body.longe .rotulo-central small { display: none; }
 
+/* notas, estoque, recebimento */
+.nf-linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; background: #1b2230; border: 1px solid var(--borda); border-radius: 10px; padding: 9px 11px; }
+.nf-linha.status-aguardando { border-left: 3px solid #22c55e; } .nf-linha span b { display: block; font-size: 13px; } .nf-linha small { font-size: 11px; }
+.nf-cab small { display: block; margin-top: 2px; }
+.fiscal { background: var(--painel2); border: 1px solid var(--borda); border-radius: 12px; padding: 10px 12px; }
+.fiscal header { display: flex; justify-content: space-between; } .fiscal .barra { height: 8px; background: #263042; border-radius: 4px; margin: 8px 0; overflow: hidden; }
+.fiscal .barra i { display: block; height: 100%; background: var(--verde); } .fiscal.atencao .barra i { background: #f59e0b; } .fiscal.risco .barra i { background: var(--vermelho); }
+.emails { display: flex; flex-direction: column; gap: 6px; } .email { display: flex; gap: 8px; background: #1b2230; border-radius: 9px; padding: 8px; font-size: 12.5px; }
+.email b { display: block; } .email small { display: block; font-size: 11px; } .email p { margin: 3px 0 0; color: #cbd5e1; font-size: 12px; }
+.estoque-cards { display: flex; flex-direction: column; gap: 8px; }
+.est-card { display: flex; gap: 12px; background: var(--painel2); border: 1px solid var(--borda); border-left: 4px solid var(--c); border-radius: 12px; padding: 10px; }
+.est-card img { width: 72px; height: 72px; object-fit: contain; background: #fff; border-radius: 8px; } .est-card small { display: block; font-size: 11.5px; }
+.ajuste, .negociado2 { display: grid; grid-template-columns: 1.4fr 0.8fr 1.2fr auto; gap: 6px; }
+.negociado { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .negociado .btn, .negociado label:last-of-type { grid-column: span 2; }
+.movs { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
+.mov { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--borda); }
+.mov b { min-width: 52px; text-align: right; } .mov.ent b { color: #86efac; } .mov.sai b { color: #fca5a5; } .mov span { flex: 1; } .mov small { display: block; font-size: 11px; }
+.mov .x { background: transparent; border: 0; color: var(--sub); }
+.rotulo-estoque { display: flex; align-items: center; gap: 6px; background: rgba(12, 16, 24, .88); border: 1px solid rgba(34,197,94,.5); padding: 4px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.rotulo-estoque i { width: 10px; height: 10px; border-radius: 50%; }
+.rotulo-nf { display: flex; flex-direction: column; align-items: center; background: #fefce8; color: #111; border-left: 4px solid #22c55e; padding: 4px 9px; border-radius: 6px; font-size: 11px; pointer-events: none; line-height: 1.25; }
+.rotulo-nf small { color: #475569; } .rotulo-nf em { font-style: normal; font-weight: 700; }
+.placa-recebimento { display: flex; flex-direction: column; align-items: center; background: #14532d; color: #fff; border: 2px solid #22c55e; padding: 7px 16px; border-radius: 10px; font-size: 12px; cursor: pointer; pointer-events: auto; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.placa-recebimento b { font: 700 15px 'Space Grotesk', Inter, sans-serif; letter-spacing: 1px; } .placa-recebimento em { font-style: normal; font-size: 10.5px; opacity: .8; }
+.placa-recebimento.alerta { animation: pulsa 1.6s infinite; }
+@keyframes pulsa { 50% { box-shadow: 0 0 0 8px rgba(34,197,94,.25); } }
+.rotulo-diretor { border-color: rgba(249,115,22,.7); }
+body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
+
 /* ================== CELULAR ================== */
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
   .so-pc { display: none; } .so-cel { display: block; }
@@ -281,6 +310,8 @@ body.longe .rotulo-central small { display: none; }
   .regras { grid-template-columns: 1fr; } .regras .btn, .regras .check { grid-column: span 1; }
   .prod-det { flex-direction: column; } .prod-det img { width: 100%; height: 160px; }
   .busca select { width: 120px; }
+  .ajuste, .negociado2 { grid-template-columns: 1fr 1fr; } .ajuste .btn, .negociado2 .btn { grid-column: span 2; }
+  .placa-recebimento { font-size: 10px; padding: 5px 10px; } .placa-recebimento b { font-size: 12px; }
   table.tab { font-size: 11px; } table.tab th, table.tab td { padding: 5px 3px; }
   .card-prop .acoes .btn { flex: 1; justify-content: center; padding: 11px; }
 

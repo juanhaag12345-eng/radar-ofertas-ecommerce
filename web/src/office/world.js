@@ -199,6 +199,7 @@ export function criarMundo(container) {
   pisoOf.rotation.x = -Math.PI / 2; pisoOf.position.set(19, 0.006, (PREDIO.z0 + PREDIO.z1) / 2); pisoOf.receiveShadow = true; mundo.add(pisoOf);
   for (const k of Object.keys(SALAS)) {
     const s = SALAS[k];
+    if (s.aberto) continue;
     const tapete = new THREE.Mesh(new THREE.PlaneGeometry(s.x1 - s.x0 - 0.3, s.z1 - s.z0 - 0.3), k === 'diretoria' || k === 'reuniao' ? new THREE.MeshStandardMaterial({ color: '#2c3446', roughness: 1 }) : m.carpete);
     tapete.rotation.x = -Math.PI / 2; tapete.position.set((s.x0 + s.x1) / 2, 0.01, (s.z0 + s.z1) / 2); tapete.receiveShadow = true; mundo.add(tapete);
   }
@@ -222,6 +223,7 @@ export function criarMundo(container) {
   // ----- salas de escritório -----
   for (const [k, s] of Object.entries(SALAS)) {
     const p = portaDe(s);
+    if (s.aberto) { const pl = rotulo(`<span>${s.titulo}</span>`, 'placa-sala'); pl.position.set(centro(s).x, 2.6, s.z1); mundo.add(pl); continue; }
     const horizPorta = (s.porta === 'sul' ? s.z1 : s.z0);
     paredeVidro(mundo, s.x0, horizPorta, s.x1, horizPorta, { porta: p.x - s.x0 });
     const outra = s.porta === 'sul' ? s.z0 : s.z1;
@@ -235,17 +237,46 @@ export function criarMundo(container) {
   }
 
   // mesas dos agentes
-  const CORES = { analista_muller: '#e8a23a', pesquisador_ml: '#f5d90a', especialista_ml: '#3483fa', inteligencia: '#ec4899', gestor: '#22c55e', publicador: '#a855f7', agente_site: '#06b6d4' };
+  const CORES = { analista_muller: '#e8a23a', pesquisador_ml: '#f5d90a', especialista_ml: '#3483fa', inteligencia: '#ec4899', gestor: '#22c55e', publicador: '#a855f7', agente_site: '#06b6d4', contabilidade: '#64748b', deposito: '#f59e0b' };
   for (const [k, cor] of Object.entries(CORES)) {
     const { tela } = mesaTrabalho(mundo, k, cor);
     telas[k] = tela;
     const s = SALAS[k];
+    if (s.aberto) continue;
     planta(mundo, s.x1 - 0.6, s.porta === 'sul' ? s.z0 + 0.6 : s.z1 - 0.6, 0.9);
     // estante/arquivo
     { const e = MOD.estanteLivros(1.5); e.position.set(s.x0 + 1.15, 0, s.porta === 'sul' ? s.z0 + 0.3 : s.z1 - 0.3); e.rotation.y = s.porta === 'sul' ? Math.PI : 0; mundo.add(e); }
     // faixa de cor da sala
     const faixa = new THREE.Mesh(new THREE.PlaneGeometry(s.x1 - s.x0 - 0.4, 0.18), new THREE.MeshBasicMaterial({ color: cor }));
     faixa.rotation.x = -Math.PI / 2; faixa.position.set((s.x0 + s.x1) / 2, 0.02, s.porta === 'sul' ? s.z1 - 0.3 : s.z0 + 0.3); mundo.add(faixa);
+  }
+
+  // ----- Contabilidade: arquivos e calendário fiscal -----
+  {
+    const s = SALAS.contabilidade;
+    for (let i = 0; i < 4; i++) {
+      const arq = new THREE.Group();
+      arq.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.35, 0.62), new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.35, metalness: 0.6 })));
+      for (let g = 0; g < 4; g++) { const pux = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.025, 0.03), new THREE.MeshStandardMaterial({ color: '#e5e7eb', metalness: 1, roughness: 0.2 })); pux.position.set(0, 0.45 - g * 0.32, 0.32); arq.add(pux); }
+      arq.position.set(s.x1 - 0.45, 0.675, s.z0 + 1.2 + i * 0.66); arq.rotation.y = -Math.PI / 2; arq.children.forEach((m) => { m.castShadow = true; }); mundo.add(arq);
+    }
+    { const e = MOD.estanteLivros(2.2); e.position.set(s.x0 + 1.4, 0, s.z0 + 0.3); e.rotation.y = Math.PI; mundo.add(e); }
+    planta(mundo, s.x0 + 0.6, s.z1 - 0.7, 1.1, 'alta');
+    const cal = textura(1200, 800, (g, w, h) => { g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h); });
+    const cm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.8, 0.06), [m.aluminio, m.aluminio, m.aluminio, m.aluminio, new THREE.MeshBasicMaterial({ map: cal }), m.aluminio]);
+    cm.position.set(s.x0 + 6.2, 1.9, s.z0 + 0.3); mundo.add(cm);
+    cm.userData.hover = { tipo: 'calendario' }; interativos.push(cm);
+    telas.calendario = cal;
+  }
+  // ----- Posto do encarregado (depósito) -----
+  {
+    const s = SALAS.deposito;
+    for (let i = 0; i < 5; i++) mundo.add(caixa(0.6, 0.45, 0.5, m.papelao, s.x0 + 0.8 + (i % 3) * 0.65, 0.225 + Math.floor(i / 3) * 0.45, s.z0 + 0.7));
+    const quadroD = textura(512, 300, (g, w, h) => { g.fillStyle = '#1f2937'; g.fillRect(0, 0, w, h); });
+    const qd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 0.05), [m.preto, m.preto, m.preto, m.preto, new THREE.MeshBasicMaterial({ map: quadroD }), m.preto]);
+    qd.position.set(s.x0 + 4.2, 1.6, s.z0 + 0.15); mundo.add(qd);
+    telas.quadroDeposito = quadroD;
+    textoChao(mundo, 'DOCA DE RECEBIMENTO', -22, -20.5, 9, '#22c55e');
   }
 
   // ----- Sala de reunião -----
@@ -264,14 +295,27 @@ export function criarMundo(container) {
     planta(mundo, s.x0 + 0.7, s.z1 - 0.7, 1.2); planta(mundo, s.x1 - 0.7, s.z1 - 0.7, 1.2);
   }
 
-  // ----- Diretoria (Djow) -----
+  // ----- Diretoria (Djow & Juan) -----
   {
     const s = SALAS.diretoria; const c = centro(s);
     const tex = telaMonitor('#f97316'); telas.diretoria = tex;
-    const mesaD = MOD.mesaEscritorio({ larg: 2.4, prof: 1.0, madeira: '#5b3a24', tex, corCaneca: '#111827' });
-    mesaD.position.set(c.x, 0, s.z1 - 3.2); mesaD.rotation.y = Math.PI; mundo.add(mesaD);
-    cadeira(mundo, c.x, s.z1 - 2.35, 0, 'escritorio', '#111827').scale.setScalar(1.12);
-    cadeira(mundo, c.x - 0.8, s.z1 - 4.3, Math.PI, 'reuniao', '#e7e5e4'); cadeira(mundo, c.x + 0.8, s.z1 - 4.3, Math.PI, 'reuniao', '#e7e5e4');
+    dinamico.diretores = [];
+    const DIRETORES = [
+      { nome: 'Djow', x: c.x - 2.6, visual: { sexo: 'm', pele: '#d9a066', cabelo: 'curto', cabeloCor: '#1a120c', tipo: 'polo', camisa: '#111827', calca: '#1f2937', barba: true, relogio: true, corCracha: '#f97316' } },
+      { nome: 'Juan', x: c.x + 2.4, visual: { sexo: 'm', pele: '#e0ac69', cabelo: 'curto', cabeloCor: '#2b1d14', tipo: 'blazer', camisa: '#1e3a8a', camisaInterna: '#f8fafc', calca: '#1f2937', relogio: true, corCracha: '#f97316' } },
+    ];
+    DIRETORES.forEach((d, i) => {
+      const md = MOD.mesaEscritorio({ larg: 2.0, prof: 0.95, madeira: '#5b3a24', tex: i === 0 ? tex : telaMonitor('#f97316'), corCaneca: '#111827' });
+      md.position.set(d.x, 0, s.z0 + 3.6); md.rotation.y = 0; mundo.add(md);
+      cadeira(mundo, d.x, s.z0 + 2.75, Math.PI, 'escritorio', '#111827').scale.setScalar(1.1);
+      cadeira(mundo, d.x - 0.5, s.z0 + 4.75, 0, 'reuniao', '#e7e5e4');
+      const pessoa = MOD.criarPessoa(d.visual);
+      const obj = new THREE.Group(); obj.add(pessoa.raiz); pessoa.raiz.scale.setScalar(1.08);
+      obj.position.set(d.x, 0, s.z0 + 2.75); obj.rotation.y = Math.PI; mundo.add(obj);
+      const tag = rotulo(`<i style="background:#f97316"></i><b>${d.nome}</b><small>Diretor</small>`, 'rotulo rotulo-agente rotulo-diretor'); tag.position.set(0, 2.15, 0); obj.add(tag);
+      obj.traverse((o) => { o.userData.hover = { tipo: 'diretor', nome: d.nome }; });
+      dinamico.diretores.push({ pessoa, obj, fase: i * 7 });
+    });
     { const so = MOD.sofa('#334155', 2.6); so.position.set(s.x0 + 2.2, 0, s.z0 + 1.8); mundo.add(so); }
     { const e = MOD.estanteLivros(2.0); e.position.set(c.x, 0, s.z1 - 0.3); e.rotation.y = Math.PI; mundo.add(e); }
     planta(mundo, s.x1 - 0.8, s.z1 - 0.8, 1.3, 'alta'); planta(mundo, s.x0 + 0.7, s.z1 - 0.7, 1.1, 'folhagem');
@@ -279,7 +323,7 @@ export function criarMundo(container) {
     const painel = new THREE.Group();
     const base = caixa(3.4, 2.2, 0.12, new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5 }), 0, 1.75, 0);
     painel.add(base);
-    const titulo = textura(512, 64, (g, w, h) => { g.fillStyle = '#f97316'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = '700 34px Space Grotesk, sans-serif'; g.textBaseline = 'middle'; g.fillText('APROVAÇÕES DO DIRETOR', 16, 34); });
+    const titulo = textura(512, 64, (g, w, h) => { g.fillStyle = '#f97316'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = '700 34px Space Grotesk, sans-serif'; g.textBaseline = 'middle'; g.fillText('APROVAÇÕES DA DIRETORIA', 16, 34); });
     const tt = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.4), new THREE.MeshBasicMaterial({ map: titulo })); tt.position.set(0, 2.62, 0.07); painel.add(tt);
     painel.position.set(s.x1 - 0.3, 0, c.z - 1.5); painel.rotation.y = -Math.PI / 2;
     base.userData.hover = { tipo: 'aprovacoes' }; interativos.push(base);
@@ -320,10 +364,6 @@ export function criarMundo(container) {
     mundo.add(caixa(0.06, 1.02, 0.06, m.mesaPerna, cx + 1, 0.51, cz));
     planta(mundo, cx + 6, -22.5, 1.4, 'alta'); planta(mundo, 5, -22.5, 1.1);
     textoChao(mundo, 'COPA', cx + 2, -14.5, 4, '#ffffff55');
-    { const so = MOD.sofa('#7c3aed', 3.0); so.position.set(26, 0, -21.6); so.rotation.y = 0; mundo.add(so); }
-    { const so = MOD.sofa('#7c3aed', 2.2); so.position.set(22.6, 0, -19.6); so.rotation.y = -Math.PI / 2; mundo.add(so); }
-    mundo.add(caixa(1.2, 0.4, 0.7, new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.4 }), 26, 0.2, -19.4));
-    planta(mundo, 31.5, -22.5, 1.2);
   }
 
   // ----- DEPÓSITO -----

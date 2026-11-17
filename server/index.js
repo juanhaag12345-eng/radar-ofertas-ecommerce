@@ -11,11 +11,13 @@ import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvent
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
 import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
+import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
+import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque } from './estoque.js';
 import { simularVendaML, compararFracoes } from './calc/simulacao.js';
 import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
 import { decidir, executar } from './agents/executor.js';
-import { resumoOperacao } from './agents/ferramentas.js';
+import { resumoOperacao, apuracaoFiscal } from './agents/ferramentas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -103,12 +105,21 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     many('SELECT id, agente, titulo, criado_em FROM sede.relatorios ORDER BY id DESC LIMIT 20'),
     getConfig(),
   ]);
+  const [nfes, emails, fiscal] = await Promise.all([
+    many(`SELECT n.id, n.numero, n.serie, n.emissao, n.natureza, n.emitente_nome, n.emitente_cnpj, n.emitente_uf, n.valor_total, n.impostos, n.itens, n.duplicatas,
+                 n.status, n.analise, n.analisada_em, n.recebida_em, n.observacao, n.decidido_em, n.conta_email, u.nome AS decidido_por
+          FROM sede.nfes n LEFT JOIN sede.usuarios u ON u.id=n.decidido_por
+          WHERE n.status='aguardando' OR n.decidido_em > now() - interval '10 days' ORDER BY (n.status='aguardando') DESC, n.recebida_em DESC LIMIT 60`),
+    many(`SELECT id, conta, de, assunto, trecho, categoria, importante, recebido_em FROM sede.emails ORDER BY recebido_em DESC LIMIT 60`),
+    apuracaoFiscal().catch(() => null),
+  ]);
+  const estoque = await resumoEstoque().catch(() => []);
   const agentes = Object.entries(AGENTES).map(([chave, a]) => ({
     chave, nome: a.nome, cargo: a.cargo, cor: a.cor, sala: a.sala, icone: a.icone, resumo: a.resumo, responsabilidades: a.responsabilidades,
     ...(estados.find((e) => e.agente === chave) || { status: 'ocioso' }),
   }));
   res.json({
-    usuario: req.usuario, agentes, central: CENTRAL, pedidos, propostas, eventos, resumo, conexoes, usuarios,
+    usuario: req.usuario, agentes, central: CENTRAL, pedidos, nfes, emails, fiscal, estoque, propostas, eventos, resumo, conexoes, usuarios,
     quadro: { vendas: quadroVendas, sugestoes: quadroSugestoes }, relatorios, ia: await iaDisponivel(),
     config: { margem_minima_pct: cfg.margem_minima_pct, meta_mensal: cfg.meta_mensal, ml_conta_principal: cfg.ml_conta_principal },
   });
@@ -146,6 +157,82 @@ app.post('/api/propostas/:id/reexecutar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só o Diretor.' });
   const r = await executar(Number(req.params.id)).catch((e) => ({ erro: e.message }));
   res.json(r);
+}));
+
+// ---------------- Notas fiscais de entrada e e-mails ----------------
+app.get('/api/nfes/:id', autenticar, wrap(async (req, res) => {
+  const n = await one('SELECT * FROM sede.nfes WHERE id=$1', [req.params.id]);
+  if (!n) return res.status(404).json({ erro: 'NF não encontrada' });
+  delete n.xml; res.json(n);
+}));
+app.get('/api/nfes/:id/xml', autenticar, wrap(async (req, res) => {
+  const n = await one('SELECT numero, chave, xml FROM sede.nfes WHERE id=$1', [req.params.id]);
+  if (!n?.xml) return res.status(404).send('XML indisponível');
+  res.setHeader('Content-Type', 'application/xml');
+  res.setHeader('Content-Disposition', `attachment; filename="NFe-${n.chave || n.numero}.xml"`);
+  res.send(n.xml);
+}));
+app.post('/api/nfes/:id/decidir', autenticar, wrap(async (req, res) => {
+  const aprovar = !!req.body.aprovar;
+  const n = await one(`UPDATE sede.nfes SET status=$2, decidido_por=$3, decidido_em=now(), observacao=$4 WHERE id=$1 AND status='aguardando' RETURNING numero, emitente_nome, valor_total`,
+    [req.params.id, aprovar ? 'autorizada' : 'recusada', req.usuario.id, req.body.observacao || null]);
+  if (!n) return res.status(409).json({ erro: 'Essa NF já foi decidida.' });
+  await evento(aprovar ? 'nf_autorizada' : 'nf_recusada', `${req.usuario.nome} ${aprovar ? 'autorizou a entrada' : 'recusou a entrada'} da NF ${n.numero} (${n.emitente_nome})`, { agente: 'deposito', detalhe: { id: Number(req.params.id) } });
+  let entrada = null;
+  if (aprovar) entrada = await entradaPorNf(Number(req.params.id)).catch((e) => ({ erro: e.message }));
+  res.json({ ok: true, entrada });
+}));
+app.post('/api/nfes/:id/analisar', autenticar, wrap(async (req, res) => {
+  rodarCiclo('contabilidade', { instrucao: `Analise agora a NF id ${req.params.id} com detalhe_nf e grave com registrar_analise_nf.`, origem: `pedido de ${req.usuario.nome}` }).catch(() => {});
+  res.json({ ok: true });
+}));
+
+// ---------------- Estoque ----------------
+app.get('/api/estoque', autenticar, wrap(async (req, res) => {
+  const [produtos, movimentos, vinculos] = await Promise.all([
+    resumoEstoque(),
+    many(`SELECT m.*, p.nome produto FROM sede.estoque_movimentos m JOIN sede.estoque_produtos p ON p.id=m.produto_id ORDER BY m.criado_em DESC, m.id DESC LIMIT 120`),
+    many('SELECT * FROM sede.estoque_vinculos ORDER BY atualizado_em DESC'),
+  ]);
+  res.json({ produtos, movimentos, vinculos });
+}));
+app.post('/api/estoque/ajuste', autenticar, wrap(async (req, res) => {
+  const { produto_id, quantidade, motivo } = req.body;
+  if (!produto_id || !Number(quantidade)) return res.status(400).json({ erro: 'Informe produto e quantidade (em unidades, negativo para tirar).' });
+  await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, origem, descricao) VALUES ($1,'ajuste',$2,$3,$4)`,
+    [produto_id, Math.round(Number(quantidade)), `ajuste:${Date.now()}`, `Ajuste de ${req.usuario.nome}: ${motivo || 'sem motivo'}`]);
+  await evento('estoque_ajuste', `${req.usuario.nome} ajustou o estoque (${quantidade > 0 ? '+' : ''}${quantidade} un): ${motivo || ''}`, { agente: 'deposito' });
+  res.json({ ok: true });
+}));
+app.get('/api/precos-negociados', autenticar, wrap(async (req, res) => res.json(await many('SELECT * FROM sede.precos_negociados ORDER BY criado_em DESC LIMIT 100'))));
+app.post('/api/precos-negociados', autenticar, wrap(async (req, res) => {
+  const { id_erp, descricao, preco_unitario, validade, observacao } = req.body;
+  if (!descricao || !(Number(preco_unitario) > 0)) return res.status(400).json({ erro: 'Informe o produto e o preço por unidade.' });
+  await q('INSERT INTO sede.precos_negociados (id_erp, descricao, preco_unitario, validade, observacao, autor) VALUES ($1,$2,$3,$4,$5,$6)',
+    [id_erp || null, descricao, Number(preco_unitario), validade || null, observacao || null, req.usuario.nome]);
+  await evento('preco_negociado', `${req.usuario.nome} registrou preço negociado: ${descricao} a R$ ${Number(preco_unitario).toFixed(2)}/un`, { agente: 'analista_muller' });
+  res.json({ ok: true });
+}));
+app.delete('/api/precos-negociados/:id', autenticar, wrap(async (req, res) => { await q('DELETE FROM sede.precos_negociados WHERE id=$1', [req.params.id]); res.json({ ok: true }); }));
+app.put('/api/estoque/vinculos', autenticar, wrap(async (req, res) => {
+  const { chave, produto_id, unidades, ignorar } = req.body;
+  await q(`INSERT INTO sede.estoque_vinculos (chave, produto_id, unidades, ignorar) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (chave) DO UPDATE SET produto_id=$2, unidades=$3, ignorar=$4, atualizado_em=now()`, [chave, produto_id || null, Number(unidades) || 1, !!ignorar]);
+  res.json({ ok: true });
+}));
+const cacheImg = new Map();
+app.get('/api/img', autenticar, wrap(async (req, res) => {
+  const u = String(req.query.u || '');
+  if (!/^https:\/\/prod-superon-public-media\.s3-sa-east-1\.amazonaws\.com\//.test(u)) return res.status(400).end();
+  let buf = cacheImg.get(u);
+  if (!buf) {
+    const r = await fetch(u); if (!r.ok) return res.status(404).end();
+    const sharp = (await import('sharp')).default;
+    buf = await sharp(Buffer.from(await r.arrayBuffer())).flatten({ background: '#ffffff' }).resize(512, 512, { fit: 'contain', background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
+    if (cacheImg.size > 200) cacheImg.clear();
+    cacheImg.set(u, buf);
+  }
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }).send(buf);
 }));
 
 // ---------------- Chat ----------------
@@ -187,6 +274,8 @@ app.get('/api/conexoes', autenticar, wrap(async (req, res) => {
     };
   }
   if (process.env.ANTHROPIC_API_KEY) out.anthropic = { ...out.anthropic, status: 'conectado', detalhe: 'Chave definida no Railway', tem_senha: true };
+  const em = await getConexao('email');
+  out.email = { status: em.status, detalhe: em.detalhe, contas: await listarContasEmail(), conectar: urlConectarEmail() };
   const an = await getConexao('ml_anuncios');
   out.ml.anuncios = { status: an.status, detalhe: an.detalhe };
   out.ml.contas = await listarContas();
@@ -233,7 +322,7 @@ app.post('/api/agentes/:chave/ciclo', autenticar, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/sync/:qual', autenticar, wrap(async (req, res) => {
-  const fn = { muller: () => sincronizarMuller({ motivo: 'manual' }), ml: async () => ({ ...(await sincronizarPedidosML()), ...(await sincronizarAnunciosML().catch((e) => ({ anuncios_erro: e.message }))) }), radar: sincronizarPedidosRadar }[req.params.qual];
+  const fn = { muller: () => sincronizarMuller({ motivo: 'manual' }), ml: async () => ({ ...(await sincronizarPedidosML()), ...(await sincronizarAnunciosML().catch((e) => ({ anuncios_erro: e.message }))) }), radar: sincronizarPedidosRadar, email: sincronizarEmails }[req.params.qual];
   if (!fn) return res.status(404).json({ erro: 'nada para sincronizar' });
   try { res.json(await fn()); } catch (e) { res.status(500).json({ erro: e.message }); }
 }));
@@ -326,6 +415,7 @@ async function iniciarRotinas() {
   agendar('muller', async () => { if ((await getConexao('muller')).dados) await sincronizarMuller(); }, cfg.intervalo_muller_min, 8000);
   agendar('pedidos-ml', async () => {
     try { await sincronizarPedidosML(); } catch (e) { await statusConexao('ml', 'erro', e.message); throw e; }
+    await baixarVendas();
   }, cfg.intervalo_pedidos_min, 4000);
   agendar('anuncios-ml', async () => {
     try { const r = await sincronizarAnunciosML(); await statusConexao('ml_anuncios', 'conectado', `${r.anuncios} anúncios lidos`); }
@@ -335,7 +425,8 @@ async function iniciarRotinas() {
         : e.message);
     }
   }, 60, 20000);
-  agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) await sincronizarPedidosRadar(); }, cfg.intervalo_pedidos_min, 6000);
+  agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
+  agendar('email', sincronizarEmails, 5, 15000);
   agendar('agentes', async () => {
     const c = await getConfig();
     if (!c.agentes_autonomos || !(await iaDisponivel())) return;
@@ -347,6 +438,7 @@ async function iniciarRotinas() {
 
 const PORT = process.env.PORT || 8080;
 migrate()
+  .then(() => migrarEstoque())
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));
     iniciarRotinas();

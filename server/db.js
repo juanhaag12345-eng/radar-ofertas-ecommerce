@@ -172,6 +172,36 @@ CREATE TABLE IF NOT EXISTS sede.agentes_estado (
   atualizado_em timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS sede.emails (
+  id text PRIMARY KEY,                 -- id da mensagem no Gmail
+  conta text NOT NULL,
+  de text, assunto text, trecho text,
+  categoria text,                      -- nf | boleto | fiscal | mercado_livre | fornecedor | outro
+  importante boolean NOT NULL DEFAULT false,
+  recebido_em timestamptz,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS emails_recebido_idx ON sede.emails (recebido_em DESC);
+
+CREATE TABLE IF NOT EXISTS sede.nfes (
+  id serial PRIMARY KEY,
+  chave text UNIQUE,
+  gmail_id text,
+  conta_email text,
+  numero text, serie text, emissao timestamptz, natureza text,
+  emitente_nome text, emitente_cnpj text, emitente_uf text, emitente_crt text,
+  destinatario_nome text, destinatario_doc text, destinatario_uf text,
+  valor_total numeric(14,2), valor_produtos numeric(14,2),
+  impostos jsonb, itens jsonb, duplicatas jsonb, pagamento jsonb, info_adicional text,
+  status text NOT NULL DEFAULT 'aguardando',   -- aguardando | autorizada | recusada
+  decidido_por integer REFERENCES sede.usuarios(id),
+  decidido_em timestamptz, observacao text,
+  analise text, analisada_em timestamptz,
+  xml text,
+  recebida_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS nfes_status_idx ON sede.nfes (status, recebida_em DESC);
+
 -- todas as contas têm acesso total (Diretor)
 UPDATE sede.usuarios SET papel = 'diretor' WHERE papel <> 'diretor';
 

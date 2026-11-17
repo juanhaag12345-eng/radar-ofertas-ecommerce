@@ -14,6 +14,8 @@ const VISUAL = {
   inteligencia: { sexo: 'f', pele: '#ffdbac', cabelo: 'rabo', cabeloCor: '#7c2d12', tipo: 'blazer', camisa: '#db2777', camisaInterna: '#fdf2f8', calca: '#111827', olhos: '#1e40af' },
   gestor: { sexo: 'f', pele: '#8d5524', cabelo: 'coque', cabeloCor: '#120c08', tipo: 'blazer', camisa: '#15803d', camisaInterna: '#f8fafc', saia: '#14532d', sapato: '#111111' },
   publicador: { sexo: 'm', pele: '#f1c27d', cabelo: 'cacheado', cabeloCor: '#2b1d14', tipo: 'moletom', camisa: '#7e22ce', calca: '#3b4b63', sola: '#fafafa', sapato: '#e5e7eb' },
+  contabilidade: { sexo: 'f', pele: '#f1c9a5', cabelo: 'coque', cabeloCor: '#9ca3af', tipo: 'blazer', camisa: '#334155', camisaInterna: '#f8fafc', calca: '#1f2937', saia: '#1f2937', oculos: true, relogio: true },
+  deposito: { sexo: 'm', pele: '#c68642', cabelo: 'careca', cabeloCor: '#1f140d', tipo: 'polo', camisa: '#f59e0b', calca: '#1e3a5f', barba: true, sapato: '#2b2118', sola: '#1c1917' },
   agente_site: { sexo: 'm', pele: '#d4a373', cabelo: 'curto', cabeloCor: '#1f140d', tipo: 'camiseta', camisa: '#0891b2', calca: '#1f2937', barba: true, relogio: true },
 };
 
@@ -64,11 +66,11 @@ export class Personagem {
     if (destino === 'mesa') { const m = mesaDe(this.chave); alvo = m.cadeira; noAlvo = m.no; olharFinal = m.olhar; }
     else if (destino === 'reuniao') { const a = ASSENTOS_REUNIAO[Personagem.assento++ % ASSENTOS_REUNIAO.length]; alvo = a; noAlvo = 'dentro_reuniao'; olharFinal = a.olhar; }
     else if (destino === 'gestor') { const v = visitaDe('gestor'); alvo = v; noAlvo = v.no; olharFinal = v.olhar; }
-    else if (destino === 'diretoria') { const c = centro(SALAS.diretoria); alvo = { x: c.x + (Math.random() - 0.5) * 1.6, z: SALAS.diretoria.z1 - 4.9 }; noAlvo = 'dentro_diretoria'; olharFinal = { x: c.x, z: SALAS.diretoria.z1 - 3 }; }
+    else if (destino === 'diretoria') { const c = centro(SALAS.diretoria); alvo = { x: c.x + (Math.random() - 0.5) * 1.2, z: SALAS.diretoria.z0 + 5.6 }; noAlvo = 'dentro_diretoria'; olharFinal = { x: c.x, z: SALAS.diretoria.z0 + 3 }; }
     else if (destino === 'copa') { alvo = { x: 7 + Math.random() * 6, z: -19 + Math.random() * 3 }; noAlvo = 'copa'; }
     else if (destino === 'estantes') { alvo = { x: -30 + Math.random() * 18, z: -10.5 + (Math.random() > 0.5 ? 0 : -6) }; noAlvo = 'dep_estantes'; olharFinal = { x: alvo.x, z: alvo.z + 3 }; }
     else if (destino === 'expedicao') { alvo = { x: -20 + Math.random() * 8, z: 4 }; noAlvo = 'dep_expedicao'; olharFinal = { x: alvo.x, z: 10 }; }
-    else if (destino === 'recebimento') { alvo = { x: -29, z: -20.5 }; noAlvo = 'dep_recebimento'; olharFinal = { x: -31, z: -23 }; }
+    else if (destino === 'recebimento') { alvo = { x: -14 - Math.random() * 6, z: -20.6 }; noAlvo = 'doca'; olharFinal = { x: alvo.x, z: -23 }; }
     else { alvo = destino; noAlvo = destino.no || noMaisProximo(destino.x, destino.z); }
     const nos = caminho(this.no || noMaisProximo(this.obj.position.x, this.obj.position.z), noAlvo);
     const pts = nos.map((n) => NOS[n]);
@@ -159,7 +161,7 @@ export class Coreografia {
     p.irPara('gestor', {
       espera: 2500,
       depois: () => {
-        this.get('gestor')?.falar('Vou analisar e mando para o Djow.');
+        this.get('gestor')?.falar('Vou analisar e mando para a Diretoria.');
         p.irPara('mesa', { depois: () => { p._roteiro = false; } });
         const g = this.get('gestor');
         if (g && !g.rota.length) {
@@ -199,6 +201,19 @@ export class Coreografia {
       this.get(ev.agente)?.falar('Entendido, vou rever. 📝', 6000);
     } else if (t === 'executada') {
       this.get(ev.agente)?.falar('Feito ✅', 5000);
+    } else if (t === 'nf_recebida') {
+      const p = this.get('deposito');
+      if (p && !p._roteiro) { p._roteiro = true; p.falar('Chegou NF! Vou conferir na doca. 📥', 7000); p.irPara('recebimento', { espera: 6000, depois: () => p.irPara('mesa', { depois: () => { p._roteiro = false; } }) }); }
+      this.get('contabilidade')?.falar('Já vou analisar os impostos dessa nota. 🧾', 6000);
+    } else if (t === 'nf_autorizada') {
+      const p = this.get('deposito');
+      if (p && !p._roteiro) { p._roteiro = true; p.falar('Entrada autorizada! Guardando no estoque. ✅', 6000); p.irPara('recebimento', { espera: 4000, depois: () => p.irPara('mesa', { depois: () => { p._roteiro = false; } }) }); }
+    } else if (t === 'nf_analisada') {
+      this.get('contabilidade')?.falar('Análise da nota pronta para a Diretoria. 📑', 6000);
+    } else if (t === 'estoque_baixo') {
+      this.get('deposito')?.falar(ev.titulo, 8000);
+    } else if (t === 'preco_negociado') {
+      this.get('analista_muller')?.falar('Anotei o preço negociado! 🤝', 6000);
     } else if (t === 'aprendizado') {
       this.get(ev.agente)?.falar('Anotado! Vou aplicar daqui pra frente. 🧠', 6000);
     } else if (t === 'relatorio') {
@@ -214,7 +229,7 @@ export class Coreografia {
     const livres = this.ps.filter((p) => (!p.dados.status || p.dados.status === 'ocioso') && !p.rota.length && !p._roteiro && p.destino === 'mesa');
     if (!livres.length || Math.random() < 0.45) return;
     const p = livres[Math.floor(Math.random() * livres.length)];
-    const opcoes = { analista_muller: ['estantes', 'recebimento', 'copa'], especialista_ml: ['expedicao', 'copa'], publicador: ['expedicao', 'copa'], agente_site: ['expedicao', 'copa'] }[p.chave] || ['copa', 'reuniao'];
+    const opcoes = { deposito: ['recebimento', 'expedicao', 'estantes'], contabilidade: ['copa', 'diretoria'], analista_muller: ['estantes', 'recebimento', 'copa'], especialista_ml: ['expedicao', 'copa'], publicador: ['expedicao', 'copa'], agente_site: ['expedicao', 'copa'] }[p.chave] || ['copa', 'reuniao'];
     const dest = opcoes[Math.floor(Math.random() * opcoes.length)];
     p._roteiro = true;
     p.irPara(dest, { espera: 6000 + Math.random() * 6000, depois: () => p.irPara('mesa', { depois: () => { p._roteiro = false; } }) });

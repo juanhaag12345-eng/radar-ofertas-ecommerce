@@ -8,17 +8,17 @@ import { produtoMuller } from '../connectors/muller.js';
 const EXECUTOR = { publicar_ml: 'publicador', ajustar_preco_ml: 'publicador', incluir_site: 'agente_site', atualizar_site: 'agente_site', compra_muller: 'gestor', outra: 'gestor' };
 
 export async function decidir(id, { aprovar, motivo, usuario }) {
-  if (usuario.papel !== 'diretor') throw new Error('Só o Diretor pode aprovar ou recusar propostas.');
+  if (usuario.papel !== 'diretor') throw new Error('Só a Diretoria pode aprovar ou recusar propostas.');
   const p = await one('SELECT * FROM sede.propostas WHERE id=$1', [id]);
   if (!p) throw new Error('Proposta não encontrada');
   if (p.status !== 'pendente' && p.status !== 'erro') throw new Error(`Proposta já está ${p.status}`);
   await q('UPDATE sede.propostas SET status=$2, decidido_por=$3, decidido_em=now(), motivo=$4 WHERE id=$1', [id, aprovar ? 'aprovada' : 'recusada', usuario.id, motivo || null]);
   await evento(aprovar ? 'aprovada' : 'recusada', `${usuario.nome} ${aprovar ? 'aprovou' : 'recusou'}: ${p.titulo}`, { agente: p.agente, detalhe: { id, motivo } });
   if (aprovar && motivo) {
-    await q('INSERT INTO sede.ensinamentos (agente, texto, autor) VALUES ($1,$2,$3)', [p.agente, `Na aprovação de "${p.titulo}" o Diretor comentou: ${motivo}`, usuario.id]);
+    await q('INSERT INTO sede.ensinamentos (agente, texto, autor) VALUES ($1,$2,$3)', [p.agente, `Na aprovação de "${p.titulo}" a Diretoria comentou: ${motivo}`, usuario.id]);
   }
   if (!aprovar && motivo) {
-    await q('INSERT INTO sede.ensinamentos (agente, texto, autor) VALUES ($1,$2,$3)', [p.agente, `Proposta recusada "${p.titulo}" — motivo do Diretor: ${motivo}`, usuario.id]);
+    await q('INSERT INTO sede.ensinamentos (agente, texto, autor) VALUES ($1,$2,$3)', [p.agente, `Proposta recusada "${p.titulo}" — motivo da Diretoria: ${motivo}`, usuario.id]);
   }
   if (aprovar) executar(id).catch(() => {});
   return { ok: true };

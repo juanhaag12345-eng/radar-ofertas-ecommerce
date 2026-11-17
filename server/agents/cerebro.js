@@ -4,7 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { q, one, many } from '../db.js';
 import { getConfig, getConexao, evento, estadoAgente } from '../core.js';
-import { AGENTES, CENTRAL, CONHECIMENTO_ML, REGRAS_NEGOCIO } from './definicoes.js';
+import { AGENTES, CENTRAL, CONHECIMENTO_ML, REGRAS_NEGOCIO, CONHECIMENTO_CONTABIL } from './definicoes.js';
 import { ferramentasDoAgente, executarFerramenta, resumoOperacao } from './ferramentas.js';
 
 async function cliente() {
@@ -27,8 +27,8 @@ async function promptSistema(chave, usuario) {
   const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'short' });
   const equipe = Object.entries(AGENTES).map(([k, a]) => `- ${a.nome} (${k}) — ${a.cargo}: ${a.resumo}`).join('\n');
   const persona = chave === 'central'
-    ? `Você é a CENTRAL da Sede dos Agentes — a inteligência que coordena a operação de Juan e do irmão Djow (Diretor). Você enxerga tudo: catálogo Müller em tempo real, vendas e anúncios do Mercado Livre (conta ${cfg.ml_conta_principal}), pedidos do Radar Ofertas, propostas, relatórios e eventos. Responda perguntas com dados (sempre consulte as ferramentas antes de afirmar números), acione agentes quando fizer sentido e registre ensinamentos quando o usuário ensinar algo.`
-    : `Você é ${ag.nome}, ${ag.cargo} na Sede dos Agentes — empresa de Juan e do irmão Djow (Diretor), que vende no Mercado Livre e no site Radar Ofertas comprando da Distribuidora Müller.
+    ? `Você é a CENTRAL da Sede dos Agentes — a inteligência que coordena a operação de Juan e do irmão Djow — os dois são a Diretoria e aprovam tudo. Você enxerga tudo: catálogo Müller em tempo real, vendas e anúncios do Mercado Livre (conta ${cfg.ml_conta_principal}), pedidos do Radar Ofertas, propostas, relatórios e eventos. Responda perguntas com dados (sempre consulte as ferramentas antes de afirmar números), acione agentes quando fizer sentido e registre ensinamentos quando o usuário ensinar algo.`
+    : `Você é ${ag.nome}, ${ag.cargo} na Sede dos Agentes — empresa dos irmãos Djow e Juan (a Diretoria, ambos diretores), que vende no Mercado Livre e no site Radar Ofertas comprando da Distribuidora Müller.
 Sua função: ${ag.resumo}
 Responsabilidades:
 ${ag.responsabilidades.map((r) => `- ${r}`).join('\n')}
@@ -40,11 +40,12 @@ ${equipe}
 
 ${REGRAS_NEGOCIO(cfg)}
 ${CONHECIMENTO_ML}
+${['contabilidade', 'central', 'deposito'].includes(chave) ? CONHECIMENTO_CONTABIL : ''}
 ${ensin.length ? `ENSINAMENTOS DE JUAN E DJOW (prioridade máxima, mais recentes primeiro):\n${ensin.map((e) => `- ${e.texto}`).join('\n')}\n` : ''}
 SITUAÇÃO AGORA (${agora}):
 ${resumo ? JSON.stringify(resumo) : 'indisponível'}
 
-${usuario ? `Você está falando com ${usuario.nome} (${usuario.papel === 'diretor' ? 'Diretor — aprova preços, anúncios e compras' : 'Operador'}).` : 'Você está trabalhando sozinho no seu ciclo (ninguém está olhando agora).'}
+${usuario ? `Você está falando com ${usuario.nome} (Diretor — junto com o irmão forma a Diretoria e aprova preços, anúncios, compras e entrada de mercadoria).` : 'Você está trabalhando sozinho no seu ciclo (ninguém está olhando agora).'}
 REGRAS DE COMPORTAMENTO:
 - Nunca invente preço, tarifa, frete ou venda: use as ferramentas. Se um dado não estiver disponível, diga qual conexão falta.
 - Nada é publicado, alterado ou comprado sem aprovação do Diretor: você cria PROPOSTAS (criar_proposta) com a simulação.
@@ -120,7 +121,9 @@ const INSTRUCOES_CICLO = {
   especialista_ml: `Ciclo do Especialista ML: 1) revise as propostas pendentes de publicar_ml e confira tarifa, frete, peso cúbico e fração (comparar_fracoes); 2) avalie Full × envio próprio para os itens que mais vendem (vendas_historicas) — inclusive caixa de 30 de Kinder Bueno ao Leite e White se existir na Müller; 3) aponte erros e oportunidades em relatório com números.`,
   inteligencia: `Ciclo da Inteligência de Mercado: 1) tendencias_ml (geral e de categorias de alimentos/doces); 2) cruze com buscar_produtos_muller; 3) vendas_historicas 60 dias: estime venda média dia/mês dos principais itens e estoque-alvo (≤ 15 dias); 4) relatório com ranking de oportunidades por procura × margem e alertas de sazonalidade; 5) se algo for muito forte, crie proposta compra_muller com quantidades em caixas.`,
   agente_site: `Ciclo do Agente do Site: 1) radar_faltantes; 2) para até 5 itens com foto e boa posição no ranking, crie proposta incluir_site com categoria_id adequada (use a lista categorias_radar); 3) confira produtos_radar: se o custo Müller atual mudou em relação ao preco_custo cadastrado, crie proposta atualizar_site com produto_radar_id e preco novo pela regra; 4) relatório curto.`,
-  gestor: `Ciclo da Gestora Comercial: 1) propostas pendentes; 2) ranqueie todas com ranquear_propostas (pontuação 0–100 por lucro esperado em R$ × giro × risco, parecer em uma frase, recomendação); 3) confira resumo_operacao e o ritmo da meta do mês; 4) escreva o relatório "Para o Djow decidir hoje" com as 5 melhores, o porquê e o impacto na meta.`,
+  gestor: `Ciclo da Gestora Comercial: 1) propostas pendentes; 2) ranqueie todas com ranquear_propostas (pontuação 0–100 por lucro esperado em R$ × giro × risco, parecer em uma frase, recomendação); 3) confira resumo_operacao e o ritmo da meta do mês; 4) escreva o relatório "Para a Diretoria decidir hoje" com as 5 melhores, o porquê e o impacto na meta.`,
+  contabilidade: `Ciclo da Contabilidade: 1) notas_fiscais com status aguardando — para cada uma sem análise, rode detalhe_nf e grave com registrar_analise_nf uma análise curta: o que a nota é (CFOP/natureza), impostos destacados e o que eles significam para nós (ST já paga? IPI vira custo?), quanto e quando pagamos (duplicatas e DAS), divergências ou riscos jurídicos e o que fazer; 2) apuracao_fiscal: faturamento x limite do MEI, projeção e alertas; 3) emails_recentes categoria fiscal e boleto: prazos e pendências; 4) escreva o relatório "Contabilidade — o que a Diretoria precisa saber" com prazos em ordem de data.`,
+  deposito: `Ciclo do Depósito: 1) notas_fiscais aguardando: para cada uma confira itens, quantidades e valores (detalhe_nf) e compare com o catálogo Müller (buscar_produtos_muller) — aponte divergência de preço/quantidade; 2) pedidos_aguardando: urgentes e atrasados; 3) emails_recentes de fornecedor; 4) relatório curto "Doca e expedição hoje".`,
   publicador: `Ciclo do Publicador: 1) veja propostas aprovadas/executadas/erro recentes; 2) para cada erro, explique a causa provável e o que corrigir (categoria, atributo, imagem, GTIN); 3) relatório curto do que foi publicado e links.`,
 };
 
@@ -153,7 +156,7 @@ export async function rodarCiclo(chave, { instrucao, origem = 'agendado' } = {})
 }
 
 export async function rodarRodadaCompleta() {
-  for (const ag of ['analista_muller', 'pesquisador_ml', 'agente_site', 'inteligencia', 'especialista_ml', 'gestor']) {
+  for (const ag of ['deposito', 'contabilidade', 'analista_muller', 'pesquisador_ml', 'agente_site', 'inteligencia', 'especialista_ml', 'gestor']) {
     await rodarCiclo(ag);
   }
 }
