@@ -347,3 +347,16 @@ body.modo-2d #cena { display: flex; align-items: flex-start; justify-content: ce
 .aviso-2d b { color: #ffe600; font-size: 15px; }
 .aviso-2d p { margin: 8px 0 12px; line-height: 1.45; }
 body.modo-2d [data-cam] { display: none; }
+
+/* ---------- bolinha de orientação ---------- */
+#orbita { position: fixed; right: 14px; bottom: 24px; width: 96px; height: 96px; border-radius: 50%; z-index: 11; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(circle, rgba(22,27,36,.55) 0%, rgba(22,27,36,.85) 70%); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 18px rgba(0,0,0,.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#orbita i { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffd27a, #f97316); box-shadow: 0 3px 10px rgba(0,0,0,.45); transition: transform .15s; pointer-events: none; }
+#orbita.ativo i { transition: none; }
+#orbita .seta { position: absolute; font-size: 9px; color: rgba(255,255,255,.45); pointer-events: none; }
+#orbita .s-n { top: 6px; left: 50%; transform: translateX(-50%); } #orbita .s-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+#orbita .s-o { left: 7px; top: 50%; transform: translateY(-50%); } #orbita .s-l { right: 7px; top: 50%; transform: translateY(-50%); }
+body.gaveta-aberta #orbita, body.modo-2d #orbita { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
+  #orbita { bottom: calc(96px + env(safe-area-inset-bottom)); right: 12px; }
+}

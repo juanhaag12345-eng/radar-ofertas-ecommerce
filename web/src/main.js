@@ -374,6 +374,46 @@ function configurarInteracao() {
   labels.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+// ---------------- Bolinha de orientação (girar / inclinar a vista) ----------------
+const orbita = { x: 0, y: 0, ativo: false };
+function criarOrbita() {
+  const el = document.createElement('div');
+  el.id = 'orbita';
+  el.innerHTML = '<span class="seta s-n">▲</span><span class="seta s-s">▼</span><span class="seta s-o">◀</span><span class="seta s-l">▶</span><i></i>';
+  document.body.appendChild(el);
+  const bola = el.querySelector('i');
+  let id = null; let ultimoToque = 0;
+  const mover = (cx, cy) => {
+    const r = el.getBoundingClientRect(); const raio = r.width / 2;
+    let dx = cx - (r.left + raio); let dy = cy - (r.top + raio);
+    const d = Math.hypot(dx, dy); const max = raio * 0.62;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    bola.style.transform = `translate(${dx}px, ${dy}px)`;
+    orbita.x = dx / max; orbita.y = dy / max;
+  };
+  const soltar = () => { id = null; orbita.ativo = false; orbita.x = orbita.y = 0; bola.style.transform = ''; el.classList.remove('ativo'); };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const agora = Date.now();
+    if (agora - ultimoToque < 320) { irCamera('geral'); soltar(); return; } // toque duplo: volta à vista inicial
+    ultimoToque = agora;
+    id = e.pointerId; el.setPointerCapture(id); orbita.ativo = true; animCam = null; el.classList.add('ativo'); mover(e.clientX, e.clientY);
+  });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.preventDefault(); mover(e.clientX, e.clientY); } });
+  el.addEventListener('pointerup', soltar); el.addEventListener('pointercancel', soltar);
+}
+const _sph = new THREE.Spherical();
+function aplicarOrbita(dt) {
+  if (!orbita.ativo || (!orbita.x && !orbita.y)) return;
+  const { camera, controls } = app.mundo;
+  const off = camera.position.clone().sub(controls.target);
+  _sph.setFromVector3(off);
+  _sph.theta -= orbita.x * dt * 1.5;
+  _sph.phi = Math.min(controls.maxPolarAngle, Math.max(0.08, _sph.phi + orbita.y * dt * 0.8));
+  off.setFromSpherical(_sph);
+  camera.position.copy(controls.target).add(off);
+}
+
 function loop() {
   const { renderer, scene, camera, labels, controls, dinamico } = app.mundo;
   const relogio = new THREE.Clock();
@@ -401,6 +441,7 @@ function loop() {
       camera.position.lerpVectors(animCam.de, animCam.para, k); controls.target.lerpVectors(animCam.deAlvo, animCam.paraAlvo, k);
       if (animCam.t >= 1) animCam = null;
     }
+    aplicarOrbita(dt);
     controls.update();
     for (const p of app.personagens) p.tick(dt);
     app.nicolle?.tick(dt);
@@ -463,6 +504,7 @@ async function iniciar() {
     try {
       await estantes();
       configurarInteracao();
+      criarOrbita();
       loop();
       irCamera('geral');
       const ri = app.mundo.renderer.info;
