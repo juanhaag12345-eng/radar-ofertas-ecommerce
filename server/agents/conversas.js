@@ -87,7 +87,7 @@ ${dados}`;
           ? 'Feche a conversa: diga em 1–2 frases a ideia mais forte que surgiu e o próximo passo (quem faz o quê).'
           : 'Responda ao que foi dito: concorde, discorde com argumento, complemente com dado da sua área ou levante um risco (inclusive jurídico/fiscal se for o caso). Pode chamar outro colega pelo nome.';
       const r = await ai.messages.create({
-        model: cfg.modelo_autonomo, max_tokens: 260,
+        model: cfg.modelo_autonomo, max_tokens: 1200,
         system: `Você é ${ag.nome}, ${ag.cargo} da empresa de Djow e Juan (vendas no Mercado Livre conta ${cfg.ml_conta_principal} e no site Radar Ofertas, fornecedor Distribuidora Müller). Sua função: ${ag.resumo}
 Você está numa reunião rápida com ${quem.filter((x) => x !== k).map((x) => `${AGENTES[x].nome} (${AGENTES[x].cargo})`).join(' e ')}.
 Fale como gente numa reunião de equipe: 1 a 3 frases, português do Brasil, natural, direto, sem markdown, sem listas, sem se apresentar. Use números reais dos dados. Não invente preço, venda ou dado.
@@ -96,7 +96,7 @@ ${base}`,
         messages: [{ role: 'user', content: `Conversa até agora:\n${transcricao}\n\nSua vez, ${ag.nome}. ${instrucao}` }],
       });
       const t = texto(r).replace(/^\s*[A-Za-zÀ-ú]+:\s*/, '').slice(0, 600);
-      if (!t) continue;
+      if (!t) { console.warn('[conversa] fala vazia', k, r.stop_reason, JSON.stringify((r.content || []).map((b) => b.type))); continue; }
       const fala = { agente: k, texto: t, em: new Date().toISOString() };
       falas.push(fala);
       await q(`UPDATE sede.conversas SET falas = falas || $2::jsonb WHERE id=$1`, [conversaId, JSON.stringify([fala])]);
@@ -104,9 +104,10 @@ ${base}`,
       await esperar(Math.min(9000, 2500 + t.length * 25)); // dá tempo de ler o balão
     }
 
+    if (falas.length < 2) throw new Error('A IA não devolveu as falas da reunião (veja os logs do servidor).');
     // Ata: resumo + ideias; as importantes vão para Aprovações
     const ata = await ai.messages.create({
-      model: cfg.modelo_autonomo, max_tokens: 1200,
+      model: cfg.modelo_autonomo, max_tokens: 2500,
       system: `Você é a secretária da reunião. Responda SÓ com JSON válido, sem texto fora dele, no formato:
 {"resumo":"2-3 frases do que foi discutido e decidido","ideias":[{"titulo":"curto","descricao":"o que fazer, concreto","por_que":"ganho esperado com números se houver","risco_juridico":"riscos legais/fiscais ou 'nenhum relevante'","importante":true,"agente":"chave do agente que defendeu"}]}
 "importante": true só para ideias concretas, viáveis e que podem aumentar faturamento/margem ou evitar problema jurídico de verdade — no máximo 2. Chaves válidas de agente: ${quem.join(', ')}.`,
@@ -135,6 +136,7 @@ ${base}`,
       const c = await one('SELECT participantes FROM sede.conversas WHERE id=$1', [conversaId]);
       for (const k of c?.participantes || []) await estadoAgente(k, 'ocioso', null);
     }
+    console.error('[conversa] erro:', e.message);
     throw e;
   } finally {
     emAndamento = false;
