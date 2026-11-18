@@ -239,7 +239,8 @@ export async function executarFerramenta(nome, input, ctx) {
 }
 
 export async function resumoOperacao() {
-  const cfg = await getConfig();
+  const { metaDoMes } = await import('../faturamento.js');
+  const metaMes = (await metaDoMes(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }))).valor;
   const [aguard, props, muller, conexoes, mes] = await Promise.all([
     one(`SELECT count(*) FILTER (WHERE canal='ml')::int ml, count(*) FILTER (WHERE canal='radar')::int radar,
                 count(*) FILTER (WHERE prazo_despacho < now() + interval '6 hours')::int urgentes FROM sede.pedidos WHERE aguardando_envio`),
@@ -253,7 +254,7 @@ export async function resumoOperacao() {
   ]);
   return {
     aguardando_envio: aguard, propostas: props, muller, conexoes,
-    mes_corrente: { ...mes, meta: cfg.meta_mensal, pct_meta: cfg.meta_mensal ? +((Number(mes.faturado) / cfg.meta_mensal) * 100).toFixed(1) : null },
+    mes_corrente: { ...mes, meta: metaMes, pct_meta: metaMes ? +((Number(mes.faturado) / metaMes) * 100).toFixed(1) : null },
   };
 }
 

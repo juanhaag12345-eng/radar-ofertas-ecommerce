@@ -123,6 +123,12 @@ ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS fase_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS despachado_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS entregue_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS alerta_atraso boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS sede.metas (
+  mes date PRIMARY KEY,                -- primeiro dia do mês
+  valor numeric(14,2) NOT NULL,
+  definido_por integer REFERENCES sede.usuarios(id),
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS sede.conversas (
   id serial PRIMARY KEY,
   tema text NOT NULL,

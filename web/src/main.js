@@ -128,21 +128,96 @@ function irCamera(nome, alvoCustom) {
   animCam = { t: 0, de: camera.position.clone(), deAlvo: controls.target.clone(), para: new THREE.Vector3(...c.pos), paraAlvo: new THREE.Vector3(...c.alvo) };
 }
 
+// ---------------- Faturamento × meta (com filtro de período e meta definida pela Diretoria) ----------------
+const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['mes', 'Este mês'], ['mes_anterior', 'Mês passado'], ['30d', '30 dias'], ['ano', 'Este ano'], ['custom', 'Escolher datas']];
+const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), de: null, ate: null, dados: null, em: 0 };
+async function carregarFat(forcar) {
+  if (!forcar && fat.dados && Date.now() - fat.em < 60000) return;
+  const qs = new URLSearchParams({ periodo: fat.periodo, ...(fat.periodo === 'custom' && fat.de ? { de: fat.de, ate: fat.ate } : {}) });
+  try { fat.dados = await api(`/faturamento?${qs}`); fat.em = Date.now(); kpis(); if (document.querySelector('#meta-pop')) abrirMeta(true); } catch { /* mantém o último */ }
+}
+function kpiMeta(r) {
+  const f = fat.dados;
+  if (!f) return `<div class="kpi kpi-meta" id="kpi-meta"><small>Faturamento × meta ▾</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>`;
+  const ok = (f.pct || 0) >= 100;
+  return `<div class="kpi kpi-meta ${ok ? 'batida' : ''}" id="kpi-meta" title="Toque para trocar o período ou definir a meta">
+    <small>Realizado · <u>${esc(f.rotulo)}</u> ▾</small><b data-v>${brl(f.realizado)}</b>
+    <em data-v>Meta ${brl(f.meta)}${f.meta_proporcional ? '*' : ''} · <strong>${pct(f.pct)}</strong>${ok ? ' 🎯' : ''}</em>
+    <div class="barra"><i style="width:${Math.min(100, f.pct || 0)}%"></i></div></div>`;
+}
+function abrirMeta(reabrir) {
+  let pop = document.querySelector('#meta-pop');
+  if (!pop) {
+    if (reabrir) return;
+    pop = document.createElement('div'); pop.id = 'meta-pop'; document.body.appendChild(pop);
+    setTimeout(() => document.addEventListener('pointerdown', fecharFora), 0);
+  }
+  function fecharFora(e) { if (!pop.contains(e.target) && !e.target.closest('#kpi-meta')) { pop.remove(); document.removeEventListener('pointerdown', fecharFora); } }
+  const f = fat.dados || {};
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const mesAtual = hoje.slice(0, 7);
+  const prox = (() => { const d = new Date(`${mesAtual}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); })();
+  const nomeM = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const curtoM = (m) => { const n = nomeM(m).split(' de '); return `${n[0][0].toUpperCase()}${n[0].slice(1)}/${n[1]}`; };
+  const metaDe = (m) => (f.metas || []).find((x) => x.mes === m);
+  const linha = (a, b, c = '') => `<div class="lm ${c}"><span>${a}</span><b>${b}</b></div>`;
+  const kpiBox = document.querySelector('#kpi-meta')?.getBoundingClientRect();
+  if (kpiBox && innerWidth > 760) { pop.style.left = `${Math.max(8, Math.min(innerWidth - 348, kpiBox.left))}px`; pop.style.top = `${kpiBox.bottom + 8}px`; }
+  pop.innerHTML = `
+    <header><b>Faturamento × meta</b><button class="x">✕</button></header>
+    <div class="periodos">${PERIODOS.map(([k, t]) => `<button class="chip ${fat.periodo === k ? 'ativo' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
+    <div class="datas ${fat.periodo === 'custom' ? '' : 'oculto'}"><label>De<input type="date" data-de value="${fat.de || f.de || ''}" max="${hoje}"></label><label>Até<input type="date" data-ate value="${fat.ate || f.ate || ''}" max="${hoje}"></label><button class="btn mini laranja" data-aplicar>Aplicar</button></div>
+    <div class="resumo-meta">
+      <div class="grande"><small>${esc(f.rotulo || '')} · ${f.de ? `${f.de.slice(8)}/${f.de.slice(5, 7)} a ${f.ate.slice(8)}/${f.ate.slice(5, 7)}` : ''}</small><b>${brl(f.realizado)}</b><em>${pct(f.pct)} da meta de ${brl(f.meta)}${f.meta_proporcional ? ' <i title="Proporcional aos dias do período">(proporcional)</i>' : ''}</em>
+        <div class="barra"><i style="width:${Math.min(100, f.pct || 0)}%"></i></div></div>
+      ${linha('Pedidos', (f.pedidos || 0).toLocaleString('pt-BR'))}${linha('Ticket médio', brl(f.ticket))}
+      ${linha('Mercado Livre', brl(f.por_canal?.ml))}${linha('Radar Ofertas', brl(f.por_canal?.radar))}
+      ${f.falta > 0 ? linha('Falta para a meta', brl(f.falta), 'neg') : linha('Meta', 'batida 🎯', 'pos')}
+      ${f.projecao != null ? linha('Projeção do mês (no ritmo atual)', brl(f.projecao), f.projecao >= f.meta ? 'pos' : 'neg') : ''}
+      ${f.projecao != null && f.falta > 0 && f.dias_restantes ? linha(`Para bater: por dia (${f.dias_restantes} dias)`, brl(f.por_dia_para_meta)) : ''}
+    </div>
+    <form class="definir-meta"><b>Definir meta (Diretoria)</b>
+      <div class="linha-meta"><select data-mes><option value="${mesAtual}">${curtoM(mesAtual)}</option><option value="${prox}">${curtoM(prox)}</option></select>
+      <input data-valor inputmode="decimal" placeholder="R$ 0,00" value="${metaDe(mesAtual) ? Number(metaDe(mesAtual).valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}"><button class="btn mini laranja">Salvar</button></div>
+      <small class="hist">${(f.metas || []).slice(0, 4).map((m) => `${nomeM(m.mes)}: <b>${brl(m.valor)}</b>${m.definido_por ? ` por ${esc(m.definido_por)}` : ''}`).join(' · ') || 'Nenhuma meta definida ainda — usando o padrão das Regras.'}</small>
+    </form>`;
+  pop.querySelector('.x').onclick = () => { pop.remove(); document.removeEventListener('pointerdown', fecharFora); };
+  pop.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => {
+    fat.periodo = b.dataset.p; try { localStorage.setItem('sede-periodo', fat.periodo); } catch { /* */ }
+    if (fat.periodo === 'custom') { pop.querySelector('.datas').classList.remove('oculto'); pop.querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('ativo', x === b)); return; }
+    carregarFat(true);
+  }; });
+  pop.querySelector('[data-aplicar]').onclick = () => {
+    const de = pop.querySelector('[data-de]').value; const ate = pop.querySelector('[data-ate]').value;
+    if (!de || !ate || de > ate) { app.toast('Escolha as duas datas (início antes do fim).', 'erro'); return; }
+    fat.de = de; fat.ate = ate; carregarFat(true);
+  };
+  const selMes = pop.querySelector('[data-mes]'); const inp = pop.querySelector('[data-valor]');
+  selMes.onchange = () => { const m = metaDe(selMes.value); inp.value = m ? Number(m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''; };
+  pop.querySelector('.definir-meta').onsubmit = async (e) => {
+    e.preventDefault();
+    const valor = Number(String(inp.value).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'));
+    if (!(valor > 0)) { app.toast('Digite o valor da meta.', 'erro'); return; }
+    try { await api('/metas', { method: 'PUT', body: { mes: selMes.value, valor } }); app.toast(`Meta de ${nomeM(selMes.value)} definida: ${brl(valor)}`); carregarFat(true); } catch (er) { app.toast(er.message, 'erro'); }
+  };
+}
+
 function kpis() {
   const r = app.estado.resumo; const ag = r.aguardando_envio || {};
   const nfAg = (app.estado.nfes || []).filter((n) => n.status === 'aguardando').length;
   const con = Object.fromEntries((app.estado.conexoes || []).map((c) => [c.chave, c.status]));
   const dot = (k, nome) => `<span class="dot ${con[k] === 'conectado' ? 'ok' : con[k] === 'erro' ? 'erro' : ''}" title="${nome}: ${con[k] || 'desconectado'}"></span>`;
   document.querySelector('#kpis').innerHTML = `
+    ${kpiMeta(r)}
     <div class="kpi clic" data-aba="pedidos"><small>Aguardando envio</small><b data-v>${(ag.ml || 0) + (ag.radar || 0)}</b><em data-v>ML ${ag.ml || 0} · Radar ${ag.radar || 0}</em></div>
     <div class="kpi ${ag.urgentes ? 'alerta' : ''} clic" data-aba="pedidos"><small>Urgentes</small><b data-v>${ag.urgentes || 0}</b><em>despachar &lt; 6 h</em></div>
     <div class="kpi clic ${nfAg ? 'alerta' : ''}" data-aba="notas"><small>NF p/ autorizar</small><b data-v>${nfAg}</b><em data-v>${app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria'}</em></div>
     <div class="kpi clic" data-aba="estoque"><small>Estoque</small><b data-v>${(app.estado.estoque || []).reduce((a, p) => a + p.saldo, 0).toLocaleString('pt-BR')} un</b><em data-v>${brl((app.estado.estoque || []).reduce((a, p) => a + Number(p.valor || 0), 0))} parado</em></div>
     <div class="kpi clic" data-aba="aprovacoes"><small>Para aprovar</small><b data-v>${r.propostas?.pendentes || 0}</b><em data-v>${r.propostas?.executadas_7d || 0} feitas em 7 d</em></div>
-    <div class="kpi"><small>Mês × meta</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>
     <div class="kpi clic" data-aba="muller"><small>Catálogo Müller</small><b data-v>${r.muller?.com_preco || 0}</b><em data-v>${r.muller?.precos_24h || 0} preços mudaram 24 h</em></div>
     <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
+  document.querySelector('#kpi-meta').onclick = (e) => { e.stopPropagation(); abrirMeta(); };
   const pend = r.propostas?.pendentes || 0;
   document.querySelector('#badge-aprov').textContent = pend || '';
   document.querySelector('#badge-nf').textContent = nfAg || '';
@@ -242,7 +317,7 @@ async function estantes() {
 
 function aplicarEstado() {
   if (!app.estado || !app.paineis) return;
-  kpis(); ticker();
+  kpis(); ticker(); carregarFat();
   if (app.mundo) {
     try {
       telas();

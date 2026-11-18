@@ -1,4 +1,5 @@
 import { vendasPorFase } from './vendas.js';
+import { faturamento, definirMeta, metasDefinidas } from './faturamento.js';
 import { iniciarConversa, listarConversas, TEMAS, conversaAtiva } from './agents/conversas.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -196,6 +197,17 @@ app.post('/api/nfes/:id/analisar', autenticar, wrap(async (req, res) => {
 }));
 
 // ---------------- Estoque ----------------
+// ---------------- Faturamento × meta ----------------
+app.get('/api/faturamento', autenticar, wrap(async (req, res) => {
+  res.json({ ...(await faturamento({ periodo: req.query.periodo, de: req.query.de, ate: req.query.ate })), metas: await metasDefinidas() });
+}));
+app.put('/api/metas', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria define a meta.' });
+  const r = await definirMeta(req.body?.mes, req.body?.valor, req.usuario.id);
+  await evento('meta', `${req.usuario.nome} definiu a meta de ${r.mes}: R$ ${r.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, { agente: 'gestor' });
+  res.json(r);
+}));
+
 // ---------------- Conversas entre agentes ----------------
 app.get('/api/conversas', autenticar, wrap(async (req, res) => {
   res.json({ ao_vivo: conversaAtiva(), temas: Object.fromEntries(Object.entries(TEMAS).map(([k, t]) => [k, t.nome])), conversas: await listarConversas(Number(req.query.limite) || 30) });
