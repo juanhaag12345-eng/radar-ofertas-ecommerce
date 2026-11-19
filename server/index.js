@@ -119,7 +119,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
                  n.status, n.analise, n.analisada_em, n.recebida_em, n.observacao, n.decidido_em, n.conta_email, u.nome AS decidido_por
           FROM sede.nfes n LEFT JOIN sede.usuarios u ON u.id=n.decidido_por
           WHERE n.status='aguardando' OR n.decidido_em > now() - interval '10 days' ORDER BY (n.status='aguardando') DESC, n.recebida_em DESC LIMIT 60`),
-    many(`SELECT id, conta, de, assunto, trecho, categoria, importante, recebido_em FROM sede.emails ORDER BY recebido_em DESC LIMIT 60`),
+    Promise.resolve([]),
     apuracaoFiscal().catch(() => null),
   ]);
   const estoque = await resumoEstoque().catch(() => []);

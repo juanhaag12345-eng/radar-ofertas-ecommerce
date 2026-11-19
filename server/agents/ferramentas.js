@@ -69,7 +69,6 @@ export const DEFINICOES = {
   notas_fiscais: { description: 'NF-e de fornecedores recebidas por e-mail (status aguardando/autorizada/recusada), com emitente, valor, impostos totais e se já tem análise contábil.', input_schema: S({ status: { type: 'string', enum: ['aguardando', 'autorizada', 'recusada'] }, limite: { type: 'integer' } }) },
   detalhe_nf: { description: 'Detalhe completo de uma NF-e: itens (NCM, CEST, CFOP, CST/CSOSN, ICMS, ST, IPI, PIS/COFINS), totais de impostos, duplicatas com vencimento, forma de pagamento, informações adicionais.', input_schema: S({ id: { type: 'integer' } }, ['id']) },
   registrar_analise_nf: { description: 'Contabilidade: grava a análise da NF (impostos, quando e quanto se paga, riscos e o que fazer). Aparece para a Diretoria na hora de autorizar a entrada.', input_schema: S({ id: { type: 'integer' }, analise: { type: 'string', description: 'markdown curto e objetivo' } }, ['id', 'analise']) },
-  emails_recentes: { description: 'E-mails recentes das caixas conectadas (remetente, assunto, trecho, categoria: nf, boleto, fiscal, mercado_livre, fornecedor, outro).', input_schema: S({ categoria: { type: 'string' }, dias: { type: 'integer' }, limite: { type: 'integer' } }) },
   apuracao_fiscal: { description: 'Faturamento do mês e do ano (ML + Radar) contra o limite do MEI, % usado, projeção para o fim do ano, compras por NF no mês e duplicatas a vencer.', input_schema: S({}) },
   registrar_preco_negociado: { description: 'Registra um preço negociado com a Müller pelo WhatsApp (vale mais que o preço do site em todas as contas). Use quando Juan/Djow contarem um preço fechado.', input_schema: S({ id_erp: { type: 'string', description: 'código Müller, se souber (use buscar_produtos_muller)' }, descricao: { type: 'string' }, preco_unitario: { type: 'number', description: 'R$ por UNIDADE' }, validade: { type: 'string', description: 'AAAA-MM-DD (opcional)' }, observacao: { type: 'string' } }, ['descricao', 'preco_unitario']) },
   vendas_por_fase: { description: 'Vendas do ML e do Radar por fase do ciclo: atrasada (prazo de despacho vencido — prioridade máxima), pendente (aguardando envio, está no depósito), despachada (já entregue ao ML/coleta), em_transito, finalizada (entregue ao comprador), nao_entregue, cancelada. Use fase "transito" para despachada+em_transito. Traz contagem por fase e a lista.', input_schema: S({ fase: { type: 'string', description: 'atrasada | pendente | transito | despachada | em_transito | finalizada | nao_entregue | cancelada | todas' }, dias: { type: 'number', description: 'janela em dias (padrão 30)' }, busca: { type: 'string', description: 'número do pedido, comprador ou produto' } }) },
@@ -208,12 +207,6 @@ export async function executarFerramenta(nome, input, ctx) {
       if (!n) return { erro: 'NF não encontrada' };
       await evento('nf_analisada', `Contabilidade analisou a NF ${n.numero} de ${n.emitente_nome}`, { agente: 'contabilidade', detalhe: { id: input.id } });
       return { ok: true };
-    }
-    case 'emails_recentes': {
-      const p = [input.dias || 3]; let w = `recebido_em > now() - ($1 || ' days')::interval`;
-      if (input.categoria) { p.push(input.categoria); w += ` AND categoria=$${p.length}`; }
-      p.push(input.limite || 40);
-      return many(`SELECT conta, de, assunto, trecho, categoria, importante, recebido_em FROM sede.emails WHERE ${w} ORDER BY recebido_em DESC LIMIT $${p.length}`, p);
     }
     case 'apuracao_fiscal': return apuracaoFiscal();
     case 'registrar_preco_negociado': {

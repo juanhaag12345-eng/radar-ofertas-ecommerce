@@ -119,23 +119,19 @@ export async function sincronizarEmails() {
     for (const c of lista) {
       try {
         const tk = await token(c);
-        const busca = await gmail(tk, `/messages?maxResults=40&q=${encodeURIComponent('newer_than:7d -category:promotions -category:social')}`);
+        // Privacidade: só lê e-mails com anexo XML (NF-e de fornecedor). Nenhum outro e-mail é aberto ou guardado.
         const buscaNf = await gmail(tk, `/messages?maxResults=40&q=${encodeURIComponent('has:attachment filename:xml newer_than:30d')}`);
-        const ids = [...new Set([...(busca.messages || []), ...(buscaNf.messages || [])].map((m) => m.id))];
+        const ids = [...new Set((buscaNf.messages || []).map((m) => m.id))];
         const jaVistos = new Set((await many('SELECT id FROM sede.emails WHERE id = ANY($1)', [ids])).map((r) => r.id));
         for (const id of ids) {
           if (jaVistos.has(id)) continue;
           const msg = await gmail(tk, `/messages/${id}?format=full`);
           const de = cab(msg, 'from'); const assunto = cab(msg, 'subject');
           const xmls = partesXml(msg.payload);
-          const categoria = categorizar(de, assunto, msg.snippet || '', xmls.length > 0);
-          const importante = ['nf', 'boleto', 'fiscal'].includes(categoria) || (msg.labelIds || []).includes('IMPORTANT');
-          await q(`INSERT INTO sede.emails (id, conta, de, assunto, trecho, categoria, importante, recebido_em) VALUES ($1,$2,$3,$4,$5,$6,$7,to_timestamp($8/1000.0)) ON CONFLICT (id) DO NOTHING`,
-            [id, c.email, de.slice(0, 300), assunto.slice(0, 400), (msg.snippet || '').slice(0, 500), categoria, importante, Number(msg.internalDate || Date.now())]);
+          // marca como lido (só o id, sem remetente/assunto/conteúdo)
+          await q(`INSERT INTO sede.emails (id, conta, de, assunto, trecho, categoria, importante, recebido_em) VALUES ($1,$2,NULL,NULL,NULL,'xml',false,to_timestamp($3/1000.0)) ON CONFLICT (id) DO NOTHING`,
+            [id, c.email, Number(msg.internalDate || Date.now())]);
           novosEmails++;
-          if (jaVistos.size || novosEmails <= 3) {
-            if (categoria === 'fiscal' || categoria === 'boleto') await evento('email', `E-mail ${categoria === 'fiscal' ? 'fiscal' : 'de cobrança'}: ${assunto.slice(0, 120)}`, { agente: 'contabilidade', detalhe: { id, conta: c.email } });
-          }
           const chegouEm = new Date(Number(msg.internalDate || Date.now()));
           for (const parte of (chegouEm >= NF_INICIO ? xmls : [])) {
             try {
@@ -164,7 +160,7 @@ export async function sincronizarEmails() {
       } catch (e) { erros.push(`${c.email}: ${e.message}`); }
     }
     await statusConexao('email', erros.length === lista.length ? 'erro' : 'conectado',
-      erros.length ? erros.join(' · ') : `${lista.map((c) => c.email).join(', ')} · ${novosEmails} e-mails novos, ${novasNotas} NF novas`);
+      erros.length ? erros.join(' · ') : `${lista.map((c) => c.email).join(', ')} · lendo só e-mails com XML de NF · ${novasNotas} NF novas`);
     return { contas: lista.length, novosEmails, novasNotas, erros };
   } finally { rodando = false; }
 }

@@ -79,7 +79,7 @@ export const AGENTES = {
       'Monitorar e-mails fiscais (Receita, Sefaz, prefeitura, boletos) e transformar em alertas claros com prazo.',
       'Orientar sobre obrigações de marketplace: emissão de NF de venda, intermediador, DASN-SIMEI, guarda de XML por 5 anos, reforma tributária.',
     ],
-    ferramentas: ['notas_fiscais', 'detalhe_nf', 'registrar_analise_nf', 'emails_recentes', 'apuracao_fiscal', 'vendas_historicas', 'pedidos_aguardando', 'escrever_relatorio', 'reuniao', 'criar_proposta', 'propostas'],
+    ferramentas: ['notas_fiscais', 'detalhe_nf', 'registrar_analise_nf', 'apuracao_fiscal', 'vendas_historicas', 'pedidos_aguardando', 'escrever_relatorio', 'reuniao', 'criar_proposta', 'propostas'],
   },
   deposito: {
     nome: 'Valdir', cargo: 'Encarregado do Depósito', cor: '#f59e0b', sala: 'deposito', icone: '🏗️',
@@ -90,7 +90,7 @@ export const AGENTES = {
       'Acompanhar a expedição: pedidos aguardando envio, urgentes e atrasados.',
       'Ficar de olho nos e-mails de fornecedores e transportadoras.',
     ],
-    ferramentas: ['notas_fiscais', 'detalhe_nf', 'emails_recentes', 'pedidos_aguardando', 'buscar_produtos_muller', 'escrever_relatorio', 'reuniao', 'eventos_recentes'],
+    ferramentas: ['notas_fiscais', 'detalhe_nf', 'pedidos_aguardando', 'buscar_produtos_muller', 'escrever_relatorio', 'reuniao', 'eventos_recentes'],
   },
   agente_site: {
     nome: 'Rafa', cargo: 'Agente do Site Radar', cor: '#06b6d4', sala: 'site', icone: '🌐',

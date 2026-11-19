@@ -355,7 +355,7 @@ export class Paineis {
 
   // ---------------- Notas fiscais / contabilidade ----------------
   async renderNotas() {
-    const nfes = this.estado.nfes || []; const f = this.estado.fiscal; const emails = this.estado.emails || [];
+    const nfes = this.estado.nfes || []; const f = this.estado.fiscal;
     if (this.opts?.id) return this.renderNota(this.opts.id);
     const ag = nfes.filter((n) => n.status === 'aguardando');
     this.titulo.innerHTML = `Notas & Contabilidade ${ag.length ? `<span class="pill">${ag.length} para autorizar</span>` : ''}`;
@@ -370,9 +370,7 @@ export class Paineis {
       ${nfes.filter((n) => n.status !== 'aguardando').length ? `<h3 class="sec">Decididas recentemente</h3>${nfes.filter((n) => n.status !== 'aguardando').map(linhaNf).join('')}` : ''}
       <h3 class="sec">Boletos e vencimentos</h3>
       ${(f?.duplicatas_a_vencer || []).length ? `<table class="tab" data-v><tr><th>Vence</th><th>NF / fornecedor</th><th>Valor</th></tr>${f.duplicatas_a_vencer.map((d) => `<tr><td>${new Date(d.vencimento + 'T12:00').toLocaleDateString('pt-BR')}</td><td>${esc(d.numero)} · ${esc(String(d.emitente_nome || '').slice(0, 24))}</td><td>${brl(d.valor)}</td></tr>`).join('')}</table>` : '<p class="meta">Sem boletos de NF a vencer.</p>'}
-      <h3 class="sec">E-mails importantes</h3>
-      <div class="emails">${emails.filter((e) => e.importante || e.categoria !== 'outro').slice(0, 25).map((e) => `<div class="email cat-${e.categoria}"><span class="tag" style="--c:${{ nf: '#22c55e', boleto: '#f59e0b', fiscal: '#ef4444', mercado_livre: '#facc15', fornecedor: '#38bdf8' }[e.categoria] || '#94a3b8'}">${{ nf: 'NF', boleto: 'Boleto', fiscal: 'Fiscal', mercado_livre: 'ML', fornecedor: 'Fornecedor' }[e.categoria] || 'Outro'}</span>
-        <div><b>${esc(e.assunto || '(sem assunto)')}</b><small>${esc(e.de || '')} · ${dataHora(e.recebido_em)}</small><p>${esc(e.trecho || '')}</p></div></div>`).join('') || '<p class="meta">Nenhum e-mail lido ainda — conecte o Gmail em Conexões.</p>'}</div>
+      <p class="meta">🔒 A Sede lê do e-mail só as mensagens com XML de nota fiscal de fornecedor. Nenhum outro e-mail é aberto ou guardado.</p>
       <div class="botoes"><button class="btn" data-a="chat">💬 Falar com a Contabilidade</button><button class="btn" data-a="ciclo">▶ Pedir revisão fiscal agora</button></div>`;
     this.corpo.querySelectorAll('.nf-linha').forEach((b) => { b.onclick = () => this.abrir('notas', { id: Number(b.dataset.id) }); });
     this.corpo.querySelector('[data-a=chat]').onclick = () => this.abrir('chat', { canal: 'contabilidade' });

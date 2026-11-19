@@ -239,6 +239,11 @@ CREATE TABLE IF NOT EXISTS sede.midia (
 
 -- todas as contas têm acesso total (Diretor)
 UPDATE sede.usuarios SET papel = 'diretor' WHERE papel <> 'diretor';
+-- Privacidade: a Sede guarda só e-mails de NF (XML de fornecedor), sem conteúdo
+DELETE FROM sede.emails WHERE id NOT IN (SELECT gmail_id FROM sede.nfes WHERE gmail_id IS NOT NULL);
+UPDATE sede.emails SET trecho = NULL WHERE trecho IS NOT NULL;
+DELETE FROM sede.eventos WHERE tipo = 'email';
+
 
 CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
   id text PRIMARY KEY,
