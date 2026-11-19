@@ -142,6 +142,9 @@ CREATE TABLE IF NOT EXISTS sede.conversas (
   criado_em timestamptz NOT NULL DEFAULT now(),
   concluida_em timestamptz
 );
+-- Pedidos ML no formato antigo (ml:<pedido>) que já existem agrupados por envio (ml:ship:<id>) estavam duplicando o faturamento
+DELETE FROM sede.pedidos a WHERE a.canal='ml' AND a.id ~ '^ml:[0-9]+$'
+  AND EXISTS (SELECT 1 FROM sede.pedidos b WHERE b.canal='ml' AND b.id LIKE 'ml:ship:%' AND b.numero = a.numero);
 CREATE INDEX IF NOT EXISTS pedidos_fase_idx ON sede.pedidos (fase, emitido_em DESC);
 
 CREATE TABLE IF NOT EXISTS sede.propostas (
