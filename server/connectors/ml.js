@@ -153,9 +153,17 @@ async function emLotes(lista, n, fn) {
   return out;
 }
 
+let ultimaJanelaLonga = 0;
 export async function sincronizarPedidosML() {
   const conta = await contaPrincipal();
-  const desde = new Date(Date.now() - 30 * 86400000).toISOString().replace('Z', '-00:00');
+  // Normal: últimos 30 dias. A cada 6 h (e na primeira vez) busca desde o 1º dia do mês passado, para o faturamento do mês anterior ficar completo
+  let inicio = Date.now() - 30 * 86400000;
+  if (Date.now() - ultimaJanelaLonga > 6 * 3600000) {
+    const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const d = new Date(`${hoje.slice(0, 7)}-01T03:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1);
+    inicio = Math.min(inicio, d.getTime()); ultimaJanelaLonga = Date.now();
+  }
+  const desde = new Date(inicio).toISOString().replace('Z', '-00:00');
   const pedidos = [];
   for (let offset = 0; offset < 900; offset += 50) {
     const r = await mlApi(`/orders/search?seller=${conta.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${offset}`);
