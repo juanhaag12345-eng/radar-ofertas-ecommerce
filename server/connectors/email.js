@@ -11,8 +11,10 @@ const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
 // Só NFs que chegarem a partir daqui contam (pedido do Juan em 17/11/2026 17:24).
 export const NF_INICIO = new Date(process.env.NF_INICIO || '2026-11-17T20:24:00Z');
 
+// Só a caixa da empresa é lida pelos agentes (as outras contas conectadas no Painel são ignoradas)
+export const EMAILS_PERMITIDOS = (process.env.EMAILS_PERMITIDOS || 'radarofertasaqui@gmail.com').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 async function contas() {
-  return many('SELECT id, email, access_token, refresh_token, expires_at, last_scanned_at FROM public.nfe_email_accounts ORDER BY created_at').catch(() => []);
+  return many('SELECT id, email, access_token, refresh_token, expires_at, last_scanned_at FROM public.nfe_email_accounts WHERE lower(email) = ANY($1) ORDER BY created_at', [EMAILS_PERMITIDOS]).catch(() => []);
 }
 
 export async function listarContasEmail() {
@@ -113,7 +115,7 @@ export async function sincronizarEmails() {
   rodando = true;
   try {
     const lista = await contas();
-    if (!lista.length) { await statusConexao('email', 'desconectado', 'Nenhum Gmail conectado. Use "Conectar Gmail".'); return { contas: 0 }; }
+    if (!lista.length) { await statusConexao('email', 'desconectado', `Nenhum Gmail permitido conectado (${EMAILS_PERMITIDOS.join(', ')}). Use "Conectar Gmail".`); return { contas: 0 }; }
     let novasNotas = 0; let novosEmails = 0; const erros = [];
     const primeira = (await one('SELECT count(*)::int n FROM sede.nfes')).n === 0;
     for (const c of lista) {

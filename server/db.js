@@ -243,6 +243,9 @@ UPDATE sede.usuarios SET papel = 'diretor' WHERE papel <> 'diretor';
 DELETE FROM sede.emails WHERE id NOT IN (SELECT gmail_id FROM sede.nfes WHERE gmail_id IS NOT NULL);
 UPDATE sede.emails SET trecho = NULL WHERE trecho IS NOT NULL;
 DELETE FROM sede.eventos WHERE tipo = 'email';
+-- Só a caixa radarofertasaqui@gmail.com é lida: tira o que veio de outras contas (NFs já autorizadas ficam, pois mexeram no estoque)
+DELETE FROM sede.emails WHERE lower(conta) <> 'radarofertasaqui@gmail.com';
+DELETE FROM sede.nfes WHERE lower(conta_email) <> 'radarofertasaqui@gmail.com' AND status <> 'autorizada';
 
 
 CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
