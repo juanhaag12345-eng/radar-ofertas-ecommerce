@@ -153,24 +153,38 @@ async function emLotes(lista, n, fn) {
   return out;
 }
 
-let ultimaJanelaLonga = 0;
+const ultimaJanelaLonga = new Map();
+// Todas as contas do ML conectadas no Painel entram no faturamento e na expedição (JD STORE, Ofertas dia a dia, Radar Ofertas…)
 export async function sincronizarPedidosML() {
-  const conta = await contaPrincipal();
+  const contas = await listarContas();
+  const res = []; const erros = [];
+  for (const c of contas) {
+    try { res.push({ conta: c.apelido, ...(await sincronizarPedidosConta({ sellerId: c.sellerId, apelido: c.apelido })) }); }
+    catch (e) { erros.push(`${c.apelido}: ${e.message}`); console.warn('[pedidos-ml]', c.apelido, e.message); }
+  }
+  if (!res.length) throw new Error(erros.join(' · ') || 'Nenhuma conta do ML conectada.');
+  const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).n;
+  await statusConexao('ml', 'conectado', `${res.map((r) => `${r.conta}: ${r.pedidos} pedidos`).join(' · ')} · ${total} envios para despachar${erros.length ? ` · ⚠️ ${erros.join(' · ')}` : ''}`);
+  return { contas: res, erros, aguardando: total, pedidos: res.reduce((a, r) => a + r.pedidos, 0), novosAguardando: res.reduce((a, r) => a + (r.novosAguardando || 0), 0) };
+}
+
+async function sincronizarPedidosConta(conta) {
+  const api = (path, opts = {}) => mlApi(path, { ...opts, conta: String(conta.sellerId) });
   // Normal: últimos 30 dias. A cada 6 h (e na primeira vez) busca desde o 1º dia do mês passado, para o faturamento do mês anterior ficar completo
   let inicio = Date.now() - 30 * 86400000;
-  if (Date.now() - ultimaJanelaLonga > 6 * 3600000) {
+  if (Date.now() - (ultimaJanelaLonga.get(conta.sellerId) || 0) > 6 * 3600000) {
     const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
     const d = new Date(`${hoje.slice(0, 7)}-01T03:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1);
-    inicio = Math.min(inicio, d.getTime()); ultimaJanelaLonga = Date.now();
+    inicio = Math.min(inicio, d.getTime()); ultimaJanelaLonga.set(conta.sellerId, Date.now());
   }
   const desde = new Date(inicio).toISOString().replace('Z', '-00:00');
   const pedidos = [];
   for (let offset = 0; offset < 900; offset += 50) {
-    const r = await mlApi(`/orders/search?seller=${conta.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${offset}`);
+    const r = await api(`/orders/search?seller=${conta.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${offset}`);
     pedidos.push(...(r.results || []));
     if (!r.results?.length || offset + 50 >= (r.paging?.total || 0)) break;
   }
-  const conhecidosAguardando = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).map((r) => r.id));
+  const conhecidosAguardando = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND conta=$1 AND aguardando_envio`, [conta.apelido])).map((r) => r.id));
   const fasesAntigas = new Map((await many(`SELECT id, fase FROM sede.pedidos WHERE canal='ml'`)).map((r) => [r.id, r.fase]));
 
   // Agrupa por ENVIO (um pacote com vários pedidos = 1 entrega, igual ao ML)
@@ -185,7 +199,7 @@ export async function sincronizarPedidosML() {
   await emLotes([...grupos.entries()], 6, async ([id, ords]) => {
     vistos.add(id);
     const o = ords[0];
-    const envio = o.shipping?.id ? await mlApi(`/shipments/${o.shipping.id}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
+    const envio = o.shipping?.id ? await api(`/shipments/${o.shipping.id}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
     const st = envio?.status || null; const sub = envio?.substatus || null;
     const logistica = envio?.logistic?.type || envio?.logistic_type || o.shipping?.logistic_type || null;
     const pago = ords.some((x) => x.status === 'paid');
@@ -221,10 +235,10 @@ export async function sincronizarPedidosML() {
   // tudo que estava aguardando e não apareceu agora (formato antigo, fora da janela, já resolvido) sai da expedição
   // Venda que "sumiu" da lista de pendentes: consulta o envio direto no ML para saber a fase real
   // (despachada / em trânsito / finalizada). Se não der para consultar, considera despachada.
-  const sobras = (await many(`SELECT id, fase, raw, numero, itens FROM sede.pedidos WHERE canal='ml' AND (aguardando_envio OR fase IN ('pendente','despachada','em_transito')) AND NOT (id = ANY($1))`, [[...vistos]]));
+  const sobras = (await many(`SELECT id, fase, raw, numero, itens FROM sede.pedidos WHERE canal='ml' AND conta=$2 AND (aguardando_envio OR fase IN ('pendente','despachada','em_transito')) AND NOT (id = ANY($1))`, [[...vistos], conta.apelido]));
   await emLotes(sobras, 6, async (p) => {
     const shipId = p.raw?.shipping_id || (p.id.startsWith('ml:ship:') ? p.id.slice(8) : null);
-    const envio = shipId ? await mlApi(`/shipments/${shipId}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
+    const envio = shipId ? await api(`/shipments/${shipId}`, { headers: { 'x-format-new': 'true' } }).catch(() => null) : null;
     const resumo = `#${p.numero} ${(p.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 110)}`;
     let fase;
     if (envio) {
@@ -245,9 +259,8 @@ export async function sincronizarPedidosML() {
     await q(`UPDATE sede.pedidos SET alerta_atraso=true WHERE id=$1`, [a.id]);
     await evento('envio_atrasado', `ATRASADA: despachar já #${a.numero} — ${(a.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 100)}`, { agente: 'deposito', detalhe: { id: a.id } });
   }
-  const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).n;
-  console.log('[pedidos-ml] envios por status:', JSON.stringify(contagem), '→ aguardando envio:', total);
-  await statusConexao('ml', 'conectado', `${conta.apelido}${conta.nickname ? ` (${conta.nickname})` : ''} · ${total} envios para despachar · ${pedidos.length} pedidos em 20 dias`);
+  const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND conta=$1 AND aguardando_envio`, [conta.apelido])).n;
+  console.log(`[pedidos-ml] ${conta.apelido} envios por status:`, JSON.stringify(contagem), '→ aguardando envio:', total);
   return { pedidos: pedidos.length, envios: grupos.size, aguardando: total, novosAguardando };
 }
 
