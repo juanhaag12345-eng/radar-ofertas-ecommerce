@@ -197,6 +197,42 @@ app.post('/api/nfes/:id/analisar', autenticar, wrap(async (req, res) => {
 }));
 
 // ---------------- Estoque ----------------
+// Diagnóstico: compara o faturamento do mês da Sede com o ML (todas as contas) e com o Painel de Vendas
+app.get('/api/diag/faturamento', autenticar, wrap(async (req, res) => {
+  const { mlApi, listarContas } = await import('./connectors/ml.js');
+  const de = req.query.de || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 8) + '01';
+  const desde = `${de}T00:00:00.000-03:00`;
+  const out = { de, contas: [] };
+  for (const c of await listarContas()) {
+    const r = { conta: c.apelido, seller: c.sellerId, pedidos: 0, pagos: 0, cancelados: 0, total_amount: 0, paid_amount: 0, total_pago: 0, frete_comprador: 0, packs: new Set(), envios: new Set(), status: {} };
+    try {
+      for (let off = 0; off < 2000; off += 50) {
+        const x = await mlApi(`/orders/search?seller=${c.sellerId}&order.date_created.from=${encodeURIComponent(desde)}&sort=date_desc&limit=50&offset=${off}`, { conta: c.apelido });
+        for (const o of x.results || []) {
+          r.pedidos++; r.status[o.status] = (r.status[o.status] || 0) + 1;
+          if (o.status === 'cancelled') { r.cancelados++; continue; }
+          if (o.status === 'paid') { r.pagos++; r.total_pago += Number(o.total_amount || 0); }
+          r.total_amount += Number(o.total_amount || 0); r.paid_amount += Number(o.paid_amount || 0);
+          r.packs.add(String(o.pack_id || o.id)); if (o.shipping?.id) r.envios.add(o.shipping.id);
+        }
+        if (!x.results?.length || off + 50 >= (x.paging?.total || 0)) break;
+      }
+    } catch (e) { r.erro = e.message; }
+    r.packs = r.packs.size; r.envios = r.envios.size;
+    for (const k of ['total_amount', 'paid_amount', 'total_pago']) r[k] = Math.round(r[k] * 100) / 100;
+    out.contas.push(r);
+  }
+  out.sede = await one(`SELECT count(*)::int n, sum(total)::numeric(12,2) total, count(*) FILTER (WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente'))::int n_valido,
+      sum(total) FILTER (WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente'))::numeric(12,2) total_valido
+    FROM sede.pedidos WHERE canal='ml' AND emitido_em >= $1::timestamptz`, [desde]);
+  out.sede_por_status = await many(`SELECT status, count(*)::int n, sum(total)::numeric(12,2) t FROM sede.pedidos WHERE canal='ml' AND emitido_em >= $1::timestamptz GROUP BY 1`, [desde]);
+  try {
+    const cols = (await many(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='sales'`)).map((x) => x.column_name);
+    out.painel_colunas = cols;
+  } catch (e) { out.painel_erro = e.message; }
+  res.json(out);
+}));
+
 // ---------------- Faturamento × meta ----------------
 app.get('/api/faturamento', autenticar, wrap(async (req, res) => {
   res.json({ ...(await faturamento({ periodo: req.query.periodo, de: req.query.de, ate: req.query.ate })), metas: await metasDefinidas() });
