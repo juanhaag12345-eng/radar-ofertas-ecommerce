@@ -52,10 +52,14 @@ function procurar(obj, pred, depth = 0, out = []) {
   return out;
 }
 
+// Com sessão de cliente (token + idcliente) usa a lista do cliente — a mesma que o site mostra logado,
+// com o preço de TODOS os itens (a lista pública vem com Ferrero/Kinder/Nutella a R$ 0).
+const ehSessaoCliente = (token) => String(token || '').replace(/-/g, '').length > 32;
 async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância na pesquisa' } = {}) {
-  const url = new URL(`${API}/v2/app/${token}/listaprodutos/${cfg.idlista}`);
+  const cliente = ehSessaoCliente(token);
+  const url = new URL(cliente ? `${API}/v1/app/${token}/listaprodutosf/${cfg.idfornecedor}` : `${API}/v2/app/${token}/listaprodutos/${cfg.idlista}`);
   const params = {
-    fornec: cfg.idfornecedor, sk, page: String(page), formapagamento: cfg.formapagamento,
+    ...(cliente ? {} : { fornec: cfg.idfornecedor }), sk, page: String(page), formapagamento: cfg.formapagamento,
     ordenacao, canalVenda: 'WEB', tipoentrega: 'DELIVERY', tagsPesquisa: '', agrupadores: '',
     ignorepolicy: 'false', limit: '20', produtoprincipal: '', combo: 'false', categoriasrestricao: '', tiporestricao: '',
   };
@@ -103,9 +107,12 @@ export async function loginMuller() {
     if (typeof payload[k] === 'string') candidatos.add(payload[k]);
     if (typeof data[k] === 'string') candidatos.add(data[k]);
   }
-  const idcliente = payload.idcliente || data.idcliente;
-  candidatos.add(base);
-  if (idcliente) candidatos.add(base + idcliente);
+  const idcliente = payload.idcliente || data.idcliente || procurar(data, (o) => typeof o.idcliente === 'string')[0]?.idcliente;
+  const ordem = new Set();
+  if (idcliente) { ordem.add(base + idcliente); for (const c of candidatos) ordem.add(c + idcliente); }
+  for (const c of candidatos) ordem.add(c);
+  ordem.add(base);
+  candidatos.clear(); for (const c of ordem) candidatos.add(c);
 
   // Formas de pagamento disponíveis para a conta (para escolher a tabela "Funcionário")
   const formas = procurar(data, (o) => o.idformapagto && o.descricao)
@@ -118,13 +125,22 @@ export async function loginMuller() {
     || null;
   if (escolhida) cfg.formapagamento = escolhida.id;
 
+  // Testa com Kinder/Nutella: a sessão boa é a que traz esses itens COM preço
+  let reserva = null;
   for (const tok of candidatos) {
-    const t = await listar(cfg, tok, { sk: 'nutella' });
-    if (t.ok && t.dados.length) {
+    const t = await listar(cfg, tok, { sk: 'kinder' });
+    if (!(t.ok && t.dados.length)) continue;
+    if (!t.dados.some((p) => Number(p.preco) > 0)) { reserva = reserva || tok; continue; }
+    {
       await atualizarDadosConexao('muller', { token: tok, idcliente, formas_pagamento: unicas, formapagamento: cfg.formapagamento });
       await statusConexao('muller', 'conectado', `Sessão ativa como ${payload.nome || d.login}.`);
       return tok;
     }
+  }
+  if (reserva) {
+    await atualizarDadosConexao('muller', { token: reserva, idcliente, formas_pagamento: unicas, formapagamento: cfg.formapagamento });
+    await statusConexao('muller', 'erro', 'Sessão aberta, mas a loja não mostrou preço de Kinder/Nutella para esta conta. Confira se o cadastro está liberado para compra.');
+    return reserva;
   }
   await statusConexao('muller', 'erro', `Login aceito, mas nenhuma sessão liberou o catálogo. Campos recebidos: ${Object.keys(payload).slice(0, 25).join(', ')}`);
   throw new Error('Sessão Müller não liberou o catálogo');
@@ -189,7 +205,7 @@ export async function sincronizarMuller({ motivo = 'agendado' } = {}) {
     const con = await getConexao('muller');
     const cfg = { ...PADRAO, ...(con.dados || {}) };
     let token = con.dados?.token;
-    if (!token) token = await loginMuller();
+    if (!token || !ehSessaoCliente(token)) token = await loginMuller();
 
     const vistos = new Map();
     let reloginFeito = false;
