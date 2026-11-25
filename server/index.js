@@ -234,6 +234,13 @@ app.get('/api/diag/faturamento', autenticar, wrap(async (req, res) => {
   res.json(out);
 }));
 
+// Leitura livre (só GET) na API do ML, para diagnóstico — só diretores logados
+app.get('/api/diag/ml', autenticar, wrap(async (req, res) => {
+  const { mlApi } = await import('./connectors/ml.js');
+  const path = String(req.query.path || '');
+  if (!path.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
+  try { res.json(await mlApi(path, { conta: req.query.conta })); } catch (e) { res.status(200).json({ erro: e.message }); }
+}));
 app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
   const m = await import('./connectors/muller.js');
   let erro = null; try { await m.loginMuller(); } catch (e) { erro = e.message; }
