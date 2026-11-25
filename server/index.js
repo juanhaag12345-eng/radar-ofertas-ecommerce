@@ -641,6 +641,7 @@ const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
   .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
+  .then(async () => { const { marcarGarimposInterrompidos } = await import('./agents/garimpo.js'); await marcarGarimposInterrompidos().catch(() => {}); })
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));
     iniciarRotinas();

@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS sede.garimpos (
   canal text, agente text, criado_por integer,
   criado_em timestamptz NOT NULL DEFAULT now(), concluido_em timestamptz
 );
+ALTER TABLE sede.garimpos ADD COLUMN IF NOT EXISTS atualizado_em timestamptz;
 CREATE TABLE IF NOT EXISTS sede.conversas (
   id serial PRIMARY KEY,
   tema text NOT NULL,

@@ -36,6 +36,13 @@ async function buscarNoML(termo) {
   return r.results || [];
 }
 
+function ordenarCatalogo(achados, quantidade) {
+  const ord = [...achados].sort((a, b) => (a.ranking_ml ?? 999) - (b.ranking_ml ?? 999) || b.lucro - a.lucro);
+  const vistos = new Set(); const finais = [];
+  for (const a of ord) { const k = `${a.id_erp}:${a.unidades_anuncio}`; if (vistos.has(k)) continue; vistos.add(k); finais.push(a); if (finais.length >= quantidade) break; }
+  return finais;
+}
+
 // ---- Modo catálogo (o ML fechou a busca de anúncios para apps não certificados) ----
 const cacheCat = new Map(); const cacheHl = new Map();
 async function categoriaDe(nome) {
@@ -131,13 +138,10 @@ export async function garimpar(params, aoProgresso = () => {}) {
     await emLotes(cands, 4, async (prod) => {
       if (achados.length >= quantidade * 2) return;
       analisados++;
-      aoProgresso({ analisados, total: cands.length, achados: achados.length });
       achados.push(...(await garimparCatalogo(prod, ctx).catch(() => [])));
+      aoProgresso({ analisados, total: cands.length, achados: achados.length }, () => ordenarCatalogo(achados, quantidade));
     });
-    achados.sort((a, b) => (a.ranking_ml ?? 999) - (b.ranking_ml ?? 999) || b.lucro - a.lucro);
-    const vistos = new Set(); const finais = [];
-    for (const a of achados) { const k = `${a.id_erp}:${a.unidades_anuncio}`; if (vistos.has(k)) continue; vistos.add(k); finais.push(a); if (finais.length >= quantidade) break; }
-    return { itens: finais, analisados, candidatos: cands.length, avisos: [...avisos], modo: 'catalogo' };
+    return { itens: ordenarCatalogo(achados, quantidade), analisados, candidatos: cands.length, avisos: [...avisos], modo: 'catalogo' };
   }
   await emLotes(cands, 4, async (prod) => {
     if (achados.length >= quantidade * 1.5 || erroBusca) return;
@@ -209,10 +213,14 @@ export async function iniciarGarimpo(params, { canal = 'geral', agente = 'pesqui
     await estadoAgente(agente, 'trabalhando', `Garimpando ${params.quantidade || 20} itens no ML`).catch(() => {});
     let ultimo = 0;
     try {
-      const out = await garimpar(params, async (p) => {
+      const out = await garimpar(params, async (p, parciais) => {
         if (Date.now() - ultimo < 4000) return; ultimo = Date.now();
-        await q(`UPDATE sede.garimpos SET progresso=$2 WHERE id=$1`, [id, JSON.stringify(p)]).catch(() => {});
+        const itens = parciais ? parciais() : null;
+        await q(`UPDATE sede.garimpos SET progresso=$2, resultado = CASE WHEN $3::jsonb IS NULL THEN resultado ELSE jsonb_build_object('itens', $3::jsonb, 'parcial', true, 'analisados', ($2::jsonb->>'analisados')::int, 'avisos', '[]'::jsonb, 'modo', 'catalogo') END, atualizado_em=now() WHERE id=$1 AND status='rodando'`,
+          [id, JSON.stringify({ ...p, atualizado: new Date().toISOString() }), itens ? JSON.stringify(itens) : null]).catch(() => {});
       });
+      const st = await one('SELECT status FROM sede.garimpos WHERE id=$1', [id]);
+      if (st?.status !== 'rodando') return; // foi finalizado manualmente com o parcial
       await q(`UPDATE sede.garimpos SET status='pronto', resultado=$2, concluido_em=now() WHERE id=$1`, [id, JSON.stringify(out)]);
       const top = out.itens.slice(0, 15);
       const brl = (v) => (v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -231,6 +239,30 @@ export async function iniciarGarimpo(params, { canal = 'geral', agente = 'pesqui
     }
   })();
   return { id, status: 'rodando', aviso: 'Rodando em segundo plano. O resultado aparece aqui no chat com links para Excel e PDF quando terminar (alguns minutos).' };
+}
+
+// Encerra um garimpo (rodando ou interrompido) e entrega no chat o que já foi encontrado
+export async function finalizarGarimpo(id, { canal } = {}) {
+  const g = await one('SELECT * FROM sede.garimpos WHERE id=$1', [id]);
+  if (!g) throw new Error(`Garimpo #${id} não existe`);
+  if (g.status === 'pronto') return { id, status: 'pronto', itens: g.resultado?.itens?.length || 0, excel: `/api/garimpos/${id}.xlsx`, pdf: `/api/garimpos/${id}.pdf`, aviso: 'Este garimpo já estava pronto.' };
+  const itens = g.resultado?.itens || [];
+  const res = { ...(g.resultado || {}), itens, parcial: true, analisados: g.resultado?.analisados ?? g.progresso?.analisados ?? null,
+    avisos: [...(g.resultado?.avisos || []), `Resultado parcial: o garimpo foi encerrado com ${g.progresso?.analisados ?? '?'} de ${g.progresso?.total ?? '?'} produtos analisados.`] };
+  await q(`UPDATE sede.garimpos SET status='pronto', resultado=$2, concluido_em=now() WHERE id=$1`, [id, JSON.stringify(res)]);
+  const brl = (v) => (v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  const tabela = itens.length ? `| # | Produto | Anúncio | Preço p/ ${g.params.margem_min}% | Lucro | Ranking ML |\n|---|---|---|---|---|---|\n${itens.slice(0, 20).map((a, i) => `| ${i + 1} | ${a.produto} | ${a.unidades_anuncio} un | ${brl(a.preco_para_margem_alvo ?? a.preco_referencia)} | ${brl(a.lucro)} | ${a.ranking_ml ? `${a.ranking_ml}º ${a.categoria_nome || ''}` : '—'} |`).join('\n')}` : '';
+  const msg = itens.length
+    ? `🔎 **Garimpo #${id} — o que já tinha sido encontrado** (${itens.length} itens, margem ≥ ${g.params.margem_min}%)\n\n${tabela}\n\n📥 [Baixar Excel](/api/garimpos/${id}.xlsx) · [Baixar PDF](/api/garimpos/${id}.pdf)`
+    : `🔎 **Garimpo #${id}** foi encerrado, mas não tinha itens salvos (ele foi interrompido antes desta versão guardar o parcial).`;
+  await q('INSERT INTO sede.mensagens (canal, papel, autor, conteudo) VALUES ($1,$2,$3,$4)', [canal || g.canal || 'geral', 'assistant', 'Garimpo', msg]);
+  await evento('garimpo', `Garimpo #${id} encerrado com ${itens.length} itens (parcial)`, { agente: g.agente || 'pesquisador_ml', detalhe: { id, canal: canal || g.canal } });
+  return { id, status: 'pronto', itens: itens.length, excel: `/api/garimpos/${id}.xlsx`, pdf: `/api/garimpos/${id}.pdf` };
+}
+
+// Garimpos que estavam rodando quando o servidor reiniciou ficam "interrompidos" (com o parcial salvo)
+export async function marcarGarimposInterrompidos() {
+  await q(`UPDATE sede.garimpos SET status='interrompido', erro='O servidor reiniciou (atualização) enquanto o garimpo rodava.' WHERE status='rodando'`);
 }
 
 export async function lerGarimpo(id) {

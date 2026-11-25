@@ -74,7 +74,8 @@ export const DEFINICOES = {
   garimpar_anuncios: { description: 'GARIMPO: encontra N itens do catálogo Müller que dá para anunciar no Mercado Livre com a margem pedida e a demanda pedida. Para cada produto procura no ML os anúncios do mesmo produto (mesma gramatura/tamanho), pega o preço praticado, as vendas e as visitas, e simula a venda com tarifa e frete reais da API do ML e o custo real (preço negociado > custo do estoque/NF > preço do site Müller). Roda em segundo plano (alguns minutos) e entrega no chat uma tabela + links de Excel e PDF. Use quando pedirem "X itens com margem Y% e pelo menos Z vendas/visitas".', input_schema: S({ quantidade: { type: 'integer', description: 'quantos itens entregar (ex.: 50)' }, margem_min: { type: 'number', description: 'margem de lucro mínima em % (ex.: 15)' }, vendas_min: { type: 'integer', description: 'vendas mínimas do anúncio de referência no ML (ex.: 1000). 0 = sem filtro' }, visitas_min: { type: 'integer', description: 'visitas mínimas do anúncio no ML. 0 = sem filtro' }, termo: { type: 'string', description: 'opcional: só produtos com esse nome/marca (ex.: "Ferrero", "Nutella")' }, custo_max: { type: 'number', description: 'opcional: custo unitário máximo na Müller' } }, ['quantidade', 'margem_min']) },
   analisar_concorrencia_ml: { description: 'Analisa a concorrência dos NOSSOS anúncios ativos no ML (ou de um item_id): quem ganha a vitrine do catálogo e por quanto, que vantagens o vencedor tem (frete grátis, parcelamento sem juros = Premium, Full), nossas vantagens e as que faltam, preço para ganhar, preço sugerido e menor preço do ML, preços dos concorrentes, e simula lucro/margem com o nosso custo em cada combinação (Clássico x Premium, com/sem frete grátis, preço atual x preço para ganhar). Já devolve uma recomendação por anúncio.', input_schema: S({ item_id: { type: 'string', description: 'opcional: MLB… de um anúncio; sem isso analisa todos os ativos' }, margem_min: { type: 'number', description: 'margem mínima aceitável em % (padrão: a das Regras)' } }) },
   concorrentes_coletados: { description: 'Lê os concorrentes que a Diretoria coletou no navegador (favorito "📥 Sede: concorrentes" na página "Outras opções de compra" do ML): quantos vendedores, menor/mediano/maior preço, % com frete grátis, % Premium (parcelamento sem juros), % Full, % MercadoLíder, os 3 primeiros, e simula com o nosso custo Müller a margem em Clássico x Premium, com/sem frete grátis, empatando no menor preço e no mediano. Use para produtos que ainda NÃO anunciamos (ou para ver todos os vendedores).', input_schema: S({ termo: { type: 'string', description: 'parte do nome do produto' }, catalogo: { type: 'string', description: 'id MLB do produto de catálogo' }, margem_min: { type: 'number' }, limite: { type: 'integer' } }) },
-  resultado_garimpo: { description: 'Consulta um garimpo (status, progresso e itens encontrados). Use o id que garimpar_anuncios devolveu, ou sem id para o último.', input_schema: S({ id: { type: 'integer' } }) },
+  resultado_garimpo: { description: 'Consulta um garimpo pelo nº (ou o último): status (rodando/pronto/interrompido/erro), progresso e os itens JÁ ENCONTRADOS — inclusive enquanto ainda roda (resultado parcial). Use quando pedirem "como está o garimpo X" ou "me mostre o que já foi encontrado".', input_schema: S({ id: { type: 'integer' } }) },
+  finalizar_garimpo: { description: 'Encerra um garimpo que está rodando, travado ou interrompido e ENTREGA no chat o que já foi encontrado, com Excel e PDF. Use quando pedirem "gere só o que já achou", "use aquele mesmo garimpo", "pare e me mande o que tem". NÃO inicie um garimpo novo nesses casos.', input_schema: S({ id: { type: 'integer' } }, ['id']) },
   vendas_por_fase: { description: 'Vendas do ML e do Radar por fase do ciclo: atrasada (prazo de despacho vencido — prioridade máxima), pendente (aguardando envio, está no depósito), despachada (já entregue ao ML/coleta), em_transito, finalizada (entregue ao comprador), nao_entregue, cancelada. Use fase "transito" para despachada+em_transito. Traz contagem por fase e a lista.', input_schema: S({ fase: { type: 'string', description: 'atrasada | pendente | transito | despachada | em_transito | finalizada | nao_entregue | cancelada | todas' }, dias: { type: 'number', description: 'janela em dias (padrão 30)' }, busca: { type: 'string', description: 'número do pedido, comprador ou produto' } }) },
   estoque_atual: { description: 'Estoque físico do depósito: saldo em unidades, caixas/displays, custo médio, valor parado, vendidos 7 dias, dias de cobertura.', input_schema: S({}) },
   acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
@@ -83,7 +84,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -235,7 +236,16 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'resultado_garimpo': {
       const g = input.id ? await one('SELECT * FROM sede.garimpos WHERE id=$1', [input.id]) : await one('SELECT * FROM sede.garimpos ORDER BY id DESC LIMIT 1');
       if (!g) return { erro: 'Nenhum garimpo encontrado' };
-      return { id: g.id, status: g.status, params: g.params, progresso: g.progresso, erro: g.erro, total_itens: g.resultado?.itens?.length, itens: (g.resultado?.itens || []).slice(0, 60), avisos: g.resultado?.avisos, excel: `/api/garimpos/${g.id}.xlsx`, pdf: `/api/garimpos/${g.id}.pdf` };
+      const parado = g.status === 'rodando' && g.atualizado_em && Date.now() - new Date(g.atualizado_em).getTime() > 3 * 60000;
+      const status = parado ? 'travado' : g.status;
+      return { id: g.id, status, params: g.params, progresso: g.progresso, erro: g.erro, parcial: g.status !== 'pronto', total_itens: g.resultado?.itens?.length || 0,
+        itens: (g.resultado?.itens || []).slice(0, 60), avisos: g.resultado?.avisos,
+        excel: g.resultado?.itens?.length ? `/api/garimpos/${g.id}.xlsx` : null, pdf: g.resultado?.itens?.length ? `/api/garimpos/${g.id}.pdf` : null,
+        dica: status === 'pronto' ? null : 'Para entregar o que já foi encontrado (com Excel/PDF), use finalizar_garimpo com este id.' };
+    }
+    case 'finalizar_garimpo': {
+      const { finalizarGarimpo } = await import('./garimpo.js');
+      return finalizarGarimpo(input.id, { canal: ctx?.canal });
     }
     case 'vendas_por_fase': {
       const { vendasPorFase } = await import('../vendas.js');
