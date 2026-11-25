@@ -72,7 +72,7 @@ export async function analisarConcorrencia({ item_id, margem_min } = {}) {
       const precos = [...new Set([Number(it.price), Number(ptw?.price_to_win) || null, Number(sug?.suggested_price?.amount) || null].filter(Boolean))];
       for (const preco of precos) {
         for (const tipo of ['gold_special', 'gold_pro']) {
-          for (const fg of preco >= 79 ? [true] : [false, true]) {
+          for (const fg of preco >= 79 ? [true] : [false]) {
             cenarios.push({ ...(await cenario({ preco, tipo, freteGratis: fg, categoria: it.category_id, pacote, custo, cfg, freteAtual: fg && it.shipping?.free_shipping ? freteAtual : null })), referencia: preco === Number(it.price) ? 'preço atual' : preco === Number(ptw?.price_to_win) ? 'preço para ganhar a vitrine' : 'preço sugerido pelo ML' });
           }
         }
@@ -135,7 +135,7 @@ export async function concorrentesColetados({ termo, catalogo, margem_min, limit
       const dd = await mlApi(`/sites/MLB/domain_discovery/search?limit=1&q=${encodeURIComponent(c.titulo)}`).catch(() => []);
       const categoria = dd?.[0]?.category_id;
       const alvo = [...new Set([resumo.menor_preco, resumo.preco_mediano].filter(Boolean))];
-      for (const preco of alvo) for (const tipo of ['gold_special', 'gold_pro']) for (const fg of preco >= 79 ? [true] : [false, true]) {
+      for (const preco of alvo) for (const tipo of ['gold_special', 'gold_pro']) for (const fg of preco >= 79 ? [true] : [false]) {
         cenarios.push({ ...(await cenario({ preco, tipo, freteGratis: fg, categoria, pacote, custo, cfg })), referencia: preco === resumo.menor_preco ? 'empatar com o menor preço' : 'preço mediano dos concorrentes' });
       }
     }
@@ -146,5 +146,5 @@ export async function concorrentesColetados({ termo, catalogo, margem_min, limit
       cenarios, melhor_opcao: ok[0] || null, ofertas: (c.ofertas || []).slice(0, 25),
     });
   }
-  return { margem_minima: margemMin, produtos: out, como_coletar: 'Abra no ML a página do produto, clique em "Outras opções de compra" (ou em ver todos os vendedores) e clique no favorito "📥 Sede: concorrentes". A coleta aparece aqui na hora.' };
+  return { margem_minima: margemMin, aviso_frete: 'Abaixo de R$ 79 os cenários são SEM frete grátis (comprador paga o envio; você paga só a taxa por peso). Oferecer frete grátis abaixo de R$ 79 custa bem mais (ex.: pão a R$ 18,99 → R$ 14,45 de frete no simulador real do ML) e a API não informa esse valor — não recomende.', produtos: out, como_coletar: 'Abra no ML a página do produto, clique em "Outras opções de compra" (ou em ver todos os vendedores) e clique no favorito "📥 Sede: concorrentes". A coleta aparece aqui na hora.' };
 }
