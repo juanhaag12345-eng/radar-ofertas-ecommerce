@@ -476,57 +476,123 @@ setTimeout(()=>window.close(),6000)}catch(e){c.textContent='⚠️ Não consegui
 });
 
 // ---------------- Garimpo: listagem e exportação ----------------
+// Layout padrão do relatório de garimpo (mesmo modelo no Excel e no PDF)
+const n2 = (v) => (v == null || v === '' ? null : Number(v));
 const COLS_GARIMPO = [
-  ['#', 5, (a, i) => i + 1], ['Produto (Müller)', 38, (a) => a.produto], ['Cód. Müller', 11, (a) => a.id_erp], ['EAN', 15, (a) => a.ean],
-  ['Un. no anúncio', 9, (a) => a.unidades_anuncio], ['Custo unit.', 11, (a) => a.custo_unitario, 'R$'], ['Fonte do custo', 14, (a) => a.fonte_custo],
-  ['Preço ML (ref.)', 13, (a) => a.preco_referencia, 'R$'], ['Tarifa ML', 11, (a) => a.tarifa_ml, 'R$'], ['Frete', 10, (a) => a.frete, 'R$'],
-  ['Embalagem', 10, (a) => a.embalagem, 'R$'], ['Imposto', 10, (a) => a.imposto, 'R$'], ['Custo total', 12, (a) => a.custo_total, 'R$'],
-  ['Lucro', 11, (a) => a.lucro, 'R$'], ['Margem %', 9, (a) => a.margem_pct / 100, '%'], ['Preço p/ margem alvo', 14, (a) => a.preco_para_margem_alvo, 'R$'],
-  ['Ranking ML (mais vendidos)', 14, (a) => (a.ranking_ml ? `${a.ranking_ml}º ${a.categoria_nome || ''}`.trim() : '')], ['Vendas (anúncio ref.)', 12, (a) => a.vendas_anuncio_ref], ['Visitas (máx.)', 11, (a) => a.visitas_max], ['Concorrentes', 11, (a) => a.concorrentes],
-  ['Anúncio de referência', 45, (a) => a.anuncio_ref], ['Link', 40, (a) => a.link_ref],
+  { h: '#', w: 22, xl: 5, v: (a, i) => i + 1, al: 'center' },
+  { h: 'Produto (Müller)', w: 156, xl: 42, v: (a) => a.produto, al: 'left', bold: true },
+  { h: 'Cód. Müller', w: 44, xl: 11, v: (a) => a.id_erp, al: 'center' },
+  { h: 'EAN', w: 70, xl: 16, v: (a) => a.ean || '', al: 'center' },
+  { h: 'Un. cx', w: 30, xl: 7, v: (a) => a.un_caixa ?? '', al: 'center' },
+  { h: 'Un. anúncio', w: 34, xl: 9, v: (a) => a.unidades_anuncio, al: 'center' },
+  { h: 'Custo un. (R$)', w: 44, xl: 11, v: (a) => n2(a.custo_unitario), al: 'right', num: true },
+  { h: 'Custo anúncio (R$)', w: 46, xl: 12, v: (a) => n2(a.custo_total), al: 'right', num: true },
+  { h: 'Preço venda (R$)', w: 46, xl: 12, v: (a) => n2(a.preco_referencia ?? a.preco_para_margem_alvo), al: 'right', num: true },
+  { h: 'Tarifa ML (R$)', w: 40, xl: 11, v: (a) => n2(a.tarifa_ml), al: 'right', num: true },
+  { h: 'Frete (R$)', w: 38, xl: 10, v: (a) => n2(a.frete), al: 'right', num: true },
+  { h: 'Emb. (R$)', w: 34, xl: 9, v: (a) => n2(a.embalagem), al: 'right', num: true },
+  { h: 'Lucro (R$)', w: 40, xl: 11, v: (a) => n2(a.lucro), al: 'right', num: true },
+  { h: 'Margem', w: 38, xl: 9, v: (a) => (a.margem_pct == null ? null : a.margem_pct / 100), al: 'right', pct: true },
+  { h: 'Passa X%?', w: 36, xl: 9, v: (a, i, g) => (a.margem_pct >= Number(g.params.margem_min) - 0.05 ? 'Sim' : 'Não'), al: 'center', passa: true },
+  { h: 'Vend. catál.', w: 36, xl: 10, v: (a) => a.vendedores_catalogo ?? a.concorrentes ?? '', al: 'center' },
+  { h: 'Top 20', w: 30, xl: 8, v: (a) => (a.ranking_ml && a.ranking_ml <= 20 ? a.ranking_ml : ''), al: 'center' },
+  { h: 'Catálogo', w: 40, xl: 12, v: (a) => a.link_ref || '', al: 'center', link: true },
 ];
+const tituloGarimpo = (g) => `Garimpo #${g.id} — itens para aprovar — margem mínima ${g.params.margem_min}%${g.params.termo ? ` · ${g.params.termo}` : ''}`;
+const brPDF = (v, c) => (v == null || v === '' ? '' : c.pct ? `${(v * 100).toFixed(1).replace('.', ',')}%` : c.num ? Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v));
+
 app.get('/api/garimpos', autenticar, wrap(async (req, res) => {
   res.json(await many(`SELECT id, params, status, progresso, erro, criado_em, concluido_em, jsonb_array_length(coalesce(resultado->'itens','[]'::jsonb)) itens FROM sede.garimpos ORDER BY id DESC LIMIT 30`));
 }));
 app.get('/api/garimpos/:id.xlsx', autenticar, wrap(async (req, res) => {
   const g = await one('SELECT * FROM sede.garimpos WHERE id=$1', [req.params.id]);
-  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda rodando');
-  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(`Garimpo ${g.id}`);
-  ws.columns = COLS_GARIMPO.map(([h, w]) => ({ header: h, width: w }));
+  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda sem itens');
+  const cols = COLS_GARIMPO.map((c) => ({ ...c, h: c.passa ? `Passa ${g.params.margem_min}%?` : c.h }));
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(`Garimpo ${g.id}`, { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+  ws.mergeCells(1, 1, 1, cols.length);
+  ws.getCell(1, 1).value = tituloGarimpo(g); ws.getCell(1, 1).font = { bold: true, size: 13, color: { argb: 'FF1E2A45' } };
+  ws.addRow([]);
+  const head = ws.getRow(3); cols.forEach((c, i) => { const cell = head.getCell(i + 1); cell.value = c.h; cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E2A45' } }; cell.alignment = { vertical: 'middle', horizontal: c.al === 'left' ? 'left' : 'center', wrapText: true }; cell.border = { right: { style: 'thin', color: { argb: 'FF3B4A6B' } } }; });
+  head.height = 32;
   (g.resultado.itens || []).forEach((a, i) => {
-    const row = ws.addRow(COLS_GARIMPO.map(([, , f]) => f(a, i) ?? ''));
-    COLS_GARIMPO.forEach(([, , , fmt], c) => { const cell = row.getCell(c + 1); if (fmt === 'R$') cell.numFmt = '"R$" #,##0.00'; if (fmt === '%') cell.numFmt = '0.0%'; });
-    const link = row.getCell(COLS_GARIMPO.length); if (a.link_ref) link.value = { text: 'abrir anúncio', hyperlink: a.link_ref };
+    const row = ws.addRow(cols.map((c) => c.v(a, i, g) ?? ''));
+    cols.forEach((c, k) => {
+      const cell = row.getCell(k + 1);
+      cell.alignment = { vertical: 'middle', horizontal: c.al, wrapText: !!c.bold };
+      cell.font = { size: 10, bold: !!c.bold };
+      if (i % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F8' } };
+      cell.border = { bottom: { style: 'thin', color: { argb: 'FFDDE3EC' } } };
+      if (c.num) cell.numFmt = '#,##0.00';
+      if (c.pct) cell.numFmt = '0.0%';
+      if (c.passa) cell.font = { size: 10, bold: true, color: { argb: cell.value === 'Sim' ? 'FF15803D' : 'FFB91C1C' } };
+      if (c.link && a.link_ref) { cell.value = { text: 'Abrir', hyperlink: a.link_ref }; cell.font = { size: 10, color: { argb: 'FF2563EB' }, underline: true }; }
+    });
   });
-  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }; ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
-  ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: COLS_GARIMPO.length } };
+  cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.xl; });
+  ws.views = [{ state: 'frozen', ySplit: 3 }];
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: cols.length } };
   const info = wb.addWorksheet('Parâmetros');
-  info.addRows([['Garimpo', g.id], ['Gerado em', new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })], ['Quantidade pedida', g.params.quantidade], ['Margem mínima %', g.params.margem_min], ['Vendas mínimas', g.params.vendas_min || '—'], ['Visitas mínimas', g.params.visitas_min || '—'], ['Filtro', g.params.termo || '—'], ['Produtos analisados', g.resultado.analisados], [], ['Avisos'], ...(g.resultado.avisos || []).map((x) => [x])]);
-  info.getColumn(1).width = 22; info.getColumn(2).width = 60;
+  info.addRows([['Garimpo', g.id], ['Gerado em', new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })], ['Quantidade pedida', g.params.quantidade], ['Margem mínima %', g.params.margem_min], ['Vendas mínimas', g.params.vendas_min || '—'], ['Filtro', g.params.termo || '—'], ['Produtos analisados', g.resultado.analisados ?? '—'], [], ['Avisos'], ...(g.resultado.avisos || []).map((x) => [x])]);
+  info.getColumn(1).width = 22; info.getColumn(2).width = 80;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="garimpo-${g.id}.xlsx"`);
   await wb.xlsx.write(res); res.end();
 }));
 app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
   const g = await one('SELECT * FROM sede.garimpos WHERE id=$1', [req.params.id]);
-  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda rodando');
-  const brl = (v) => (v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda sem itens');
+  const cols = COLS_GARIMPO.map((c) => ({ ...c, h: c.passa ? `Passa ${g.params.margem_min}%?` : c.h }));
+  const W = cols.reduce((s, c) => s + c.w, 0);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="garimpo-${g.id}.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28 }); doc.pipe(res);
-  doc.font('Helvetica-Bold').fontSize(15).text(`Garimpo #${g.id} — itens para anunciar no Mercado Livre`);
-  doc.font('Helvetica').fontSize(9).fillColor('#555').text(`Margem mínima ${g.params.margem_min}%${g.params.vendas_min ? ` · mínimo ${g.params.vendas_min} vendas` : ''}${g.params.visitas_min ? ` · mínimo ${g.params.visitas_min} visitas` : ''}${g.params.termo ? ` · filtro: ${g.params.termo}` : ''} · ${(g.resultado.itens || []).length} itens · gerado em ${new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`);
-  doc.moveDown(0.6).fillColor('#000');
-  const cols = [['#', 20], ['Produto', 190], ['Un.', 28], ['Custo', 58], ['Preço', 60], ['Tarifa', 52], ['Frete', 48], ['Lucro', 55], ['Margem', 46], ['Ranking ML', 70], ['Vendas', 40], ['Conc.', 36]];
-  const linha = (vals, bold) => {
-    if (doc.y > 540) doc.addPage();
-    let x = 28; const y = doc.y; doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
-    vals.forEach((v, i) => { doc.text(String(v ?? '—'), x, y, { width: cols[i][1] - 4, ellipsis: true, lineBreak: false }); x += cols[i][1]; });
-    doc.moveDown(0.25); doc.x = 28;
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0, bufferPages: true }); doc.pipe(res);
+  const PW = 842; const PH = 595; const X0 = (PW - W) / 2; const TOPO = 34; const FUNDO = PH - 34;
+  const AZUL = '#1E2A45'; const ZEBRA = '#EEF2F8'; const LINHA = '#DDE3EC';
+  const cabecalho = () => {
+    let x = X0; const y = TOPO; const h = 30;
+    doc.rect(X0, y, W, h).fill(AZUL);
+    doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#FFFFFF');
+    for (const c of cols) { doc.text(c.h, x + 3, y + 5, { width: c.w - 6, height: h - 6, align: c.al === 'left' ? 'left' : 'left' }); x += c.w; }
+    doc.y = y + h;
   };
-  linha(cols.map((c) => c[0]), true);
-  (g.resultado.itens || []).forEach((a, i) => linha([i + 1, a.produto, a.unidades_anuncio, brl(a.custo_total), brl(a.preco_referencia ?? a.preco_para_margem_alvo), brl(a.tarifa_ml), brl(a.frete), brl(a.lucro), `${Number(a.margem_pct).toFixed(1)}%`, a.ranking_ml ? `${a.ranking_ml}º` : '—', a.vendas_anuncio_ref ?? '—', a.concorrentes]));
-  if ((g.resultado.avisos || []).length) { doc.moveDown(0.8); doc.font('Helvetica-Oblique').fontSize(8).fillColor('#7c2d12').text(`Avisos: ${g.resultado.avisos.join(' · ')}`, 28); }
+  let pagina = 1;
+  doc.font('Helvetica-Bold').fontSize(12).fillColor(AZUL).text(tituloGarimpo(g), X0, 12, { width: W });
+  cabecalho();
+  (g.resultado.itens || []).forEach((a, i) => {
+    const vals = cols.map((c) => brPDF(c.v(a, i, g), c));
+    doc.font('Helvetica-Bold').fontSize(7);
+    const hProd = doc.heightOfString(vals[1], { width: cols[1].w - 6 });
+    const h = Math.max(16, hProd + 7);
+    if (doc.y + h > FUNDO) { doc.addPage(); pagina++; cabecalho(); }
+    const y = doc.y;
+    if (i % 2 === 1) doc.rect(X0, y, W, h).fill(ZEBRA);
+    doc.moveTo(X0, y + h).lineTo(X0 + W, y + h).lineWidth(0.5).strokeColor(LINHA).stroke();
+    let x = X0;
+    cols.forEach((c, k) => {
+      const v = vals[k];
+      const ty = y + (h - 8) / 2 + (c.bold && hProd > 9 ? -(hProd - 8) / 2 : 0);
+      if (c.link && a.link_ref) {
+        doc.font('Helvetica').fontSize(7).fillColor('#2563EB').text('Abrir', x + 3, y + (h - 8) / 2, { width: c.w - 6, align: 'center', link: a.link_ref, underline: true });
+      } else {
+        doc.font(c.bold || c.passa ? 'Helvetica-Bold' : 'Helvetica').fontSize(7)
+          .fillColor(c.passa ? (v === 'Sim' ? '#15803D' : '#B91C1C') : '#111827')
+          .text(v, x + 3, ty, { width: c.w - 6, align: c.al, lineBreak: !!c.bold });
+      }
+      x += c.w;
+    });
+    doc.y = y + h;
+  });
+  if ((g.resultado.avisos || []).length) {
+    if (doc.y + 40 > FUNDO) { doc.addPage(); pagina++; }
+    doc.font('Helvetica-Oblique').fontSize(7).fillColor('#7C2D12').text(`Avisos: ${g.resultado.avisos.join(' · ')}`, X0, doc.y + 10, { width: W });
+  }
+  const total = doc.bufferedPageRange().count;
+  for (let p = 0; p < total; p++) {
+    doc.switchToPage(p);
+    doc.font('Helvetica').fontSize(7.5).fillColor('#6B7280');
+    doc.text(`${tituloGarimpo(g)} — gerado em ${new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, X0, PH - 22, { width: W - 80, lineBreak: false });
+    doc.text(`Página ${p + 1}`, X0 + W - 80, PH - 22, { width: 80, align: 'right', lineBreak: false });
+  }
   doc.end();
 }));
 

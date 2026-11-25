@@ -89,7 +89,7 @@ async function garimparCatalogo(prod, ctx) {
     const r = sim.no_preco_sugerido;
     if (!r || r.margem_pct < ctx.margemMin - 0.05) continue;
     out.push({
-      produto: prod.nome, id_erp: prod.id_erp, ean: prod.ean_unidade, unidades_anuncio: unidades,
+      produto: prod.nome, id_erp: prod.id_erp, ean: prod.ean_unidade, un_caixa: Number(prod.unidades_caixa) || null, unidades_anuncio: unidades,
       custo_unitario: sim.produto.custo_unitario, fonte_custo: sim.produto.fonte_custo,
       preco_referencia: null, tarifa_ml: r.tarifa, frete: r.frete, fonte_frete: r.fonte_frete, embalagem: r.embalagem, imposto: r.imposto,
       custo_total: r.custo_muller, lucro: r.lucro, margem_pct: r.margem_pct, preco_para_margem_alvo: r.preco,
@@ -184,7 +184,7 @@ export async function garimpar(params, aoProgresso = () => {}) {
       const r = sim.no_preco_informado;
       if (!r || r.margem_pct < margemMin) continue;
       achados.push({
-        produto: prod.nome, id_erp: prod.id_erp, ean: prod.ean_unidade, unidades_anuncio: unidades,
+        produto: prod.nome, id_erp: prod.id_erp, ean: prod.ean_unidade, un_caixa: Number(prod.unidades_caixa) || null, unidades_anuncio: unidades,
         custo_unitario: sim.produto.custo_unitario, fonte_custo: sim.produto.fonte_custo,
         preco_referencia: r.preco, tarifa_ml: r.tarifa, frete: r.frete, fonte_frete: r.fonte_frete, embalagem: r.embalagem, imposto: r.imposto,
         custo_total: r.custo_muller, lucro: r.lucro, margem_pct: r.margem_pct,
