@@ -98,7 +98,17 @@ export async function contaPrincipal() {
 export async function listarContas() {
   const rows = await many('SELECT ml_user_id, nickname, expires_at, updated_at FROM public.mercadolivre_credentials ORDER BY created_at').catch(() => []);
   const out = [];
-  for (const r of rows) out.push({ sellerId: r.ml_user_id, apelido: r.nickname, nickname: cacheNick.get(r.ml_user_id) || null, token_expira: r.expires_at });
+  for (const r of rows) {
+    let apelido = r.nickname;
+    if (!apelido) {
+      // conta sem apelido no Painel: usa o nome de usuário do ML
+      if (!cacheNick.has(r.ml_user_id)) {
+        try { const me = await mlApi('/users/me', { conta: String(r.ml_user_id) }); cacheNick.set(r.ml_user_id, me.nickname || null); } catch { cacheNick.set(r.ml_user_id, null); }
+      }
+      apelido = cacheNick.get(r.ml_user_id) || `Conta ${r.ml_user_id}`;
+    }
+    out.push({ sellerId: r.ml_user_id, apelido, nickname: cacheNick.get(r.ml_user_id) || null, token_expira: r.expires_at });
+  }
   return out;
 }
 
