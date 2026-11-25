@@ -233,6 +233,12 @@ app.get('/api/diag/faturamento', autenticar, wrap(async (req, res) => {
   res.json(out);
 }));
 
+app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
+  const m = await import('./connectors/muller.js');
+  let erro = null; try { await m.loginMuller(); } catch (e) { erro = e.message; }
+  res.json({ erro, diag: m.ultimoDiagLogin });
+}));
+
 // ---------------- Faturamento × meta ----------------
 app.get('/api/faturamento', autenticar, wrap(async (req, res) => {
   res.json({ ...(await faturamento({ periodo: req.query.periodo, de: req.query.de, ate: req.query.ate })), metas: await metasDefinidas() });

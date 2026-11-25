@@ -54,6 +54,7 @@ function procurar(obj, pred, depth = 0, out = []) {
 
 // Com sessão de cliente (token + idcliente) usa a lista do cliente — a mesma que o site mostra logado,
 // com o preço de TODOS os itens (a lista pública vem com Ferrero/Kinder/Nutella a R$ 0).
+export let ultimoDiagLogin = null;
 const ehSessaoCliente = (token) => String(token || '').replace(/-/g, '').length > 32;
 async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância na pesquisa' } = {}) {
   const cliente = ehSessaoCliente(token);
@@ -127,8 +128,10 @@ export async function loginMuller() {
 
   // Testa com Kinder/Nutella: a sessão boa é a que traz esses itens COM preço
   let reserva = null;
+  ultimoDiagLogin = { idcliente: !!idcliente, campos: Object.keys(payload).slice(0, 30), testes: [] };
   for (const tok of candidatos) {
     const t = await listar(cfg, tok, { sk: 'kinder' });
+    ultimoDiagLogin.testes.push({ tipo: ehSessaoCliente(tok) ? 'cliente' : 'publica', status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length, resposta: t.ok ? undefined : t.raw?.slice(0, 160) });
     if (!(t.ok && t.dados.length)) continue;
     if (!t.dados.some((p) => Number(p.preco) > 0)) { reserva = reserva || tok; continue; }
     {
