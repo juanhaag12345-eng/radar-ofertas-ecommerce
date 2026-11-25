@@ -129,6 +129,14 @@ CREATE TABLE IF NOT EXISTS sede.metas (
   definido_por integer REFERENCES sede.usuarios(id),
   atualizado_em timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS sede.concorrencia_coletas (
+  id serial PRIMARY KEY,
+  catalogo text, titulo text, url text,
+  ofertas jsonb NOT NULL,
+  coletado_por integer,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS concorrencia_catalogo_idx ON sede.concorrencia_coletas (catalogo, criado_em DESC);
 CREATE TABLE IF NOT EXISTS sede.garimpos (
   id serial PRIMARY KEY,
   params jsonb NOT NULL,

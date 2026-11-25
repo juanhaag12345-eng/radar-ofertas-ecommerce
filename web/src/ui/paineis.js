@@ -1,3 +1,4 @@
+import { bookmarkletColetor } from './coletor.js';
 import { api, brl, pct, esc, md, tempoRelativo, dataHora, hora, prazoTexto } from '../api.js';
 
 const TIPOS = {
@@ -260,6 +261,15 @@ export class Paineis {
         <p class="meta">Pedidos: ${esc(c.ml.detalhe || '—')}</p>
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
+      <section class="conexao"><header><b>📥 Coletor de concorrentes (favorito)</b></header>
+        <p class="meta">O ML não entrega pela API a lista de vendedores de um produto. Com este favorito, você manda para os agentes, num clique, todos os concorrentes que aparecem na página "Outras opções de compra": preço, se é Premium (sem juros), frete grátis, Full, prazo, vendedor e volume de vendas.</p>
+        <ol class="meta passos-coletor">
+          <li>No computador, mostre a barra de favoritos do Chrome (Ctrl+Shift+B).</li>
+          <li><b>Arraste</b> o botão abaixo até a barra de favoritos.</li>
+          <li>No ML, abra o produto → "Outras opções de compra" (ou a lista de vendedores) → clique no favorito.</li>
+          <li>Depois peça no chat: <i>"analise os concorrentes coletados"</i>.</li>
+        </ol>
+        <a class="btn laranja coletor" href="${esc(bookmarkletColetor())}" onclick="event.preventDefault(); alert('Arraste este botão para a barra de favoritos do Chrome (não é para clicar aqui).')">📥 Sede: concorrentes</a></section>
       <section class="conexao"><header><b>E-mail (Gmail)</b>${st(c.email)}</header>
         <p class="meta">A Sede lê os e-mails a cada 5 minutos: NF-e de fornecedor (XML) vira palete na doca para autorizar; e-mails fiscais e boletos vão para a Contabilidade.</p>
         <p>Caixas conectadas: ${(c.email.contas || []).map((x) => `<b>${esc(x.email)}</b>`).join(', ') || '<span class="neg">nenhuma</span>'}</p>

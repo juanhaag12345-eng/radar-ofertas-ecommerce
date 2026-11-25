@@ -436,3 +436,6 @@ body.gaveta-aberta #reuniao-vivo { display: none; }
 #meta-pop .contas-fat { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.06); }
 #meta-pop .contas-fat small { width: 100%; color: var(--sub); font-size: 11px; }
 .kpi-meta small u.outra { color: #a78bfa; }
+
+.passos-coletor { padding-left: 18px; margin: 6px 0 10px; line-height: 1.5; }
+a.btn.coletor { display: inline-block; cursor: grab; }

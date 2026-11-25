@@ -3,7 +3,7 @@
 // vantagens (frete grátis, parcelamento sem juros = Premium, Full…), preço sugerido pelo ML
 // e preços dos concorrentes. Simula a margem em cada combinação (Clássico/Premium,
 // preço atual/preço para ganhar) e recomenda a melhor para preço + exposição.
-import { many } from '../db.js';
+import { many, one } from '../db.js';
 import { getConfig } from '../core.js';
 import { mlApi, contaPrincipal, tarifaVenda, simularFreteML } from '../connectors/ml.js';
 import { custoEfetivo, unidadesDoTitulo } from '../estoque.js';
@@ -97,4 +97,54 @@ export async function analisarConcorrencia({ item_id, margem_min } = {}) {
     });
   }
   return { margem_minima: margemMin, itens: saida, observacao: 'O ML só entrega dados de concorrência (vencedor da vitrine, preço para ganhar, preços dos concorrentes) para anúncios da nossa conta. Para avaliar um produto novo, ele precisa estar anunciado (pode ser pausado).' };
+}
+
+// ---------------- Concorrentes coletados pelo navegador (favorito "📥 Sede") ----------------
+// O ML não entrega pela API a lista de vendedores de um produto; o Juan/Djow abre a página
+// "Outras opções de compra" do produto e clica no favorito, que manda as ofertas para a Sede.
+const mediana = (a) => { const v = a.filter((x) => x > 0).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+
+export function resumirOfertas(ofertas) {
+  const o = ofertas.filter((x) => x.preco > 0);
+  const pct = (f) => (o.length ? Math.round((o.filter(f).length / o.length) * 100) : 0);
+  const precos = o.map((x) => x.preco).sort((a, b) => a - b);
+  return {
+    concorrentes: o.length, menor_preco: precos[0] ?? null, preco_mediano: mediana(precos), maior_preco: precos[precos.length - 1] ?? null,
+    pct_frete_gratis: pct((x) => x.frete_gratis), pct_premium: pct((x) => x.premium), pct_full: pct((x) => x.full), pct_mercadolider: pct((x) => /L[ií]der/i.test(x.lider || '')),
+    top3: o.slice(0, 3).map((x) => ({ preco: x.preco, vendedor: x.vendedor, premium: x.premium, frete_gratis: x.frete_gratis, full: x.full, vendas_vendedor: x.vendas_vendedor })),
+  };
+}
+
+export async function concorrentesColetados({ termo, catalogo, margem_min, limite = 10 } = {}) {
+  const cfg = await getConfig();
+  const margemMin = Number(margem_min ?? cfg.margem_minima_pct);
+  const ps = []; let where = 'true';
+  if (catalogo) { ps.push(catalogo); where = `catalogo = $${ps.length}`; } else if (termo) { ps.push(`%${termo}%`); where = `titulo ILIKE $${ps.length}`; }
+  ps.push(Math.min(30, limite));
+  const coletas = await many(`SELECT DISTINCT ON (coalesce(catalogo, url)) * FROM sede.concorrencia_coletas WHERE ${where} ORDER BY coalesce(catalogo, url), criado_em DESC LIMIT $${ps.length}`, ps);
+  const out = [];
+  for (const c of coletas) {
+    const resumo = resumirOfertas(c.ofertas || []);
+    const prod = await produtoMullerDoTitulo(c.titulo);
+    const unidades = unidadesDoTitulo(c.titulo, { unidades_por_display: Number(prod?.unidades_caixa) || 1 }) || 1;
+    const ce = prod ? await custoEfetivo(prod) : null;
+    const custo = ce ? ce.custo * unidades : null;
+    const cenarios = [];
+    if (custo != null) {
+      const pacote = pacoteAnuncio(prod, unidades);
+      const dd = await mlApi(`/sites/MLB/domain_discovery/search?limit=1&q=${encodeURIComponent(c.titulo)}`).catch(() => []);
+      const categoria = dd?.[0]?.category_id;
+      const alvo = [...new Set([resumo.menor_preco, resumo.preco_mediano].filter(Boolean))];
+      for (const preco of alvo) for (const tipo of ['gold_special', 'gold_pro']) for (const fg of preco >= 79 ? [true] : [false, true]) {
+        cenarios.push({ ...(await cenario({ preco, tipo, freteGratis: fg, categoria, pacote, custo, cfg })), referencia: preco === resumo.menor_preco ? 'empatar com o menor preço' : 'preço mediano dos concorrentes' });
+      }
+    }
+    const ok = cenarios.filter((x) => x.margem_pct >= margemMin).sort((a, b) => a.preco - b.preco || b.lucro - a.lucro);
+    out.push({
+      titulo: c.titulo, catalogo: c.catalogo, url: c.url, coletado_em: c.criado_em, ...resumo,
+      produto_muller: prod ? { id_erp: prod.id_erp, nome: prod.nome } : null, unidades, custo_total: custo != null ? +custo.toFixed(2) : null, fonte_custo: ce?.fonte || null,
+      cenarios, melhor_opcao: ok[0] || null, ofertas: (c.ofertas || []).slice(0, 25),
+    });
+  }
+  return { margem_minima: margemMin, produtos: out, como_coletar: 'Abra no ML a página do produto, clique em "Outras opções de compra" (ou em ver todos os vendedores) e clique no favorito "📥 Sede: concorrentes". A coleta aparece aqui na hora.' };
 }

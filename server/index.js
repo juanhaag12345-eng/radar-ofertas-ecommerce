@@ -445,6 +445,36 @@ app.post('/api/simular/fracoes', autenticar, wrap(async (req, res) => {
 }));
 
 // Prova real: planilha para calibrar a confiança nos agentes (handoff, seção 5)
+// ---------------- Coletor de concorrentes (favorito no navegador) ----------------
+app.post('/api/coleta', autenticar, express.json({ limit: '2mb' }), wrap(async (req, res) => {
+  const b = req.body || {};
+  const ofertas = (Array.isArray(b.ofertas) ? b.ofertas : []).slice(0, 200).map((o) => ({
+    item_id: String(o.item_id || '').slice(0, 20) || null, preco: Number(o.preco) || null, premium: !!o.premium, frete_gratis: !!o.frete_gratis, full: !!o.full,
+    parcelas: String(o.parcelas || '').slice(0, 40), entrega: String(o.entrega || '').slice(0, 160), vendedor: String(o.vendedor || '').slice(0, 80),
+    lider: String(o.lider || '').slice(0, 40), vendas_vendedor: String(o.vendas_vendedor || '').slice(0, 30),
+  }));
+  if (!ofertas.length) return res.status(400).json({ erro: 'Nenhuma oferta encontrada nesta página. Abra "Outras opções de compra" do produto e tente de novo.' });
+  const r = await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, coletado_por) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+    [String(b.catalogo || '').slice(0, 30) || null, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 500), JSON.stringify(ofertas), req.usuario.id]);
+  const { resumirOfertas } = await import('./agents/concorrencia.js');
+  const resumo = resumirOfertas(ofertas);
+  await evento('concorrencia', `Concorrentes coletados: ${String(b.titulo || '').slice(0, 70)} — ${resumo.concorrentes} ofertas, menor R$ ${resumo.menor_preco}`, { agente: 'pesquisador_ml', detalhe: { id: r.id } });
+  res.json({ ok: true, id: r.id, ...resumo });
+}));
+app.get('/coleta', (req, res) => {
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sede · coleta</title>
+<body style="font-family:system-ui;background:#0f1218;color:#e5e7eb;display:grid;place-items:center;min-height:100vh;margin:0">
+<div id="c" style="max-width:420px;padding:24px;background:#161b24;border:1px solid #2a3240;border-radius:14px">Enviando para a Sede…</div>
+<script>
+(async()=>{const c=document.getElementById('c');try{const d=JSON.parse(decodeURIComponent(location.hash.slice(1)));history.replaceState(null,'','/coleta');
+const r=await fetch('/api/coleta',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(d)});
+const j=await r.json();if(r.status===401){c.innerHTML='Entre na Sede primeiro e depois clique no favorito de novo. <a style="color:#f97316" href="/">Abrir a Sede</a>';return}
+if(!r.ok){c.textContent='⚠️ '+(j.erro||'Erro');return}
+c.innerHTML='<b style="color:#86efac">✅ Salvo na Sede</b><p style="margin:10px 0 0">'+d.titulo+'</p><p>'+j.concorrentes+' concorrentes · menor R$ '+j.menor_preco+' · mediano R$ '+j.preco_mediano+'<br>Frete grátis: '+j.pct_frete_gratis+'% · Premium: '+j.pct_premium+'% · Full: '+j.pct_full+'%</p><p style="color:#9ca3af;font-size:13px">Peça no chat: "analise os concorrentes coletados".<br>Pode fechar esta aba.</p>';
+setTimeout(()=>window.close(),6000)}catch(e){c.textContent='⚠️ Não consegui ler os dados: '+e.message}})();
+</script></body></html>`);
+});
+
 // ---------------- Garimpo: listagem e exportação ----------------
 const COLS_GARIMPO = [
   ['#', 5, (a, i) => i + 1], ['Produto (Müller)', 38, (a) => a.produto], ['Cód. Müller', 11, (a) => a.id_erp], ['EAN', 15, (a) => a.ean],
