@@ -241,6 +241,14 @@ app.get('/api/diag/ml', autenticar, wrap(async (req, res) => {
   if (!path.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
   try { res.json(await mlApi(path, { conta: req.query.conta })); } catch (e) { res.status(200).json({ erro: e.message }); }
 }));
+app.get('/api/diag/web', autenticar, wrap(async (req, res) => {
+  const url = String(req.query.url || '');
+  if (!/^https:\/\/([a-z0-9-]+\.)*mercadoli(vre|bre)\.com(\.br)?\//.test(url)) return res.status(400).json({ erro: 'só páginas do Mercado Livre' });
+  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'pt-BR,pt;q=0.9', Accept: 'text/html' } });
+  const t = await r.text();
+  const vend = [...t.matchAll(/[+]?\s?(\d[\d.]*)\s?(mil\s)?vendidos/gi)].slice(0, 15).map((m) => m[0]);
+  res.json({ status: r.status, tamanho: t.length, titulo: (t.match(/<title>([^<]*)/) || [])[1], vendidos: vend, temPreloaded: t.includes('__PRELOADED_STATE__'), temJsonLd: t.includes('application/ld+json'), amostra: t.slice(0, 300) });
+}));
 app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
   const m = await import('./connectors/muller.js');
   let erro = null; try { await m.loginMuller(); } catch (e) { erro = e.message; }
