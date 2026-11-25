@@ -130,7 +130,8 @@ function irCamera(nome, alvoCustom) {
 
 // ---------------- Faturamento × meta (com filtro de período e meta definida pela Diretoria) ----------------
 const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['mes', 'Este mês'], ['mes_anterior', 'Mês passado'], ['30d', '30 dias'], ['ano', 'Este ano'], ['custom', 'Escolher datas']];
-const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: 'principal', de: null, ate: null, dados: null, em: 0 };
+const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: (() => { try { return localStorage.getItem('sede-contas-fat') || 'principal'; } catch { return 'principal'; } })(), de: null, ate: null, dados: null, em: 0 };
+function selecaoContas(principal, todas = []) { return fat.contas === 'principal' ? [principal, 'site'] : fat.contas === 'todas' ? todas : fat.contas.split(','); }
 async function carregarFat(forcar) {
   if (!forcar && fat.dados && Date.now() - fat.em < 60000) return;
   const qs = new URLSearchParams({ periodo: fat.periodo, contas: fat.contas, ...(fat.periodo === 'custom' && fat.de ? { de: fat.de, ate: fat.ate } : {}) });
@@ -166,7 +167,12 @@ function abrirMeta(reabrir) {
   pop.innerHTML = `
     <header><b>Faturamento × meta</b><button class="x">✕</button></header>
     <div class="periodos">${PERIODOS.map(([k, t]) => `<button class="chip ${fat.periodo === k ? 'ativo' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
-    <div class="contas-fat"><small>Contas</small>${[['principal', `${f.contas_lista?.principal || 'JD STORE'} + site (principal)`], ...((f.contas_lista?.ml || []).filter((c) => c !== (f.contas_lista?.principal || 'JD STORE')).map((c) => [c, c])), ['site', 'Só o site'], ['todas', 'Todas']].map(([k, t]) => `<button class="chip ${fat.contas === k ? 'ativo' : ''}" data-c="${esc(k)}">${esc(t)}</button>`).join('')}</div>
+    <div class="contas-fat"><small>Contas somadas no faturamento (toque para marcar/desmarcar)</small>${(() => {
+      const principal = f.contas_lista?.principal || 'JD STORE';
+      const todas = [...new Set([principal, ...(f.contas_lista?.ml || [])])];
+      const sel = selecaoContas(principal, [...todas, 'site']);
+      return `${todas.map((c) => `<button class="chip ${sel.includes(c) ? 'ativo' : ''}" data-c="${esc(c)}">${esc(c)}${c === principal ? ' ★' : ''}</button>`).join('')}<button class="chip ${sel.includes('site') ? 'ativo' : ''}" data-c="site">Site Radar</button><button class="chip mini-link" data-c="__principal">↺ só principal</button><button class="chip mini-link" data-c="__todas">todas</button>`;
+    })()}</div>
     <div class="datas ${fat.periodo === 'custom' ? '' : 'oculto'}"><label>De<input type="date" data-de value="${fat.de || f.de || ''}" max="${hoje}"></label><label>Até<input type="date" data-ate value="${fat.ate || f.ate || ''}" max="${hoje}"></label><button class="btn mini laranja" data-aplicar>Aplicar</button></div>
     <div class="resumo-meta">
       <div class="grande"><small>${esc(f.rotulo || '')} · ${f.de ? `${f.de.slice(8)}/${f.de.slice(5, 7)} a ${f.ate.slice(8)}/${f.ate.slice(5, 7)}` : ''}</small><b>${brl(f.realizado)}</b><em>${pct(f.pct)} da meta de ${brl(f.meta)}${f.meta_proporcional ? ' <i title="Proporcional aos dias do período">(proporcional)</i>' : ''}</em>
@@ -188,7 +194,20 @@ function abrirMeta(reabrir) {
     if (fat.periodo === 'custom') { pop.querySelector('.datas').classList.remove('oculto'); pop.querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('ativo', x === b)); return; }
     carregarFat(true);
   }; });
-  pop.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { fat.contas = b.dataset.c; carregarFat(true); }; });
+  pop.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => {
+    const principal = f.contas_lista?.principal || 'JD STORE';
+    const todas = [...new Set([principal, ...(f.contas_lista?.ml || []), 'site'])];
+    let sel = selecaoContas(principal, todas);
+    const c = b.dataset.c;
+    if (c === '__principal') sel = [principal, 'site'];
+    else if (c === '__todas') sel = todas;
+    else sel = sel.includes(c) ? sel.filter((x) => x !== c) : [...sel, c];
+    if (!sel.length) { app.toast('Deixe pelo menos uma conta marcada.', 'erro'); return; }
+    const ehPrincipal = sel.length === 2 && sel.includes(principal) && sel.includes('site');
+    fat.contas = ehPrincipal ? 'principal' : sel.join(',');
+    try { localStorage.setItem('sede-contas-fat', fat.contas); } catch { /* */ }
+    carregarFat(true);
+  }; });
   pop.querySelector('[data-aplicar]').onclick = () => {
     const de = pop.querySelector('[data-de]').value; const ate = pop.querySelector('[data-ate]').value;
     if (!de || !ate || de > ate) { app.toast('Escolha as duas datas (início antes do fim).', 'erro'); return; }

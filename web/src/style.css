@@ -439,3 +439,5 @@ body.gaveta-aberta #reuniao-vivo { display: none; }
 
 .passos-coletor { padding-left: 18px; margin: 6px 0 10px; line-height: 1.5; }
 a.btn.coletor { display: inline-block; cursor: grab; }
+
+#meta-pop .chip.mini-link { background: none; border-style: dashed; font-size: 11.5px; }

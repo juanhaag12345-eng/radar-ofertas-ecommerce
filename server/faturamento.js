@@ -61,7 +61,13 @@ export async function filtroContas(contas = 'principal', inicio = 1) {
   if (contas === 'todas') return { sql: 'true', params: [], rotulo: 'Todas as contas' };
   if (contas === 'site') return { sql: "canal = 'radar'", params: [], rotulo: 'Site Radar Ofertas' };
   if (!contas || contas === 'principal') return { sql: `(canal <> 'ml' OR conta = $${inicio})`, params: [principal], rotulo: `${principal} + site` };
-  return { sql: `(canal = 'ml' AND conta = $${inicio})`, params: [contas], rotulo: contas };
+  // seleção livre: lista separada por vírgula de contas do ML e/ou "site"
+  const lista = String(contas).split(',').map((x) => x.trim()).filter(Boolean);
+  const site = lista.includes('site'); const ml = lista.filter((x) => x !== 'site');
+  const partes = []; const params = [];
+  if (site) partes.push("canal = 'radar'");
+  if (ml.length) { params.push(ml); partes.push(`(canal = 'ml' AND conta = ANY($${inicio}))`); }
+  return { sql: partes.length ? `(${partes.join(' OR ')})` : 'false', params, rotulo: [...ml, ...(site ? ['site'] : [])].join(' + ') || 'nenhuma conta' };
 }
 
 export async function contasDisponiveis() {
