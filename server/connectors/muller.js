@@ -56,7 +56,7 @@ function procurar(obj, pred, depth = 0, out = []) {
 // com o preço de TODOS os itens (a lista pública vem com Ferrero/Kinder/Nutella a R$ 0).
 export let ultimoDiagLogin = null;
 const ehSessaoCliente = (token) => String(token || '').replace(/-/g, '').length > 32;
-async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância na pesquisa' } = {}) {
+async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância na pesquisa', jwt = cfg.jwt } = {}) {
   const cliente = ehSessaoCliente(token);
   const url = new URL(cliente ? `${API}/v1/app/${token}/listaprodutosf/${cfg.idfornecedor}` : `${API}/v2/app/${token}/listaprodutos/${cfg.idlista}`);
   const params = {
@@ -65,7 +65,8 @@ async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância 
     ignorepolicy: 'false', limit: '20', produtoprincipal: '', combo: 'false', categoriasrestricao: '', tiporestricao: '',
   };
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: headers(cfg.idfornecedor) });
+  const h = headers(cfg.idfornecedor); if (jwt) h.Authorization = `Bearer ${jwt}`;
+  const res = await fetch(url, { headers: h });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* */ }
@@ -128,14 +129,18 @@ export async function loginMuller() {
 
   // Testa com Kinder/Nutella: a sessão boa é a que traz esses itens COM preço
   let reserva = null;
-  ultimoDiagLogin = { idcliente: !!idcliente, campos: Object.keys(payload).slice(0, 30), testes: [] };
-  for (const tok of candidatos) {
-    const t = await listar(cfg, tok, { sk: 'kinder' });
-    ultimoDiagLogin.testes.push({ tipo: ehSessaoCliente(tok) ? 'cliente' : 'publica', status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length, resposta: t.ok ? undefined : t.raw?.slice(0, 160) });
+  const jwt = typeof payload.jwttoken === 'string' ? payload.jwttoken : null;
+  ultimoDiagLogin = { idcliente: !!idcliente, jwt: !!jwt, cadastro_aprovado: payload.cadastro_aprovado, fornecedor_logado: payload.fornecedor_logado, usuario_vinculado_logado: payload.usuario_vinculado_logado, vinculados: Array.isArray(payload.usuarios_vinculados) ? payload.usuarios_vinculados.length : null, testes: [] };
+  const tentativas = [];
+  for (const tok of candidatos) { if (jwt) tentativas.push([tok, jwt]); tentativas.push([tok, null]); }
+  for (const [tok, jw] of tentativas) {
+    const t = await listar(cfg, tok, { sk: 'kinder', jwt: jw });
+    ultimoDiagLogin.testes.push({ tipo: ehSessaoCliente(tok) ? 'cliente' : 'publica', jwt: !!jw, status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length });
     if (!(t.ok && t.dados.length)) continue;
     if (!t.dados.some((p) => Number(p.preco) > 0)) { reserva = reserva || tok; continue; }
     {
-      await atualizarDadosConexao('muller', { token: tok, idcliente, formas_pagamento: unicas, formapagamento: cfg.formapagamento });
+      cfg.jwt = jw;
+      await atualizarDadosConexao('muller', { token: tok, jwt: jw, idcliente, formas_pagamento: unicas, formapagamento: cfg.formapagamento });
       await statusConexao('muller', 'conectado', `Sessão ativa como ${payload.nome || d.login}.`);
       return tok;
     }
