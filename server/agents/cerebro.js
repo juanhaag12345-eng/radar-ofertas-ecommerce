@@ -70,7 +70,7 @@ async function loopFerramentas({ chave, usuario, mensagens, modelo, maxPassos = 
     for (const u of usos) {
       onPasso?.(u.name, u.input);
       let out;
-      try { out = await executarFerramenta(u.name, u.input || {}, { agente: chave === 'central' ? null : chave, usuarioId: usuario?.id }); }
+      try { out = await executarFerramenta(u.name, u.input || {}, { agente: chave === 'central' ? null : chave, usuarioId: usuario?.id, canal: chave === 'central' ? 'geral' : chave }); }
       catch (e) { out = { erro: e.message }; }
       let s = JSON.stringify(out);
       if (s.length > 18000) s = s.slice(0, 18000) + '…(cortado)';

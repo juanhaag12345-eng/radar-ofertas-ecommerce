@@ -582,6 +582,7 @@ function conectarStream() {
     app.coreo?.evento(ev);
     if (['venda_ml', 'venda_radar'].includes(ev.tipo)) app.toast(`📦 ${ev.titulo}`);
     if (ev.tipo === 'proposta' && app.estado.usuario.papel === 'diretor') app.toast(`📄 ${ev.titulo}`);
+    if (ev.tipo === 'garimpo') { app.toast(`🔎 ${ev.titulo}`); if (app.paineis?.aba === 'chat') app.paineis.renderChat(); }
     clearTimeout(pendente); pendente = setTimeout(() => app.recarregar().then(() => { if (ev.tipo.startsWith('muller')) estantes(); }), 1500);
   };
   es.onerror = () => { es.close(); setTimeout(conectarStream, 5000); };

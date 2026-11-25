@@ -129,6 +129,14 @@ CREATE TABLE IF NOT EXISTS sede.metas (
   definido_por integer REFERENCES sede.usuarios(id),
   atualizado_em timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS sede.garimpos (
+  id serial PRIMARY KEY,
+  params jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'rodando',   -- rodando | pronto | erro
+  progresso jsonb, resultado jsonb, erro text,
+  canal text, agente text, criado_por integer,
+  criado_em timestamptz NOT NULL DEFAULT now(), concluido_em timestamptz
+);
 CREATE TABLE IF NOT EXISTS sede.conversas (
   id serial PRIMARY KEY,
   tema text NOT NULL,

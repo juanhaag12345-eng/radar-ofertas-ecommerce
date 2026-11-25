@@ -5,7 +5,7 @@
 import { pool, q, one, many } from '../db.js';
 import { evento, estadoAgente, statusConexao, getConfig, sleep } from '../core.js';
 
-const API = 'https://api.mercadolibre.com';
+const API = process.env.ML_API_BASE || 'https://api.mercadolibre.com';
 const BUFFER_MS = 5 * 60 * 1000;
 const cacheNick = new Map(); // mlUserId -> nickname real do ML
 

@@ -31,7 +31,7 @@ export function pacoteAnuncio(prod, unidades) {
   return { peso_g: Math.round(pesoG), peso_cubico_g: Math.round(pesoCubicoG), altura_cm: +dims[0].toFixed(1), largura_cm: +dims[1].toFixed(1), comprimento_cm: +dims[2].toFixed(1) };
 }
 
-export async function simularVendaML({ id_erp, unidades = 1, preco, categoria, tipo, logistica, titulo } = {}) {
+export async function simularVendaML({ id_erp, unidades = 1, preco, categoria, tipo, logistica, titulo, margem_alvo } = {}) {
   const cfg = await getConfig();
   const prod = await produtoMuller(id_erp);
   if (!prod) throw new Error(`Produto Müller ${id_erp} não encontrado no catálogo sincronizado`);
@@ -71,7 +71,7 @@ export async function simularVendaML({ id_erp, unidades = 1, preco, categoria, t
     const r = await calcular(sugerido);
     const custosVariaveisPct = r.tarifa / r.preco + cfg.imposto_pct / 100;
     const fixos = r.frete + r.embalagem + custo;
-    const alvo = fixos / (1 - custosVariaveisPct - cfg.margem_minima_pct / 100);
+    const alvo = fixos / (1 - custosVariaveisPct - (margem_alvo ?? cfg.margem_minima_pct) / 100);
     if (Math.abs(alvo - sugerido) < 0.05) break;
     sugerido = alvo;
   }

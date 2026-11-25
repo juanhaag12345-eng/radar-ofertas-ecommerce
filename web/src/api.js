@@ -41,7 +41,8 @@ export function md(texto) {
   const linhas = esc(texto || '').split('\n');
   let html = ''; let lista = false; let tabela = [];
   const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
-    .replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/api\/)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[^"'>])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   const fecharTabela = () => {
     if (!tabela.length) return;
     const rows = tabela.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r));

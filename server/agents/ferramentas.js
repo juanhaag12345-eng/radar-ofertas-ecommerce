@@ -71,6 +71,8 @@ export const DEFINICOES = {
   registrar_analise_nf: { description: 'Contabilidade: grava a análise da NF (impostos, quando e quanto se paga, riscos e o que fazer). Aparece para a Diretoria na hora de autorizar a entrada.', input_schema: S({ id: { type: 'integer' }, analise: { type: 'string', description: 'markdown curto e objetivo' } }, ['id', 'analise']) },
   apuracao_fiscal: { description: 'Faturamento do mês e do ano (ML + Radar) contra o limite do MEI, % usado, projeção para o fim do ano, compras por NF no mês e duplicatas a vencer.', input_schema: S({}) },
   registrar_preco_negociado: { description: 'Registra um preço negociado com a Müller pelo WhatsApp (vale mais que o preço do site em todas as contas). Use quando Juan/Djow contarem um preço fechado.', input_schema: S({ id_erp: { type: 'string', description: 'código Müller, se souber (use buscar_produtos_muller)' }, descricao: { type: 'string' }, preco_unitario: { type: 'number', description: 'R$ por UNIDADE' }, validade: { type: 'string', description: 'AAAA-MM-DD (opcional)' }, observacao: { type: 'string' } }, ['descricao', 'preco_unitario']) },
+  garimpar_anuncios: { description: 'GARIMPO: encontra N itens do catálogo Müller que dá para anunciar no Mercado Livre com a margem pedida e a demanda pedida. Para cada produto procura no ML os anúncios do mesmo produto (mesma gramatura/tamanho), pega o preço praticado, as vendas e as visitas, e simula a venda com tarifa e frete reais da API do ML e o custo real (preço negociado > custo do estoque/NF > preço do site Müller). Roda em segundo plano (alguns minutos) e entrega no chat uma tabela + links de Excel e PDF. Use quando pedirem "X itens com margem Y% e pelo menos Z vendas/visitas".', input_schema: S({ quantidade: { type: 'integer', description: 'quantos itens entregar (ex.: 50)' }, margem_min: { type: 'number', description: 'margem de lucro mínima em % (ex.: 15)' }, vendas_min: { type: 'integer', description: 'vendas mínimas do anúncio de referência no ML (ex.: 1000). 0 = sem filtro' }, visitas_min: { type: 'integer', description: 'visitas mínimas do anúncio no ML. 0 = sem filtro' }, termo: { type: 'string', description: 'opcional: só produtos com esse nome/marca (ex.: "Ferrero", "Nutella")' }, custo_max: { type: 'number', description: 'opcional: custo unitário máximo na Müller' } }, ['quantidade', 'margem_min']) },
+  resultado_garimpo: { description: 'Consulta um garimpo (status, progresso e itens encontrados). Use o id que garimpar_anuncios devolveu, ou sem id para o último.', input_schema: S({ id: { type: 'integer' } }) },
   vendas_por_fase: { description: 'Vendas do ML e do Radar por fase do ciclo: atrasada (prazo de despacho vencido — prioridade máxima), pendente (aguardando envio, está no depósito), despachada (já entregue ao ML/coleta), em_transito, finalizada (entregue ao comprador), nao_entregue, cancelada. Use fase "transito" para despachada+em_transito. Traz contagem por fase e a lista.', input_schema: S({ fase: { type: 'string', description: 'atrasada | pendente | transito | despachada | em_transito | finalizada | nao_entregue | cancelada | todas' }, dias: { type: 'number', description: 'janela em dias (padrão 30)' }, busca: { type: 'string', description: 'número do pedido, comprador ou produto' } }) },
   estoque_atual: { description: 'Estoque físico do depósito: saldo em unidades, caixas/displays, custo médio, valor parado, vendidos 7 dias, dias de cobertura.', input_schema: S({}) },
   acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
@@ -79,7 +81,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -214,6 +216,16 @@ export async function executarFerramenta(nome, input, ctx) {
         [input.id_erp || null, input.descricao, input.preco_unitario, input.validade || null, input.observacao || null, ctx.usuarioId ? `usuário ${ctx.usuarioId}` : ctx.agente]);
       await evento('preco_negociado', `Preço negociado registrado: ${input.descricao} a R$ ${Number(input.preco_unitario).toFixed(2)}/un`, { agente: ctx.agente || 'analista_muller' });
       return { ok: true };
+    }
+    case 'garimpar_anuncios': {
+      const { iniciarGarimpo } = await import('./garimpo.js');
+      const params = { quantidade: input.quantidade || 20, margem_min: input.margem_min ?? cfg.margem_minima_pct, vendas_min: input.vendas_min || 0, visitas_min: input.visitas_min || 0, termo: input.termo || null, custo_max: input.custo_max || null };
+      return iniciarGarimpo(params, { canal: ctx?.canal || 'geral', agente: ctx?.agente || 'pesquisador_ml', usuarioId: ctx?.usuarioId });
+    }
+    case 'resultado_garimpo': {
+      const g = input.id ? await one('SELECT * FROM sede.garimpos WHERE id=$1', [input.id]) : await one('SELECT * FROM sede.garimpos ORDER BY id DESC LIMIT 1');
+      if (!g) return { erro: 'Nenhum garimpo encontrado' };
+      return { id: g.id, status: g.status, params: g.params, progresso: g.progresso, erro: g.erro, total_itens: g.resultado?.itens?.length, itens: (g.resultado?.itens || []).slice(0, 60), avisos: g.resultado?.avisos, excel: `/api/garimpos/${g.id}.xlsx`, pdf: `/api/garimpos/${g.id}.pdf` };
     }
     case 'vendas_por_fase': {
       const { vendasPorFase } = await import('../vendas.js');

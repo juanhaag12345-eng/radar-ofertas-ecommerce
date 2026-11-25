@@ -9,6 +9,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
+import PDFDocument from 'pdfkit';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -241,14 +242,6 @@ app.get('/api/diag/ml', autenticar, wrap(async (req, res) => {
   if (!path.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
   try { res.json(await mlApi(path, { conta: req.query.conta })); } catch (e) { res.status(200).json({ erro: e.message }); }
 }));
-app.get('/api/diag/web', autenticar, wrap(async (req, res) => {
-  const url = String(req.query.url || '');
-  if (!/^https:\/\/([a-z0-9-]+\.)*mercadoli(vre|bre)\.com(\.br)?\//.test(url)) return res.status(400).json({ erro: 'só páginas do Mercado Livre' });
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'pt-BR,pt;q=0.9', Accept: 'text/html' } });
-  const t = await r.text();
-  const vend = [...t.matchAll(/[+]?\s?(\d[\d.]*)\s?(mil\s)?vendidos/gi)].slice(0, 15).map((m) => m[0]);
-  res.json({ status: r.status, tamanho: t.length, titulo: (t.match(/<title>([^<]*)/) || [])[1], vendidos: vend, temPreloaded: t.includes('__PRELOADED_STATE__'), temJsonLd: t.includes('application/ld+json'), amostra: t.slice(0, 300) });
-}));
 app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
   const m = await import('./connectors/muller.js');
   let erro = null; try { await m.loginMuller(); } catch (e) { erro = e.message; }
@@ -452,6 +445,61 @@ app.post('/api/simular/fracoes', autenticar, wrap(async (req, res) => {
 }));
 
 // Prova real: planilha para calibrar a confiança nos agentes (handoff, seção 5)
+// ---------------- Garimpo: listagem e exportação ----------------
+const COLS_GARIMPO = [
+  ['#', 5, (a, i) => i + 1], ['Produto (Müller)', 38, (a) => a.produto], ['Cód. Müller', 11, (a) => a.id_erp], ['EAN', 15, (a) => a.ean],
+  ['Un. no anúncio', 9, (a) => a.unidades_anuncio], ['Custo unit.', 11, (a) => a.custo_unitario, 'R$'], ['Fonte do custo', 14, (a) => a.fonte_custo],
+  ['Preço ML (ref.)', 13, (a) => a.preco_referencia, 'R$'], ['Tarifa ML', 11, (a) => a.tarifa_ml, 'R$'], ['Frete', 10, (a) => a.frete, 'R$'],
+  ['Embalagem', 10, (a) => a.embalagem, 'R$'], ['Imposto', 10, (a) => a.imposto, 'R$'], ['Custo total', 12, (a) => a.custo_total, 'R$'],
+  ['Lucro', 11, (a) => a.lucro, 'R$'], ['Margem %', 9, (a) => a.margem_pct / 100, '%'], ['Preço p/ margem alvo', 14, (a) => a.preco_para_margem_alvo, 'R$'],
+  ['Vendas (anúncio ref.)', 12, (a) => a.vendas_anuncio_ref], ['Visitas (máx.)', 11, (a) => a.visitas_max], ['Concorrentes', 11, (a) => a.concorrentes],
+  ['Anúncio de referência', 45, (a) => a.anuncio_ref], ['Link', 40, (a) => a.link_ref],
+];
+app.get('/api/garimpos', autenticar, wrap(async (req, res) => {
+  res.json(await many(`SELECT id, params, status, progresso, erro, criado_em, concluido_em, jsonb_array_length(coalesce(resultado->'itens','[]'::jsonb)) itens FROM sede.garimpos ORDER BY id DESC LIMIT 30`));
+}));
+app.get('/api/garimpos/:id.xlsx', autenticar, wrap(async (req, res) => {
+  const g = await one('SELECT * FROM sede.garimpos WHERE id=$1', [req.params.id]);
+  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda rodando');
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(`Garimpo ${g.id}`);
+  ws.columns = COLS_GARIMPO.map(([h, w]) => ({ header: h, width: w }));
+  (g.resultado.itens || []).forEach((a, i) => {
+    const row = ws.addRow(COLS_GARIMPO.map(([, , f]) => f(a, i) ?? ''));
+    COLS_GARIMPO.forEach(([, , , fmt], c) => { const cell = row.getCell(c + 1); if (fmt === 'R$') cell.numFmt = '"R$" #,##0.00'; if (fmt === '%') cell.numFmt = '0.0%'; });
+    const link = row.getCell(COLS_GARIMPO.length); if (a.link_ref) link.value = { text: 'abrir anúncio', hyperlink: a.link_ref };
+  });
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }; ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
+  ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: COLS_GARIMPO.length } };
+  const info = wb.addWorksheet('Parâmetros');
+  info.addRows([['Garimpo', g.id], ['Gerado em', new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })], ['Quantidade pedida', g.params.quantidade], ['Margem mínima %', g.params.margem_min], ['Vendas mínimas', g.params.vendas_min || '—'], ['Visitas mínimas', g.params.visitas_min || '—'], ['Filtro', g.params.termo || '—'], ['Produtos analisados', g.resultado.analisados], [], ['Avisos'], ...(g.resultado.avisos || []).map((x) => [x])]);
+  info.getColumn(1).width = 22; info.getColumn(2).width = 60;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="garimpo-${g.id}.xlsx"`);
+  await wb.xlsx.write(res); res.end();
+}));
+app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
+  const g = await one('SELECT * FROM sede.garimpos WHERE id=$1', [req.params.id]);
+  if (!g?.resultado) return res.status(404).send('Garimpo não encontrado ou ainda rodando');
+  const brl = (v) => (v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="garimpo-${g.id}.pdf"`);
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28 }); doc.pipe(res);
+  doc.font('Helvetica-Bold').fontSize(15).text(`Garimpo #${g.id} — itens para anunciar no Mercado Livre`);
+  doc.font('Helvetica').fontSize(9).fillColor('#555').text(`Margem mínima ${g.params.margem_min}%${g.params.vendas_min ? ` · mínimo ${g.params.vendas_min} vendas` : ''}${g.params.visitas_min ? ` · mínimo ${g.params.visitas_min} visitas` : ''}${g.params.termo ? ` · filtro: ${g.params.termo}` : ''} · ${(g.resultado.itens || []).length} itens · gerado em ${new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`);
+  doc.moveDown(0.6).fillColor('#000');
+  const cols = [['#', 20], ['Produto', 190], ['Un.', 28], ['Custo', 58], ['Preço ML', 60], ['Tarifa', 52], ['Frete', 48], ['Lucro', 55], ['Margem', 46], ['Vendas', 46], ['Visitas', 46], ['Conc.', 36]];
+  const linha = (vals, bold) => {
+    if (doc.y > 540) doc.addPage();
+    let x = 28; const y = doc.y; doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
+    vals.forEach((v, i) => { doc.text(String(v ?? '—'), x, y, { width: cols[i][1] - 4, ellipsis: true, lineBreak: false }); x += cols[i][1]; });
+    doc.moveDown(0.25); doc.x = 28;
+  };
+  linha(cols.map((c) => c[0]), true);
+  (g.resultado.itens || []).forEach((a, i) => linha([i + 1, a.produto, a.unidades_anuncio, brl(a.custo_total), brl(a.preco_referencia), brl(a.tarifa_ml), brl(a.frete), brl(a.lucro), `${Number(a.margem_pct).toFixed(1)}%`, a.vendas_anuncio_ref ?? '—', a.visitas_max ?? '—', a.concorrentes]));
+  if ((g.resultado.avisos || []).length) { doc.moveDown(0.8); doc.font('Helvetica-Oblique').fontSize(8).fillColor('#7c2d12').text(`Avisos: ${g.resultado.avisos.join(' · ')}`, 28); }
+  doc.end();
+}));
+
 app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   const dias = Number(req.query.dias) || 30;
