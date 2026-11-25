@@ -55,12 +55,15 @@ function procurar(obj, pred, depth = 0, out = []) {
 // Com sessão de cliente (token + idcliente) usa a lista do cliente — a mesma que o site mostra logado,
 // com o preço de TODOS os itens (a lista pública vem com Ferrero/Kinder/Nutella a R$ 0).
 export let ultimoDiagLogin = null;
-const ehSessaoCliente = (token) => String(token || '').replace(/-/g, '').length > 32;
+// O site monta o "userToken" do cliente como: token da sessão + chave fixa do app (no código público do site) + idcliente.
+// Sem isso a loja devolve os itens Ferrero (Kinder, Nutella, Rocher) com preço zero.
+const CHAVE_SITE = process.env.MULLER_CHAVE_SITE || 'cc64548c0cbad6cf58d4d3bbd433142b';
+const ehSessaoCliente = (token) => String(token || '').length >= 100;
+const tokenCliente = (token, idcliente, chave = CHAVE_SITE) => `${token}${chave}${idcliente}`;
 async function listar(cfg, token, { sk = '', page = 0, ordenacao = 'Relevância na pesquisa', jwt = cfg.jwt } = {}) {
-  const cliente = ehSessaoCliente(token);
-  const url = new URL(cliente ? `${API}/v1/app/${token}/listaprodutosf/${cfg.idfornecedor}` : `${API}/v2/app/${token}/listaprodutos/${cfg.idlista}`);
+  const url = new URL(`${API}/v2/app/${token}/listaprodutos/${cfg.idlista}`);
   const params = {
-    ...(cliente ? {} : { fornec: cfg.idfornecedor }), sk, page: String(page), formapagamento: cfg.formapagamento,
+    fornec: cfg.idfornecedor, sk, page: String(page), formapagamento: cfg.formapagamento,
     ordenacao, canalVenda: 'WEB', tipoentrega: 'DELIVERY', tagsPesquisa: '', agrupadores: '',
     ignorepolicy: 'false', limit: '20', produtoprincipal: '', combo: 'false', categoriasrestricao: '', tiporestricao: '',
   };
@@ -113,11 +116,9 @@ export async function loginMuller() {
   const ordem = new Set();
   // Sessão do usuário vinculado (é a que o site usa): token + idcliente do vínculo
   const uvl = payload.usuario_vinculado_logado || {};
-  if (typeof uvl.token === 'string') {
-    if (uvl.idcliente) ordem.add(uvl.token + uvl.idcliente);
-    if (idcliente && idcliente !== uvl.idcliente) ordem.add(uvl.token + idcliente);
-  }
-  if (idcliente) { ordem.add(base + idcliente); for (const c of candidatos) ordem.add(c + idcliente); }
+  const idc = uvl.idcliente || idcliente;
+  if (typeof uvl.token === 'string' && idc) ordem.add(tokenCliente(uvl.token, idc));
+  if (idc) { for (const c of candidatos) ordem.add(tokenCliente(c, idc)); ordem.add(tokenCliente(base, idc)); }
   for (const c of candidatos) ordem.add(c);
   ordem.add(base);
   candidatos.clear(); for (const c of ordem) candidatos.add(c);
@@ -141,7 +142,7 @@ export async function loginMuller() {
   for (const tok of candidatos) { if (jwt) tentativas.push([tok, jwt]); tentativas.push([tok, null]); }
   for (const [tok, jw] of tentativas) {
     const t = await listar(cfg, tok, { sk: 'kinder', jwt: jw });
-    ultimoDiagLogin.testes.push({ tipo: tok.startsWith(uvl.token || '§') ? 'vinculado' : ehSessaoCliente(tok) ? 'cliente' : 'publica', jwt: !!jw, status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length });
+    ultimoDiagLogin.testes.push({ tipo: ehSessaoCliente(tok) ? (tok.startsWith(uvl.token || '§') ? 'cliente_vinculado' : 'cliente') : 'publica', jwt: !!jw, status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length });
     if (!(t.ok && t.dados.length)) continue;
     if (!t.dados.some((p) => Number(p.preco) > 0)) { reserva = reserva || tok; continue; }
     {
