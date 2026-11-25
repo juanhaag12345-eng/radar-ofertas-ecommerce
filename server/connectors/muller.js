@@ -111,6 +111,12 @@ export async function loginMuller() {
   }
   const idcliente = payload.idcliente || data.idcliente || procurar(data, (o) => typeof o.idcliente === 'string')[0]?.idcliente;
   const ordem = new Set();
+  // Sessão do usuário vinculado (é a que o site usa): token + idcliente do vínculo
+  const uvl = payload.usuario_vinculado_logado || {};
+  if (typeof uvl.token === 'string') {
+    if (uvl.idcliente) ordem.add(uvl.token + uvl.idcliente);
+    if (idcliente && idcliente !== uvl.idcliente) ordem.add(uvl.token + idcliente);
+  }
   if (idcliente) { ordem.add(base + idcliente); for (const c of candidatos) ordem.add(c + idcliente); }
   for (const c of candidatos) ordem.add(c);
   ordem.add(base);
@@ -129,13 +135,13 @@ export async function loginMuller() {
 
   // Testa com Kinder/Nutella: a sessão boa é a que traz esses itens COM preço
   let reserva = null;
-  const jwt = typeof payload.jwttoken === 'string' ? payload.jwttoken : null;
-  ultimoDiagLogin = { idcliente: !!idcliente, jwt: !!jwt, cadastro_aprovado: payload.cadastro_aprovado, fornecedor_logado: payload.fornecedor_logado, usuario_vinculado_logado: payload.usuario_vinculado_logado, vinculados: Array.isArray(payload.usuarios_vinculados) ? payload.usuarios_vinculados.length : null, testes: [] };
+  const jwt = typeof payload.jwttoken === 'string' ? payload.jwttoken : (typeof uvl.jwttoken === 'string' ? uvl.jwttoken : null);
+  ultimoDiagLogin = { idcliente: !!idcliente, jwt: !!jwt, cadastro_aprovado: payload.cadastro_aprovado, fornecedor_logado: payload.fornecedor_logado, vinculo_mesmo_cliente: uvl.idcliente ? uvl.idcliente === idcliente : null, vinculados: Array.isArray(payload.usuarios_vinculados) ? payload.usuarios_vinculados.length : null, testes: [] };
   const tentativas = [];
   for (const tok of candidatos) { if (jwt) tentativas.push([tok, jwt]); tentativas.push([tok, null]); }
   for (const [tok, jw] of tentativas) {
     const t = await listar(cfg, tok, { sk: 'kinder', jwt: jw });
-    ultimoDiagLogin.testes.push({ tipo: ehSessaoCliente(tok) ? 'cliente' : 'publica', jwt: !!jw, status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length });
+    ultimoDiagLogin.testes.push({ tipo: tok.startsWith(uvl.token || '§') ? 'vinculado' : ehSessaoCliente(tok) ? 'cliente' : 'publica', jwt: !!jw, status: t.status, itens: t.dados.length, com_preco: t.dados.filter((p) => Number(p.preco) > 0).length });
     if (!(t.ok && t.dados.length)) continue;
     if (!t.dados.some((p) => Number(p.preco) > 0)) { reserva = reserva || tok; continue; }
     {
