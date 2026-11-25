@@ -82,7 +82,7 @@ export const CONFIG_PADRAO = {
   intervalo_pedidos_min: 2,
   intervalo_agentes_horas: 6,
   agentes_autonomos: true,
-  modelo_chat: 'claude-sonnet-5-5',
+  modelo_chat: 'claude-opus-5-5',
   modelo_autonomo: 'claude-haiku-5-5',
   conversas_ativas: true,
   intervalo_conversas_min: 60,

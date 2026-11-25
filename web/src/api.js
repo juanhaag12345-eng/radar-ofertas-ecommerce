@@ -40,7 +40,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export function md(texto) {
   const linhas = esc(texto || '').split('\n');
   let html = ''; let lista = false; let tabela = [];
-  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>')
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(\/api\/[^`\s]+\.(?:pdf|xlsx))`/g, (m, u) => `<a href="${u}" target="_blank" rel="noopener">${u.endsWith('.pdf') ? '📄 Abrir PDF' : '📊 Baixar Excel'}</a>`).replace(/`(.+?)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/api\/)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/(^|[^"'>])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   const fecharTabela = () => {

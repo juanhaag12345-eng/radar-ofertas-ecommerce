@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { documentoPDF, documentoXLSX } from './documentos.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -544,7 +545,7 @@ app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
   const cols = COLS_GARIMPO.map((c) => ({ ...c, h: c.passa ? `Passa ${g.params.margem_min}%?` : c.h }));
   const W = cols.reduce((s, c) => s + c.w, 0);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="garimpo-${g.id}.pdf"`);
+  res.setHeader('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename="garimpo-${g.id}.pdf"`);
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0, bufferPages: true }); doc.pipe(res);
   const PW = 842; const PH = 595; const X0 = (PW - W) / 2; const TOPO = 34; const FUNDO = PH - 34;
   const AZUL = '#1E2A45'; const ZEBRA = '#EEF2F8'; const LINHA = '#DDE3EC';
@@ -594,6 +595,24 @@ app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
     doc.text(`Página ${p + 1}`, X0 + W - 80, PH - 22, { width: 80, align: 'right', lineBreak: false });
   }
   doc.end();
+}));
+
+// ---------------- Documentos gerados pelos agentes (PDF/Excel sob demanda) ----------------
+app.get('/api/documentos/:id.pdf', autenticar, wrap(async (req, res) => {
+  const r = await one('SELECT * FROM sede.documentos WHERE id=$1', [req.params.id]);
+  if (!r) return res.status(404).send('Documento não encontrado');
+  const nome = `${r.titulo.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'documento'}-${r.id}`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename="${nome}.pdf"`);
+  documentoPDF(res, r.dados, { id: r.id, criadoEm: r.criado_em });
+}));
+app.get('/api/documentos/:id.xlsx', autenticar, wrap(async (req, res) => {
+  const r = await one('SELECT * FROM sede.documentos WHERE id=$1', [req.params.id]);
+  if (!r) return res.status(404).send('Documento não encontrado');
+  const nome = `${r.titulo.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'documento'}-${r.id}`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${nome}.xlsx"`);
+  await documentoXLSX(res, r.dados);
 }));
 
 app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {

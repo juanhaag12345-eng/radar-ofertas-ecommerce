@@ -63,6 +63,16 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  gerar_documento: {
+    description: 'Gera NA HORA um PDF (A4) e um Excel no padrão visual da Diretoria (cabeçalho azul-marinho, linhas zebradas, links clicáveis "Abrir", página numerada) a partir de QUALQUER tabela que você montar: lista de itens, comparação, relatório, resumo de vendas, concorrentes, plano de compras etc. Use SEMPRE que pedirem "me manda em PDF/Excel/planilha", "com os links", "num arquivo", ou quando uma lista ficar grande demais para o chat. Para garimpos prefira os links prontos /api/garimpos/N.pdf (já trazem a coluna Catálogo com link) — use gerar_documento quando pedirem colunas, filtros ou formatos diferentes do padrão do garimpo. Retorna os links; entregue-os ao usuário exatamente como no campo entregar_assim.',
+    input_schema: S({
+      titulo: { type: 'string' }, subtitulo: { type: 'string', description: 'linha opcional abaixo do título (filtros, período, fonte)' },
+      colunas: { type: 'array', description: 'colunas na ordem; tipo: texto | numero | moeda (R$) | pct (12.5 = 12,5%) | link (URL vira "Abrir" clicável) | simnao (Sim verde / Não vermelho)', items: { type: 'object', properties: { titulo: { type: 'string' }, tipo: { type: 'string', enum: ['texto', 'numero', 'moeda', 'pct', 'link', 'simnao'] } }, required: ['titulo'] } },
+      linhas: { type: 'array', description: 'uma lista por linha, valores na mesma ordem das colunas (números sem "R$"; links com https://)', items: { type: 'array', items: {} } },
+      observacoes: { type: 'array', items: { type: 'string' }, description: 'notas no fim do documento (premissas, avisos)' },
+      orientacao: { type: 'string', enum: ['paisagem', 'retrato'] },
+    }, ['titulo', 'colunas', 'linhas']),
+  },
   escrever_relatorio: { description: 'Publica um relatório para Juan e Djow (markdown curto e objetivo, com números).', input_schema: S({ titulo: { type: 'string' }, conteudo: { type: 'string' } }, ['titulo', 'conteudo']) },
   registrar_aprendizado: { description: 'Guarda um ensinamento dado por Juan ou Djow para usar sempre daqui pra frente.', input_schema: S({ texto: { type: 'string' }, agente: { type: 'string', description: 'chave do agente ou "todos"' } }, ['texto']) },
   resumo_operacao: { description: 'Resumo: vendas aguardando envio, propostas, catálogo Müller, conexões, meta do mês.', input_schema: S({}) },
@@ -84,7 +94,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -183,8 +193,14 @@ export async function executarFerramenta(nome, input, ctx) {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
     }
+    case 'gerar_documento': {
+      const { salvarDocumento } = await import('../documentos.js');
+      const r = await salvarDocumento(input, { agente: ctx.agente, usuarioId: ctx.usuarioId });
+      await evento('documento', `Documento gerado: ${input.titulo}`, { agente: ctx.agente, detalhe: { id: r.id } });
+      return r;
+    }
     case 'escrever_relatorio': {
-      const r = await one('INSERT INTO sede.relatorios (agente, titulo, conteudo) VALUES ($1,$2,$3) RETURNING id', [ctx.agente, input.titulo, input.conteudo]);
+      const r = await one('INSERT INTO sede.relatorios (agente, titulo, conteudo) VALUES ($1,$2,$3) RETURNING id', [ctx.agente || 'central', input.titulo, input.conteudo]);
       await evento('relatorio', `Relatório: ${input.titulo}`, { agente: ctx.agente, detalhe: { id: r.id } });
       return { ok: true, id: r.id };
     }
@@ -241,6 +257,7 @@ export async function executarFerramenta(nome, input, ctx) {
       return { id: g.id, status, params: g.params, progresso: g.progresso, erro: g.erro, parcial: g.status !== 'pronto', total_itens: g.resultado?.itens?.length || 0,
         itens: (g.resultado?.itens || []).slice(0, 60), avisos: g.resultado?.avisos,
         excel: g.resultado?.itens?.length ? `/api/garimpos/${g.id}.xlsx` : null, pdf: g.resultado?.itens?.length ? `/api/garimpos/${g.id}.pdf` : null,
+        entregar_assim: g.resultado?.itens?.length ? `[📄 Abrir PDF](/api/garimpos/${g.id}.pdf) · [📊 Baixar Excel](/api/garimpos/${g.id}.xlsx)` : null, conteudo_dos_arquivos: 'PDF e Excel gerados na hora no layout padrão, com a coluna Catálogo trazendo o link (Abrir) de cada item.',
         dica: status === 'pronto' ? null : 'Para entregar o que já foi encontrado (com Excel/PDF), use finalizar_garimpo com este id.' };
     }
     case 'finalizar_garimpo': {

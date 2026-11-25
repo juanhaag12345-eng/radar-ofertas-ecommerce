@@ -137,6 +137,15 @@ CREATE TABLE IF NOT EXISTS sede.concorrencia_coletas (
   criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS concorrencia_catalogo_idx ON sede.concorrencia_coletas (catalogo, criado_em DESC);
+CREATE TABLE IF NOT EXISTS sede.documentos (
+  id serial PRIMARY KEY,
+  titulo text NOT NULL,
+  dados jsonb NOT NULL,
+  agente text,
+  usuario_id int,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS sede.garimpos (
   id serial PRIMARY KEY,
   params jsonb NOT NULL,
@@ -285,5 +294,8 @@ CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
 
 export async function migrate() {
   await pool.query(MIGRATION);
+  // Chat da Central passa a usar o modelo mais capaz (uma vez; depois vale o que a Diretoria escolher em Configurações)
+  await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('upgrade_modelo_chat_v1', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
+    UPDATE sede.config SET valor = '"claude-opus-5-5"'::jsonb, atualizado_em = now() WHERE chave = 'modelo_chat' AND EXISTS (SELECT 1 FROM f)`);
   console.log('[db] schema sede pronto');
 }

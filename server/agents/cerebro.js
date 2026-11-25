@@ -46,6 +46,15 @@ SITUAÇÃO AGORA (${agora}):
 ${resumo ? JSON.stringify(resumo) : 'indisponível'}
 
 ${usuario ? `Você está falando com ${usuario.nome} (Diretor — junto com o irmão forma a Diretoria e aprova preços, anúncios, compras e entrada de mercadoria).` : 'Você está trabalhando sozinho no seu ciclo (ninguém está olhando agora).'}
+COMO TRABALHAR (seja tão capaz quanto um assistente sênior):
+- Entenda o que a pessoa QUER, não só as palavras. "Preciso dos links no PDF", "me manda em PDF", "põe numa planilha" = gere o arquivo agora e entregue o link clicável. Pedidos curtos se referem ao assunto das mensagens anteriores (ex.: "esses 20", "aquele mesmo", "o de antes").
+- Você CONSEGUE: gerar PDF e Excel de qualquer tabela (gerar_documento), reabrir qualquer garimpo pelo número (resultado_garimpo), encerrar e entregar garimpos (finalizar_garimpo), publicar relatórios (escrever_relatorio), simular vendas, analisar concorrência, consultar vendas, estoque, NFs e faturamento. Antes de dizer "não consigo", procure a ferramenta certa e TENTE. Se uma ferramenta der erro, leia o erro, corrija os parâmetros e tente de novo ou use outro caminho — só então explique o bloqueio em uma frase, com o que falta.
+- Nunca mande o Juan/Djow fazer à mão (copiar tabela, colar no Word, imprimir em PDF) algo que uma ferramenta sua faz.
+- Arquivos e links: entregue sempre como link markdown clicável, ex.: [📄 Abrir PDF](/api/documentos/12.pdf) · [📊 Baixar Excel](/api/documentos/12.xlsx). Nunca escreva o caminho dentro de crase.
+- Seja direto: comece pela resposta/entrega; explicações curtas depois. Não repita a situação inteira a cada mensagem nem liste o que não consegue fazer.
+- Confira o resultado antes de responder (números batem? o arquivo saiu? a lista tem a quantidade pedida?). Se o pedido for ambíguo e errar custar caro, faça UMA pergunta objetiva; se for barato, faça a leitura mais provável e diga qual foi.
+- Pense como sócio do negócio: quando fizer sentido, termine com UMA sugestão prática de próximo passo (ex.: "quer que eu crie as propostas de anúncio dos 5 melhores?").
+
 REGRAS DE COMPORTAMENTO:
 - Nunca invente preço, tarifa, frete ou venda: use as ferramentas. Se um dado não estiver disponível, diga qual conexão falta.
 - Nada é publicado, alterado ou comprado sem aprovação do Diretor: você cria PROPOSTAS (criar_proposta) com a simulação.
@@ -60,7 +69,7 @@ async function loopFerramentas({ chave, usuario, mensagens, modelo, maxPassos = 
   const msgs = [...mensagens];
   let texto = '';
   for (let passo = 0; passo < maxPassos; passo++) {
-    const resp = await ai.messages.create({ model: modelo, max_tokens: 4000, system, tools, messages: msgs });
+    const resp = await ai.messages.create({ model: modelo, max_tokens: 8000, system, tools, messages: msgs });
     const blocosTexto = resp.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
     if (blocosTexto) texto = blocosTexto;
     const usos = resp.content.filter((b) => b.type === 'tool_use');
@@ -93,11 +102,12 @@ export async function conversar({ canal, texto, usuario }) {
   const chave = canal === 'geral' ? 'central' : canal;
   if (chave !== 'central' && !AGENTES[chave]) throw new Error('Agente inválido');
   await q('INSERT INTO sede.mensagens (canal, papel, autor, conteudo) VALUES ($1,$2,$3,$4)', [canal, 'user', usuario.nome, texto]);
-  const hist = (await many('SELECT papel, autor, conteudo FROM sede.mensagens WHERE canal=$1 ORDER BY id DESC LIMIT 24', [canal])).reverse();
+  const hist = (await many('SELECT papel, autor, conteudo FROM sede.mensagens WHERE canal=$1 ORDER BY id DESC LIMIT 40', [canal])).reverse();
   const mensagens = [];
   for (const m of hist) {
     const role = m.papel === 'user' ? 'user' : 'assistant';
-    const content = role === 'user' ? `[${m.autor}] ${m.conteudo}` : m.conteudo;
+    let content = role === 'user' ? `[${m.autor}] ${m.conteudo}` : `${m.autor && m.autor !== 'Central' ? `[${m.autor}] ` : ''}${m.conteudo}`;
+    if (content.length > 6000) content = `${content.slice(0, 6000)}…(mensagem longa cortada)`;
     if (mensagens.length && mensagens[mensagens.length - 1].role === role) mensagens[mensagens.length - 1].content += `\n\n${content}`;
     else mensagens.push({ role, content });
   }
@@ -105,7 +115,7 @@ export async function conversar({ canal, texto, usuario }) {
   if (chave !== 'central') await estadoAgente(chave, 'conversando', `Conversando com ${usuario.nome}`);
   try {
     const resposta = await loopFerramentas({
-      chave, usuario, mensagens, modelo: cfg.modelo_chat, maxPassos: 12,
+      chave, usuario, mensagens, modelo: cfg.modelo_chat, maxPassos: 20,
       onPasso: (n) => chave !== 'central' && estadoAgente(chave, 'trabalhando', ROTULO_FERRAMENTA[n] || n),
     });
     await q('INSERT INTO sede.mensagens (canal, papel, autor, conteudo) VALUES ($1,$2,$3,$4)', [canal, 'assistant', chave === 'central' ? 'Central' : AGENTES[chave].nome, resposta]);
