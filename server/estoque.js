@@ -165,8 +165,10 @@ export async function entradaPorNf(nfId) {
     const un = String(it.unidade || '').toUpperCase();
     let prod = produtos.find((p) => (it.ean && p.ean === it.ean) || (muller && p.id_erp_muller === muller.id_erp)) || produtoDoTitulo(it.descricao, produtos);
     let porEmbalagem = 1;
-    if (/^(DP|DISP)/.test(un)) porEmbalagem = prod?.unidades_por_display || unidadesDoTitulo(it.descricao, {}, null) || 1;
-    else if (/^(CX|CXA|FD|FDO|PCT|PC)/.test(un)) porEmbalagem = muller?.unidades_caixa || prod?.unidades_por_caixa || unidadesDoTitulo(it.descricao, {}, null) || 1;
+    const noCodigo = Number((un.match(/^(?:CX|CXA|DP|DISP|FD|FDO|PCT|PC|PT)\D*(\d{1,4})$/) || [])[1]) || null; // ex.: CX120 = caixa com 120 un
+    if (noCodigo && noCodigo > 1) porEmbalagem = noCodigo;
+    else if (/^(DP|DISP)/.test(un)) porEmbalagem = prod?.unidades_por_display || unidadesDoTitulo(it.descricao, {}, null) || 1;
+    else if (/^(CX|CXA|FD|FDO|PCT|PC)/.test(un)) porEmbalagem = prod?.unidades_por_caixa || muller?.unidades_caixa || unidadesDoTitulo(it.descricao, {}, null) || 1;
     const unidades = Math.round(Number(it.quantidade) * porEmbalagem);
     if (!unidades) continue;
     if (!prod) {
@@ -219,4 +221,31 @@ export async function custoEfetivo(prod) {
   const est = produtos.find((p) => p.saldo > 0 && ((prod.id_erp && p.id_erp_muller === String(prod.id_erp)) || (prod.ean_unidade && p.ean === prod.ean_unidade))) || (produtos.filter((p) => p.saldo > 0).find((p) => produtoDoTitulo(prod.nome, [p])));
   if (est?.custo_unit) return { custo: Number(est.custo_unit), fonte: `custo real do estoque (${est.nome}, ${est.saldo} un)`, site: Number(prod.preco_unitario) };
   return { custo: Number(prod.preco_unitario), fonte: 'preço do site Müller', site: Number(prod.preco_unitario) };
+}
+
+
+// Correção única: NFs lançadas antes da regra "CX120 = 120 un" entraram com a caixa contada como 30 un.
+export async function corrigirEntradasNfCaixa() {
+  const ja = await one(`SELECT 1 FROM sede.config WHERE chave='fix_nf_cx_unidades_v1'`);
+  if (ja) return;
+  const movs = await many(`SELECT * FROM sede.estoque_movimentos WHERE tipo='entrada_nf' ORDER BY criado_em`);
+  for (const m of movs) {
+    const mm = String(m.descricao || '').match(/: ([\d.,]+) (?:CX|CXA|DP|DISP|FD|PCT)\D*(\d{1,4}) de /i);
+    if (!mm) continue;
+    const qtd = Number(mm[1].replace(',', '.')); const por = Number(mm[2]);
+    const certo = Math.round(qtd * por);
+    if (!certo || certo === Number(m.quantidade)) continue;
+    const valorTotal = Number(m.custo_unit || 0) * Number(m.quantidade);
+    const custoCerto = valorTotal > 0 ? valorTotal / certo : null;
+    await q('UPDATE sede.estoque_movimentos SET quantidade=$2, custo_unit=$3, descricao=descricao || $4 WHERE id=$1', [m.id, certo, custoCerto, ` [corrigido: ${certo} un]`]);
+    // custo médio: saldo antes da NF (ao custo antigo do produto) + NF ao custo certo
+    const prod = await one('SELECT * FROM sede.estoque_produtos WHERE id=$1', [m.produto_id]);
+    const antes = await one(`SELECT coalesce(sum(quantidade),0)::numeric s FROM sede.estoque_movimentos WHERE produto_id=$1 AND criado_em < $2`, [m.produto_id, m.criado_em]);
+    const custoAntes = Number((await one(`SELECT custo_unit FROM sede.estoque_movimentos WHERE produto_id=$1 AND tipo='inicial' LIMIT 1`, [m.produto_id]))?.custo_unit) || 5.42;
+    const a = Math.max(0, Number(antes.s));
+    const novo = custoCerto ? ((a * custoAntes) + certo * custoCerto) / (a + certo) : Number(prod.custo_unit);
+    await q('UPDATE sede.estoque_produtos SET custo_unit=$2 WHERE id=$1', [m.produto_id, novo.toFixed(4)]);
+    await evento('estoque_ajuste', `Correção da NF: ${m.descricao.split(':')[0]} — ${prod.nome} passa de ${m.quantidade} para ${certo} un (custo ${custoCerto?.toFixed(2)}/un)`, { agente: 'deposito' });
+  }
+  await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_nf_cx_unidades_v1', 'true') ON CONFLICT (chave) DO NOTHING`);
 }

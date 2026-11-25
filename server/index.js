@@ -16,7 +16,7 @@ import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } f
 import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
 import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
-import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque } from './estoque.js';
+import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa } from './estoque.js';
 import { simularVendaML, compararFracoes } from './calc/simulacao.js';
 import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
@@ -610,6 +610,7 @@ async function iniciarRotinas() {
 const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
+  .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));
     iniciarRotinas();
