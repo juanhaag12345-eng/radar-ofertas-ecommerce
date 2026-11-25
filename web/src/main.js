@@ -130,10 +130,10 @@ function irCamera(nome, alvoCustom) {
 
 // ---------------- Faturamento × meta (com filtro de período e meta definida pela Diretoria) ----------------
 const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['mes', 'Este mês'], ['mes_anterior', 'Mês passado'], ['30d', '30 dias'], ['ano', 'Este ano'], ['custom', 'Escolher datas']];
-const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), de: null, ate: null, dados: null, em: 0 };
+const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: 'principal', de: null, ate: null, dados: null, em: 0 };
 async function carregarFat(forcar) {
   if (!forcar && fat.dados && Date.now() - fat.em < 60000) return;
-  const qs = new URLSearchParams({ periodo: fat.periodo, ...(fat.periodo === 'custom' && fat.de ? { de: fat.de, ate: fat.ate } : {}) });
+  const qs = new URLSearchParams({ periodo: fat.periodo, contas: fat.contas, ...(fat.periodo === 'custom' && fat.de ? { de: fat.de, ate: fat.ate } : {}) });
   try { fat.dados = await api(`/faturamento?${qs}`); fat.em = Date.now(); kpis(); if (document.querySelector('#meta-pop')) abrirMeta(true); } catch { /* mantém o último */ }
 }
 function kpiMeta(r) {
@@ -141,7 +141,7 @@ function kpiMeta(r) {
   if (!f) return `<div class="kpi kpi-meta" id="kpi-meta"><small>Faturamento × meta ▾</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>`;
   const ok = (f.pct || 0) >= 100;
   return `<div class="kpi kpi-meta ${ok ? 'batida' : ''}" id="kpi-meta" title="Toque para trocar o período ou definir a meta">
-    <small>Realizado · <u>${esc(f.rotulo)}</u> ▾</small><b data-v>${brl(f.realizado)}</b>
+    <small>Realizado · <u>${esc(f.rotulo)}</u>${f.contas && f.contas !== 'principal' ? ` · <u class="outra">${esc(f.contas_rotulo)}</u>` : ''} ▾</small><b data-v>${brl(f.realizado)}</b>
     <em data-v>Meta ${brl(f.meta)}${f.meta_proporcional ? '*' : ''} · <strong>${pct(f.pct)}</strong>${ok ? ' 🎯' : ''}</em>
     <div class="barra"><i style="width:${Math.min(100, f.pct || 0)}%"></i></div></div>`;
 }
@@ -166,6 +166,7 @@ function abrirMeta(reabrir) {
   pop.innerHTML = `
     <header><b>Faturamento × meta</b><button class="x">✕</button></header>
     <div class="periodos">${PERIODOS.map(([k, t]) => `<button class="chip ${fat.periodo === k ? 'ativo' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
+    <div class="contas-fat"><small>Contas</small>${[['principal', `${f.contas_lista?.principal || 'JD STORE'} + site (principal)`], ...((f.contas_lista?.ml || []).filter((c) => c !== (f.contas_lista?.principal || 'JD STORE')).map((c) => [c, c])), ['site', 'Só o site'], ['todas', 'Todas']].map(([k, t]) => `<button class="chip ${fat.contas === k ? 'ativo' : ''}" data-c="${esc(k)}">${esc(t)}</button>`).join('')}</div>
     <div class="datas ${fat.periodo === 'custom' ? '' : 'oculto'}"><label>De<input type="date" data-de value="${fat.de || f.de || ''}" max="${hoje}"></label><label>Até<input type="date" data-ate value="${fat.ate || f.ate || ''}" max="${hoje}"></label><button class="btn mini laranja" data-aplicar>Aplicar</button></div>
     <div class="resumo-meta">
       <div class="grande"><small>${esc(f.rotulo || '')} · ${f.de ? `${f.de.slice(8)}/${f.de.slice(5, 7)} a ${f.ate.slice(8)}/${f.ate.slice(5, 7)}` : ''}</small><b>${brl(f.realizado)}</b><em>${pct(f.pct)} da meta de ${brl(f.meta)}${f.meta_proporcional ? ' <i title="Proporcional aos dias do período">(proporcional)</i>' : ''}</em>
@@ -187,6 +188,7 @@ function abrirMeta(reabrir) {
     if (fat.periodo === 'custom') { pop.querySelector('.datas').classList.remove('oculto'); pop.querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('ativo', x === b)); return; }
     carregarFat(true);
   }; });
+  pop.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { fat.contas = b.dataset.c; carregarFat(true); }; });
   pop.querySelector('[data-aplicar]').onclick = () => {
     const de = pop.querySelector('[data-de]').value; const ate = pop.querySelector('[data-ate]').value;
     if (!de || !ate || de > ate) { app.toast('Escolha as duas datas (início antes do fim).', 'erro'); return; }

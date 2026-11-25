@@ -53,16 +53,34 @@ async function metaDoPeriodo(de, ate) {
   return { valor: Math.round(total * 100) / 100, proporcional: !inteiro };
 }
 
-export async function faturamento({ periodo, de, ate } = {}) {
+// Faturamento principal = conta principal do ML (JD STORE) + site Radar Ofertas.
+// As outras contas do ML ficam só para consulta (escolhendo "contas" no filtro).
+export async function filtroContas(contas = 'principal', inicio = 1) {
+  const cfg = await getConfig();
+  const principal = cfg.ml_conta_principal || 'JD STORE';
+  if (contas === 'todas') return { sql: 'true', params: [], rotulo: 'Todas as contas' };
+  if (contas === 'site') return { sql: "canal = 'radar'", params: [], rotulo: 'Site Radar Ofertas' };
+  if (!contas || contas === 'principal') return { sql: `(canal <> 'ml' OR conta = $${inicio})`, params: [principal], rotulo: `${principal} + site` };
+  return { sql: `(canal = 'ml' AND conta = $${inicio})`, params: [contas], rotulo: contas };
+}
+
+export async function contasDisponiveis() {
+  const cfg = await getConfig();
+  const ml = (await many(`SELECT DISTINCT conta FROM sede.pedidos WHERE canal='ml' AND conta IS NOT NULL ORDER BY 1`)).map((r) => r.conta);
+  return { principal: cfg.ml_conta_principal || 'JD STORE', ml };
+}
+
+export async function faturamento({ periodo, de, ate, contas } = {}) {
   const p = resolverPeriodo(periodo, de, ate);
+  const f = await filtroContas(contas, 3);
   const r = await one(`SELECT coalesce(sum(total),0)::numeric(14,2) realizado, count(*)::int pedidos,
       coalesce(sum(total) FILTER (WHERE canal='ml'),0)::numeric(14,2) ml, coalesce(sum(total) FILTER (WHERE canal='radar'),0)::numeric(14,2) radar
-    FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente')
-      AND emitido_em >= ($1::date)::timestamp AT TIME ZONE '${TZ}' AND emitido_em < ($2::date + 1)::timestamp AT TIME ZONE '${TZ}'`, [p.de, p.ate]);
+    FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente') AND ${f.sql}
+      AND emitido_em >= ($1::date)::timestamp AT TIME ZONE '${TZ}' AND emitido_em < ($2::date + 1)::timestamp AT TIME ZONE '${TZ}'`, [p.de, p.ate, ...f.params]);
   const meta = await metaDoPeriodo(p.de, p.ate);
   const realizado = Number(r.realizado);
   const out = {
-    periodo: periodo || 'mes', rotulo: p.rotulo, de: p.de, ate: p.ate, realizado, pedidos: r.pedidos,
+    periodo: periodo || 'mes', rotulo: p.rotulo, contas: contas || 'principal', contas_rotulo: f.rotulo, contas_lista: await contasDisponiveis(), de: p.de, ate: p.ate, realizado, pedidos: r.pedidos,
     ticket: r.pedidos ? Math.round((realizado / r.pedidos) * 100) / 100 : 0, por_canal: { ml: Number(r.ml), radar: Number(r.radar) },
     meta: meta.valor, meta_proporcional: meta.proporcional, pct: meta.valor ? Math.round((realizado / meta.valor) * 1000) / 10 : null,
     falta: Math.max(0, Math.round((meta.valor - realizado) * 100) / 100),

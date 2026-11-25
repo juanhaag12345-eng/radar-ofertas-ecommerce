@@ -109,6 +109,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     many('SELECT id, nome, papel, ultimo_acesso FROM sede.usuarios ORDER BY id'),
     many(`SELECT to_char(date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo'), 'DD/MM') dia, canal, count(*)::int pedidos, sum(total)::numeric(12,2) total
           FROM sede.pedidos WHERE emitido_em > now() - interval '7 days' AND status NOT IN ('cancelled','cancelado','pagamento_pendente')
+            AND (canal <> 'ml' OR conta = coalesce((SELECT valor #>> '{}' FROM sede.config WHERE chave='ml_conta_principal'), 'JD STORE'))
           GROUP BY 1, 2, date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo') ORDER BY date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo')`),
     many(`SELECT id_erp, nome, preco_unitario, imagem, ranking_vendas FROM sede.muller_produtos WHERE com_preco AND ranking_vendas IS NOT NULL ORDER BY ranking_vendas LIMIT 8`),
     many('SELECT id, agente, titulo, criado_em FROM sede.relatorios ORDER BY id DESC LIMIT 20'),
@@ -241,7 +242,7 @@ app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
 
 // ---------------- Faturamento × meta ----------------
 app.get('/api/faturamento', autenticar, wrap(async (req, res) => {
-  res.json({ ...(await faturamento({ periodo: req.query.periodo, de: req.query.de, ate: req.query.ate })), metas: await metasDefinidas() });
+  res.json({ ...(await faturamento({ periodo: req.query.periodo, de: req.query.de, ate: req.query.ate, contas: req.query.contas })), metas: await metasDefinidas() });
 }));
 app.put('/api/metas', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria define a meta.' });

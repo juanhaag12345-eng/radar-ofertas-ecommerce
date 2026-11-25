@@ -242,8 +242,9 @@ export async function resumoOperacao() {
     one(`SELECT count(*) FILTER (WHERE com_preco)::int com_preco, max(visto_em) ultima_varredura,
                 count(*) FILTER (WHERE preco_alterado_em > now() - interval '24 hours')::int precos_24h FROM sede.muller_produtos`),
     many('SELECT chave, status, detalhe, ultimo_ok FROM sede.conexoes'),
-    one(`SELECT coalesce(sum(total),0)::numeric(12,2) faturado, count(*)::int pedidos FROM sede.pedidos
-         WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente') AND emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')`),
+    (async () => { const { filtroContas } = await import('../faturamento.js'); const f = await filtroContas('principal');
+      return one(`SELECT coalesce(sum(total),0)::numeric(12,2) faturado, count(*)::int pedidos FROM sede.pedidos
+         WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente') AND ${f.sql} AND emitido_em >= (date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')) AT TIME ZONE 'America/Sao_Paulo'`, f.params); })(),
   ]);
   return {
     aguardando_envio: aguard, propostas: props, muller, conexoes,
