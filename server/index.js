@@ -452,7 +452,7 @@ const COLS_GARIMPO = [
   ['Preço ML (ref.)', 13, (a) => a.preco_referencia, 'R$'], ['Tarifa ML', 11, (a) => a.tarifa_ml, 'R$'], ['Frete', 10, (a) => a.frete, 'R$'],
   ['Embalagem', 10, (a) => a.embalagem, 'R$'], ['Imposto', 10, (a) => a.imposto, 'R$'], ['Custo total', 12, (a) => a.custo_total, 'R$'],
   ['Lucro', 11, (a) => a.lucro, 'R$'], ['Margem %', 9, (a) => a.margem_pct / 100, '%'], ['Preço p/ margem alvo', 14, (a) => a.preco_para_margem_alvo, 'R$'],
-  ['Vendas (anúncio ref.)', 12, (a) => a.vendas_anuncio_ref], ['Visitas (máx.)', 11, (a) => a.visitas_max], ['Concorrentes', 11, (a) => a.concorrentes],
+  ['Ranking ML (mais vendidos)', 14, (a) => (a.ranking_ml ? `${a.ranking_ml}º ${a.categoria_nome || ''}`.trim() : '')], ['Vendas (anúncio ref.)', 12, (a) => a.vendas_anuncio_ref], ['Visitas (máx.)', 11, (a) => a.visitas_max], ['Concorrentes', 11, (a) => a.concorrentes],
   ['Anúncio de referência', 45, (a) => a.anuncio_ref], ['Link', 40, (a) => a.link_ref],
 ];
 app.get('/api/garimpos', autenticar, wrap(async (req, res) => {
@@ -487,7 +487,7 @@ app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
   doc.font('Helvetica-Bold').fontSize(15).text(`Garimpo #${g.id} — itens para anunciar no Mercado Livre`);
   doc.font('Helvetica').fontSize(9).fillColor('#555').text(`Margem mínima ${g.params.margem_min}%${g.params.vendas_min ? ` · mínimo ${g.params.vendas_min} vendas` : ''}${g.params.visitas_min ? ` · mínimo ${g.params.visitas_min} visitas` : ''}${g.params.termo ? ` · filtro: ${g.params.termo}` : ''} · ${(g.resultado.itens || []).length} itens · gerado em ${new Date(g.concluido_em || g.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`);
   doc.moveDown(0.6).fillColor('#000');
-  const cols = [['#', 20], ['Produto', 190], ['Un.', 28], ['Custo', 58], ['Preço ML', 60], ['Tarifa', 52], ['Frete', 48], ['Lucro', 55], ['Margem', 46], ['Vendas', 46], ['Visitas', 46], ['Conc.', 36]];
+  const cols = [['#', 20], ['Produto', 190], ['Un.', 28], ['Custo', 58], ['Preço', 60], ['Tarifa', 52], ['Frete', 48], ['Lucro', 55], ['Margem', 46], ['Ranking ML', 70], ['Vendas', 40], ['Conc.', 36]];
   const linha = (vals, bold) => {
     if (doc.y > 540) doc.addPage();
     let x = 28; const y = doc.y; doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
@@ -495,7 +495,7 @@ app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
     doc.moveDown(0.25); doc.x = 28;
   };
   linha(cols.map((c) => c[0]), true);
-  (g.resultado.itens || []).forEach((a, i) => linha([i + 1, a.produto, a.unidades_anuncio, brl(a.custo_total), brl(a.preco_referencia), brl(a.tarifa_ml), brl(a.frete), brl(a.lucro), `${Number(a.margem_pct).toFixed(1)}%`, a.vendas_anuncio_ref ?? '—', a.visitas_max ?? '—', a.concorrentes]));
+  (g.resultado.itens || []).forEach((a, i) => linha([i + 1, a.produto, a.unidades_anuncio, brl(a.custo_total), brl(a.preco_referencia ?? a.preco_para_margem_alvo), brl(a.tarifa_ml), brl(a.frete), brl(a.lucro), `${Number(a.margem_pct).toFixed(1)}%`, a.ranking_ml ? `${a.ranking_ml}º` : '—', a.vendas_anuncio_ref ?? '—', a.concorrentes]));
   if ((g.resultado.avisos || []).length) { doc.moveDown(0.8); doc.font('Helvetica-Oblique').fontSize(8).fillColor('#7c2d12').text(`Avisos: ${g.resultado.avisos.join(' · ')}`, 28); }
   doc.end();
 }));

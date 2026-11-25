@@ -36,6 +36,63 @@ async function buscarNoML(termo) {
   return r.results || [];
 }
 
+// ---- Modo catálogo (o ML fechou a busca de anúncios para apps não certificados) ----
+const cacheCat = new Map(); const cacheHl = new Map();
+async function categoriaDe(nome) {
+  if (cacheCat.has(nome)) return cacheCat.get(nome);
+  const r = await mlApi(`/sites/MLB/domain_discovery/search?limit=1&q=${encodeURIComponent(nome)}`).catch(() => []);
+  const c = r?.[0] ? { id: r[0].category_id, nome: r[0].category_name } : null;
+  cacheCat.set(nome, c); return c;
+}
+async function maisVendidos(catId) {
+  if (!catId) return new Map();
+  if (cacheHl.has(catId)) return cacheHl.get(catId);
+  const r = await mlApi(`/highlights/MLB/category/${catId}`).catch(() => null);
+  const m = new Map((r?.content || []).map((c, i) => [c.id, c.position || i + 1]));
+  cacheHl.set(catId, m); return m;
+}
+async function catalogo(termo) {
+  const r = await mlApi(`/products/search?status=active&site_id=MLB&q=${encodeURIComponent(termo)}&limit=20`).catch(() => null);
+  return r?.results || [];
+}
+async function buscaLiberada() {
+  try { await mlApi('/sites/MLB/search?q=chocolate&limit=1'); return true; } catch { return false; }
+}
+
+async function garimparCatalogo(prod, ctx) {
+  const cat = await categoriaDe(prod.nome);
+  const top = await maisVendidos(cat?.id);
+  let res = prod.ean_unidade ? await catalogo(prod.ean_unidade) : [];
+  if (res.length < 3) res = [...res, ...(await catalogo(prod.nome))];
+  const mesmos = [...new Map(res.filter((r) => mesmoProduto(prod, r.name)).map((r) => [r.id, r])).values()];
+  if (!mesmos.length) return [];
+  const comRank = mesmos.map((m) => ({ ...m, pos: top.get(m.id) ?? top.get(m.catalog_product_id) ?? null }));
+  const out = [];
+  const grupos = new Map();
+  for (const m of comRank) {
+    const u = unidadesDoTitulo(m.name, { unidades_por_display: Number(prod.unidades_caixa) || 1 }) || 1;
+    const atual = grupos.get(u);
+    if (!atual || (m.pos ?? 999) < (atual.pos ?? 999)) grupos.set(u, m);
+  }
+  for (const [unidades, ref] of grupos) {
+    if (ctx.exigirRanking && ref.pos == null) continue;
+    let sim;
+    try { sim = await simularVendaML({ id_erp: prod.id_erp, unidades, categoria: cat?.id, tipo: 'gold_special', titulo: ref.name, margem_alvo: ctx.margemMin }); } catch { continue; }
+    for (const a of sim.avisos || []) ctx.avisos.add(a);
+    const r = sim.no_preco_sugerido;
+    if (!r || r.margem_pct < ctx.margemMin - 0.05) continue;
+    out.push({
+      produto: prod.nome, id_erp: prod.id_erp, ean: prod.ean_unidade, unidades_anuncio: unidades,
+      custo_unitario: sim.produto.custo_unitario, fonte_custo: sim.produto.fonte_custo,
+      preco_referencia: null, tarifa_ml: r.tarifa, frete: r.frete, fonte_frete: r.fonte_frete, embalagem: r.embalagem, imposto: r.imposto,
+      custo_total: r.custo_muller, lucro: r.lucro, margem_pct: r.margem_pct, preco_para_margem_alvo: r.preco,
+      ranking_ml: ref.pos, categoria_nome: cat?.nome || null, vendas_anuncio_ref: null, visitas_max: null, concorrentes: mesmos.length,
+      anuncio_ref: ref.name, link_ref: `https://www.mercadolivre.com.br/p/${ref.catalog_product_id || ref.id}`, categoria: cat?.id,
+    });
+  }
+  return out;
+}
+
 async function detalhesItens(ids) {
   const out = new Map();
   for (let i = 0; i < ids.length; i += 20) {
@@ -66,6 +123,22 @@ export async function garimpar(params, aoProgresso = () => {}) {
   cands = cands.filter((c) => !excluidas.some((m) => norm(`${c.nome} ${c.marca}`).includes(m)));
 
   const achados = []; const avisos = new Set(); let semVendas = 0; let semVisitas = 0; let analisados = 0; let erroBusca = null;
+  const modoBusca = await buscaLiberada();
+  if (!modoBusca) {
+    const ctx = { margemMin, avisos, exigirRanking: params.so_mais_vendidos !== false };
+    avisos.add('O Mercado Livre não libera para o app a busca de anúncios de concorrentes (preço praticado e nº de vendas). A demanda foi medida pelo RANKING DOS MAIS VENDIDOS do ML na categoria, e o preço mostrado é o necessário para a margem pedida — confira se ele é competitivo.');
+    if (vendasMin || visitasMin) avisos.add(`O filtro de ${vendasMin ? `${vendasMin} vendas` : `${visitasMin} visitas`} foi trocado por "estar entre os mais vendidos do ML na categoria".`);
+    await emLotes(cands, 4, async (prod) => {
+      if (achados.length >= quantidade * 2) return;
+      analisados++;
+      aoProgresso({ analisados, total: cands.length, achados: achados.length });
+      achados.push(...(await garimparCatalogo(prod, ctx).catch(() => [])));
+    });
+    achados.sort((a, b) => (a.ranking_ml ?? 999) - (b.ranking_ml ?? 999) || b.lucro - a.lucro);
+    const vistos = new Set(); const finais = [];
+    for (const a of achados) { const k = `${a.id_erp}:${a.unidades_anuncio}`; if (vistos.has(k)) continue; vistos.add(k); finais.push(a); if (finais.length >= quantidade) break; }
+    return { itens: finais, analisados, candidatos: cands.length, avisos: [...avisos], modo: 'catalogo' };
+  }
   await emLotes(cands, 4, async (prod) => {
     if (achados.length >= quantidade * 1.5 || erroBusca) return;
     analisados++;
@@ -125,7 +198,7 @@ export async function garimpar(params, aoProgresso = () => {}) {
   if (vendasMin && semVendas) avisos.add('Para alguns anúncios o ML não informou o nº de vendas; esses ficaram de fora do filtro de vendas mínimas.');
   if (visitasMin && semVisitas) avisos.add('Para alguns anúncios o ML não informou visitas; esses ficaram de fora do filtro de visitas mínimas.');
   if (erroBusca) avisos.add(`A busca do ML falhou no meio (${erroBusca.slice(0, 120)}) — resultado parcial.`);
-  return { itens: finais, analisados, candidatos: cands.length, avisos: [...avisos] };
+  return { itens: finais, analisados, candidatos: cands.length, avisos: [...avisos], modo: 'busca' };
 }
 
 // ---------------- Execução em segundo plano + entrega no chat ----------------
@@ -143,8 +216,10 @@ export async function iniciarGarimpo(params, { canal = 'geral', agente = 'pesqui
       await q(`UPDATE sede.garimpos SET status='pronto', resultado=$2, concluido_em=now() WHERE id=$1`, [id, JSON.stringify(out)]);
       const top = out.itens.slice(0, 15);
       const brl = (v) => (v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-      const tabela = top.length ? `| # | Produto | Anúncio | Preço ML | Margem | Lucro | Vendas |\n|---|---|---|---|---|---|---|\n${top.map((a, i) => `| ${i + 1} | ${a.produto} | ${a.unidades_anuncio} un | ${brl(a.preco_referencia)} | ${a.margem_pct.toFixed(1)}% | ${brl(a.lucro)} | ${a.vendas_anuncio_ref ?? '—'} |`).join('\n')}` : '';
-      const msg = `🔎 **Garimpo #${id} pronto** — ${out.itens.length} de ${params.quantidade} itens pedidos (margem ≥ ${params.margem_min}%${params.vendas_min ? `, ≥ ${params.vendas_min} vendas` : ''}${params.visitas_min ? `, ≥ ${params.visitas_min} visitas` : ''}). Analisei ${out.analisados} produtos da Müller.\n\n${tabela}${out.itens.length > 15 ? `\n\n…e mais ${out.itens.length - 15} na planilha.` : ''}\n\n📥 [Baixar Excel](/api/garimpos/${id}.xlsx) · [Baixar PDF](/api/garimpos/${id}.pdf)${out.avisos.length ? `\n\n⚠️ ${out.avisos.join(' · ')}` : ''}`;
+      const tabela = !top.length ? '' : out.modo === 'catalogo'
+        ? `| # | Produto | Anúncio | Preço p/ ${params.margem_min}% | Custo | Tarifa | Frete | Lucro | Ranking ML |\n|---|---|---|---|---|---|---|---|---|\n${top.map((a, i) => `| ${i + 1} | ${a.produto} | ${a.unidades_anuncio} un | ${brl(a.preco_para_margem_alvo)} | ${brl(a.custo_total)} | ${brl(a.tarifa_ml)} | ${brl(a.frete)} | ${brl(a.lucro)} | ${a.ranking_ml ? `${a.ranking_ml}º em ${a.categoria_nome || 'categoria'}` : '—'} |`).join('\n')}`
+        : `| # | Produto | Anúncio | Preço ML | Margem | Lucro | Vendas |\n|---|---|---|---|---|---|---|\n${top.map((a, i) => `| ${i + 1} | ${a.produto} | ${a.unidades_anuncio} un | ${brl(a.preco_referencia)} | ${a.margem_pct.toFixed(1)}% | ${brl(a.lucro)} | ${a.vendas_anuncio_ref ?? '—'} |`).join('\n')}`;
+      const msg = `🔎 **Garimpo #${id} pronto** — ${out.itens.length} de ${params.quantidade} oportunidades (margem ≥ ${params.margem_min}%${params.vendas_min ? `, ≥ ${params.vendas_min} vendas` : ''}${params.visitas_min ? `, ≥ ${params.visitas_min} visitas` : ''}). Analisei ${out.analisados} produtos da Müller.\n\n${tabela}${out.itens.length > 15 ? `\n\n…e mais ${out.itens.length - 15} na planilha.` : ''}\n\n📥 [Baixar Excel](/api/garimpos/${id}.xlsx) · [Baixar PDF](/api/garimpos/${id}.pdf)${out.avisos.length ? `\n\n⚠️ ${out.avisos.join(' · ')}` : ''}`;
       await q('INSERT INTO sede.mensagens (canal, papel, autor, conteudo) VALUES ($1,$2,$3,$4)', [canal, 'assistant', 'Garimpo', msg]);
       await evento('garimpo', `Garimpo #${id}: ${out.itens.length} itens com margem ≥ ${params.margem_min}%`, { agente, detalhe: { id, canal } });
     } catch (e) {
