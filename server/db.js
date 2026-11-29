@@ -123,6 +123,24 @@ ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS fase_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS despachado_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS entregue_em timestamptz;
 ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS alerta_atraso boolean NOT NULL DEFAULT false;
+ALTER TABLE sede.pedidos ADD COLUMN IF NOT EXISTS frete_vendedor numeric(12,2);   -- o que o ML cobra do vendedor pelo envio (/shipments/{id}/costs)
+CREATE TABLE IF NOT EXISTS sede.whatsapp_auth (
+  chave text PRIMARY KEY,
+  valor jsonb NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sede.whatsapp_envios (
+  id serial PRIMARY KEY,
+  tipo text NOT NULL,                  -- relatorio_vendas | teste
+  slot text,                           -- 'AAAA-MM-DD HH:MM' do horário agendado (evita envio duplo)
+  destino text, destino_nome text,
+  texto text,
+  ok boolean NOT NULL DEFAULT false,
+  erro text,
+  usuario_id integer,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_envios_slot_idx ON sede.whatsapp_envios (slot) WHERE slot IS NOT NULL AND ok;
 CREATE TABLE IF NOT EXISTS sede.metas (
   mes date PRIMARY KEY,                -- primeiro dia do mês
   valor numeric(14,2) NOT NULL,

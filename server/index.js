@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
+import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
+import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios } from './envioRelatorio.js';
+import { textoRelatorioVendas } from './relatorioVendas.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -597,6 +600,55 @@ app.get('/api/garimpos/:id.pdf', autenticar, wrap(async (req, res) => {
   doc.end();
 }));
 
+// ---------------- WhatsApp: relatório de vendas no grupo ----------------
+const soDiretor = (req, res) => { if (req.usuario.papel !== 'diretor') { res.status(403).json({ erro: 'Só a Diretoria altera o WhatsApp.' }); return false; } return true; };
+async function painelWhatsApp() {
+  const cfg = await getConfig();
+  return {
+    ...statusWhatsApp(),
+    config: { ativo: !!cfg.whatsapp_relatorio_ativo, grupo_id: cfg.whatsapp_grupo_id, grupo_nome: cfg.whatsapp_grupo_nome, horarios: normalizarHorarios(cfg.whatsapp_relatorio_horarios), contas: cfg.whatsapp_relatorio_contas },
+    envios: await many(`SELECT id, tipo, slot, destino_nome, ok, erro, criado_em FROM sede.whatsapp_envios ORDER BY id DESC LIMIT 8`),
+  };
+}
+app.get('/api/whatsapp', autenticar, wrap(async (req, res) => res.json(await painelWhatsApp())));
+app.post('/api/whatsapp/conectar', autenticar, wrap(async (req, res) => {
+  if (!soDiretor(req, res)) return;
+  await conectarWhatsApp();
+  for (let i = 0; i < 20 && ['conectando', 'reconectando'].includes(statusWhatsApp().status); i++) await new Promise((r) => setTimeout(r, 500));
+  res.json(await painelWhatsApp());
+}));
+app.post('/api/whatsapp/desconectar', autenticar, wrap(async (req, res) => {
+  if (!soDiretor(req, res)) return;
+  await desconectarWhatsApp();
+  await setConfig({ whatsapp_relatorio_ativo: false });
+  res.json(await painelWhatsApp());
+}));
+app.get('/api/whatsapp/grupos', autenticar, wrap(async (req, res) => res.json(await listarGrupos())));
+app.put('/api/whatsapp/config', autenticar, wrap(async (req, res) => {
+  if (!soDiretor(req, res)) return;
+  const b = req.body || {}; const patch = {};
+  if ('ativo' in b) patch.whatsapp_relatorio_ativo = !!b.ativo;
+  if ('grupo_id' in b) { patch.whatsapp_grupo_id = String(b.grupo_id || ''); patch.whatsapp_grupo_nome = String(b.grupo_nome || ''); }
+  if ('horarios' in b) {
+    const h = normalizarHorarios(b.horarios);
+    if (!h.length) return res.status(400).json({ erro: 'Informe pelo menos um horário (ex.: 09:00, 16:00, 21:00).' });
+    patch.whatsapp_relatorio_horarios = h;
+  }
+  if ('contas' in b) patch.whatsapp_relatorio_contas = String(b.contas || 'principal');
+  const cfg = await setConfig(patch);
+  if (cfg.whatsapp_relatorio_ativo && !cfg.whatsapp_grupo_id) await setConfig({ whatsapp_relatorio_ativo: false });
+  await evento('config', `${req.usuario.nome} ajustou o relatório de vendas no WhatsApp`);
+  res.json(await painelWhatsApp());
+}));
+app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
+  const r = await enviarRelatorioVendas({ usuarioId: req.usuario.id, tipo: 'manual' });
+  res.json({ ok: true, texto: r.texto });
+}));
+app.get('/api/relatorio-vendas/previa', autenticar, wrap(async (req, res) => {
+  const cfg = await getConfig();
+  res.json(await textoRelatorioVendas({ contas: req.query.contas || cfg.whatsapp_relatorio_contas || 'principal' }));
+}));
+
 // ---------------- Documentos gerados pelos agentes (PDF/Excel sob demanda) ----------------
 app.get('/api/documentos/:id.pdf', autenticar, wrap(async (req, res) => {
   const r = await one('SELECT * FROM sede.documentos WHERE id=$1', [req.params.id]);
@@ -704,6 +756,8 @@ async function iniciarRotinas() {
   }, 60, 20000);
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
   agendar('email', sincronizarEmails, 5, 15000);
+  agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
+  iniciarWhatsApp().catch((e) => console.error('[whatsapp]', e.message));
   agendar('conversas', async () => {
     const c = await getConfig();
     if (!c.conversas_ativas || conversaAtiva() || !(await iaDisponivel())) return;

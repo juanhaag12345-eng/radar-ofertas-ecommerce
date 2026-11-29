@@ -1,0 +1,157 @@
+// WhatsApp da Sede (para mandar o relatório no grupo). Conecta como "aparelho conectado"
+// (WhatsApp Web) de um número de vocês, lendo um QR code no painel Conexões.
+// A sessão fica salva no banco (sede.whatsapp_auth), então sobrevive a reinícios e deploys.
+import QRCode from 'qrcode';
+import { one, many, q } from '../db.js';
+import { transmitir } from '../core.js';
+
+let baileys = null; // carregado sob demanda (a lib é grande)
+async function lib() {
+  if (!baileys) baileys = await import('@whiskeysockets/baileys');
+  return baileys;
+}
+
+const silencioso = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return silencioso; } };
+
+const estado = { status: 'desconectado', qr: null, numero: null, nome: null, erro: null, desde: null };
+let sock = null; let tentativas = 0; let parando = false; let timerReconexao = null;
+
+function publicar() {
+  transmitir({ tipo: 'whatsapp', status: estado.status });
+}
+
+// ----- sessão no banco -----
+async function estadoAuthBanco() {
+  const { BufferJSON, initAuthCreds, proto } = await lib();
+  const ler = async (chave) => {
+    const r = await one('SELECT valor FROM sede.whatsapp_auth WHERE chave=$1', [chave]);
+    return r ? JSON.parse(JSON.stringify(r.valor), BufferJSON.reviver) : null;
+  };
+  const gravar = async (chave, valor) => q(`INSERT INTO sede.whatsapp_auth (chave, valor, atualizado_em) VALUES ($1,$2::jsonb,now())
+    ON CONFLICT (chave) DO UPDATE SET valor=$2::jsonb, atualizado_em=now()`, [chave, JSON.stringify(valor, BufferJSON.replacer)]);
+  const apagar = async (chave) => q('DELETE FROM sede.whatsapp_auth WHERE chave=$1', [chave]);
+  const creds = (await ler('creds')) || initAuthCreds();
+  return {
+    state: {
+      creds,
+      keys: {
+        get: async (tipo, ids) => {
+          const out = {};
+          if (!ids.length) return out;
+          const rows = await many('SELECT chave, valor FROM sede.whatsapp_auth WHERE chave = ANY($1)', [ids.map((id) => `${tipo}-${id}`)]);
+          const mapa = new Map(rows.map((r) => [r.chave, r.valor]));
+          for (const id of ids) {
+            let v = mapa.get(`${tipo}-${id}`);
+            if (v == null) continue;
+            v = JSON.parse(JSON.stringify(v), BufferJSON.reviver);
+            if (tipo === 'app-state-sync-key') v = proto.Message.AppStateSyncKeyData.fromObject(v);
+            out[id] = v;
+          }
+          return out;
+        },
+        set: async (dados) => {
+          for (const tipo of Object.keys(dados)) {
+            for (const id of Object.keys(dados[tipo])) {
+              const v = dados[tipo][id];
+              if (v) await gravar(`${tipo}-${id}`, v); else await apagar(`${tipo}-${id}`);
+            }
+          }
+        },
+      },
+    },
+    salvarCreds: () => gravar('creds', creds),
+  };
+}
+
+export async function temSessao() {
+  const r = await one(`SELECT valor->>'registered' reg, valor->'me'->>'id' me FROM sede.whatsapp_auth WHERE chave='creds'`).catch(() => null);
+  return !!(r && (r.me || r.reg === 'true'));
+}
+
+export function statusWhatsApp() {
+  return { ...estado };
+}
+
+export async function conectarWhatsApp() {
+  if (sock && ['conectado', 'aguardando_qr', 'conectando'].includes(estado.status)) return statusWhatsApp();
+  parando = false; clearTimeout(timerReconexao);
+  const { default: makeWASocket, DisconnectReason, fetchLatestBaileysVersion, Browsers } = await lib();
+  const { state, salvarCreds } = await estadoAuthBanco();
+  let version;
+  try { ({ version } = await fetchLatestBaileysVersion()); } catch { /* usa a padrão da lib */ }
+  estado.status = 'conectando'; estado.erro = null; publicar();
+  const s = makeWASocket({
+    ...(version ? { version } : {}), auth: state, logger: silencioso, printQRInTerminal: false,
+    browser: Browsers.ubuntu('Sede dos Agentes'), markOnlineOnConnect: false, syncFullHistory: false,
+    shouldSyncHistoryMessage: () => false, generateHighQualityLinkPreview: false,
+  });
+  sock = s;
+  s.ev.on('creds.update', salvarCreds);
+  s.ev.on('connection.update', async (u) => {
+    if (s !== sock) return;
+    if (u.qr) {
+      estado.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 280 });
+      estado.status = 'aguardando_qr'; publicar();
+    }
+    if (u.connection === 'open') {
+      tentativas = 0; estado.status = 'conectado'; estado.qr = null; estado.erro = null; estado.desde = new Date().toISOString();
+      estado.numero = (s.user?.id || '').split(':')[0].split('@')[0] || null; estado.nome = s.user?.name || null;
+      console.log('[whatsapp] conectado', estado.numero);
+      publicar();
+    }
+    if (u.connection === 'close') {
+      const codigo = u.lastDisconnect?.error?.output?.statusCode;
+      sock = null;
+      if (parando) return;
+      if (codigo === DisconnectReason.loggedOut) {
+        await q('DELETE FROM sede.whatsapp_auth');
+        Object.assign(estado, { status: 'desconectado', qr: null, numero: null, nome: null, erro: 'O aparelho foi desconectado no celular. Conecte de novo pelo QR code.' });
+        publicar(); return;
+      }
+      // QR expirado sem leitura: para de gerar QR até alguém pedir de novo
+      if (estado.status === 'aguardando_qr' && !(await temSessao()) && ++tentativas > 3) {
+        Object.assign(estado, { status: 'desconectado', qr: null, erro: 'O QR code expirou. Clique em "Conectar" para gerar outro.' });
+        tentativas = 0; publicar(); return;
+      }
+      estado.status = 'reconectando'; estado.erro = u.lastDisconnect?.error?.message || null; publicar();
+      const espera = Math.min(60000, 3000 * 2 ** Math.min(tentativas++, 5));
+      timerReconexao = setTimeout(() => conectarWhatsApp().catch((e) => console.error('[whatsapp]', e.message)), codigo === DisconnectReason.restartRequired ? 500 : espera);
+    }
+  });
+  return statusWhatsApp();
+}
+
+export async function desconectarWhatsApp() {
+  parando = true; clearTimeout(timerReconexao);
+  try { await sock?.logout(); } catch { /* já caiu */ }
+  try { sock?.end?.(); } catch { /* ok */ }
+  sock = null;
+  await q('DELETE FROM sede.whatsapp_auth');
+  Object.assign(estado, { status: 'desconectado', qr: null, numero: null, nome: null, erro: null, desde: null });
+  publicar();
+  return statusWhatsApp();
+}
+
+async function pronto() {
+  if (estado.status !== 'conectado' || !sock) throw new Error('WhatsApp da Sede não está conectado. Conecte em Conexões → WhatsApp (QR code).');
+  return sock;
+}
+
+export async function listarGrupos() {
+  const s = await pronto();
+  const g = await s.groupFetchAllParticipating();
+  return Object.values(g).map((x) => ({ id: x.id, nome: x.subject, participantes: x.participants?.length || 0 }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+export async function enviarTexto(jid, texto) {
+  const s = await pronto();
+  if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
+  const r = await s.sendMessage(jid, { text: texto });
+  return { ok: true, id: r?.key?.id };
+}
+
+// Ao subir o servidor: se já existe sessão salva, reconecta sozinho
+export async function iniciarWhatsApp() {
+  if (await temSessao()) await conectarWhatsApp();
+}

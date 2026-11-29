@@ -261,6 +261,7 @@ export class Paineis {
         <p class="meta">Pedidos: ${esc(c.ml.detalhe || '—')}</p>
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
+      <section class="conexao" id="wpp-box"><header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st">…</span></header><p class="meta">Carregando…</p></section>
       <section class="conexao"><header><b>📥 Coletor de concorrentes (favorito)</b></header>
         <p class="meta">O ML não entrega pela API a lista de vendedores de um produto. Com este favorito, você manda para os agentes, num clique, todos os concorrentes que aparecem na página "Outras opções de compra": preço, se é Premium (sem juros), frete grátis, Full, prazo, vendedor e volume de vendas.</p>
         <ol class="meta passos-coletor">
@@ -291,6 +292,7 @@ export class Paineis {
         <form data-con="anthropic"><label>Chave da API<input name="api_key" type="password" placeholder="${c.anthropic.tem_senha ? '•••••••• (salva)' : 'sk-ant-…'}" autocomplete="new-password"/></label>
         <button class="btn laranja">Salvar chave</button></form>
         <p class="meta">${esc(c.anthropic.detalhe || 'Cria em console.anthropic.com → API Keys. É o cérebro do chat e dos ciclos autônomos.')}</p></section>`;
+    this.renderWhatsApp();
     this.corpo.querySelectorAll('form[data-con]').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -307,6 +309,73 @@ export class Paineis {
         try { const r = await api(`/sync/${b.dataset.sync}`, { method: 'POST' }); this.app.toast(r.erro ? r.erro : 'Sincronizado.', r.erro ? 'erro' : undefined); }
         catch (err) { this.app.toast(err.message, 'erro'); }
         this.renderConexoes(); this.app.recarregar();
+      };
+    });
+  }
+
+  async renderWhatsApp() {
+    const box = this.corpo.querySelector('#wpp-box');
+    if (!box) return;
+    let w;
+    try { w = await api('/whatsapp'); } catch (e) { box.querySelector('.meta').textContent = e.message; return; }
+    const diretor = this.estado.usuario.papel === 'diretor';
+    const rot = { conectado: ['conectado', 'Conectado'], aguardando_qr: ['testando', 'Leia o QR code'], conectando: ['testando', 'Conectando…'], reconectando: ['testando', 'Reconectando…'], desconectado: ['desconectado', 'Desconectado'] }[w.status] || ['desconectado', w.status];
+    const c = w.config;
+    let corpo = `<header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st st-${rot[0]}">${rot[1]}</span></header>
+      <p class="meta">A Sede manda no grupo o relatório com vendas, lucro líquido, margem, itens vendidos e a meta do mês. De manhã vem também o dia anterior fechado.</p>`;
+    if (w.status === 'conectado') {
+      corpo += `<p>Número conectado: <b>${esc(w.nome || '')} ${w.numero ? `+${esc(w.numero)}` : ''}</b></p>
+        <form class="wpp-form">
+          <label>Grupo<select name="grupo" ${diretor ? '' : 'disabled'}><option value="">${c.grupo_id ? esc(c.grupo_nome || c.grupo_id) : 'Carregando grupos…'}</option></select></label>
+          <label>Horários (separados por vírgula)<input name="horarios" value="${esc(c.horarios.join(', '))}" ${diretor ? '' : 'disabled'}/></label>
+          <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Enviar automaticamente todos os dias</label>
+          ${diretor ? '<button class="btn laranja">Salvar</button>' : ''}
+          <button type="button" class="btn" data-wpp="previa">Ver prévia</button>
+          <button type="button" class="btn" data-wpp="enviar">Enviar agora no grupo</button>
+          ${diretor ? '<button type="button" class="btn" data-wpp="sair">Desconectar número</button>' : ''}
+        </form>
+        <pre class="wpp-previa" hidden></pre>`;
+    } else if (w.status === 'aguardando_qr' && w.qr) {
+      corpo += `<ol class="meta"><li>No celular do número que vai mandar o relatório (ele precisa estar no grupo), abra o WhatsApp.</li>
+        <li>Toque em ⋮ (ou Configurações) → <b>Aparelhos conectados</b> → <b>Conectar aparelho</b>.</li><li>Aponte a câmera para o código abaixo.</li></ol>
+        <img class="wpp-qr" src="${w.qr}" alt="QR code do WhatsApp"/><p class="meta">O código muda a cada ~20 segundos; esta tela atualiza sozinha.</p>`;
+    } else {
+      corpo += `${w.erro ? `<p class="neg">${esc(w.erro)}</p>` : ''}
+        <p class="meta">Conecte um número de vocês que esteja no grupo (como "aparelho conectado", igual ao WhatsApp Web). O celular continua funcionando normal.</p>
+        ${diretor ? '<button class="btn laranja" data-wpp="conectar">Conectar WhatsApp (gerar QR code)</button>' : '<p class="meta">Só a Diretoria conecta o WhatsApp.</p>'}`;
+    }
+    if (w.envios?.length) corpo += `<p class="meta">Últimos envios: ${w.envios.map((e) => `${e.ok ? '✅' : '❌'} ${dataHora(e.criado_em)}${e.ok ? '' : ` (${esc((e.erro || '').slice(0, 60))})`}`).join(' · ')}</p>`;
+    box.innerHTML = corpo;
+    clearTimeout(this._wppTimer);
+    if (['aguardando_qr', 'conectando', 'reconectando'].includes(w.status)) this._wppTimer = setTimeout(() => { if (document.body.contains(box)) this.renderWhatsApp(); }, 4000);
+    const f = box.querySelector('.wpp-form');
+    if (f) {
+      api('/whatsapp/grupos').then((gs) => {
+        const sel = f.querySelector('select[name=grupo]');
+        sel.innerHTML = `<option value="">— escolha o grupo —</option>${gs.map((g) => `<option value="${esc(g.id)}" ${g.id === c.grupo_id ? 'selected' : ''}>${esc(g.nome)} (${g.participantes})</option>`).join('')}`;
+      }).catch((e) => this.app.toast(e.message, 'erro'));
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const sel = f.querySelector('select[name=grupo]');
+        const corpoReq = { horarios: f.horarios.value, ativo: f.ativo.checked };
+        if (sel.value) Object.assign(corpoReq, { grupo_id: sel.value, grupo_nome: sel.selectedOptions[0].textContent.replace(/ \(\d+\)$/, '') });
+        try {
+          const r = await api('/whatsapp/config', { method: 'PUT', body: corpoReq });
+          this.app.toast(r.config.ativo ? `Pronto! Relatório no grupo ${r.config.grupo_nome} às ${r.config.horarios.join(', ')}.` : 'Salvo (envio automático desligado).');
+        } catch (err) { this.app.toast(err.message, 'erro'); }
+        this.renderWhatsApp();
+      };
+    }
+    box.querySelectorAll('[data-wpp]').forEach((b) => {
+      b.onclick = async () => {
+        const acao = b.dataset.wpp; const txt = b.textContent; b.disabled = true;
+        try {
+          if (acao === 'conectar') { b.textContent = 'Gerando QR…'; await api('/whatsapp/conectar', { method: 'POST' }); }
+          if (acao === 'sair') { if (!confirm('Desconectar o número da Sede? O relatório automático para até conectar de novo.')) { b.disabled = false; return; } await api('/whatsapp/desconectar', { method: 'POST' }); }
+          if (acao === 'previa') { const r = await api('/relatorio-vendas/previa'); const pre = box.querySelector('.wpp-previa'); pre.textContent = r.texto; pre.hidden = false; b.disabled = false; return; }
+          if (acao === 'enviar') { b.textContent = 'Enviando…'; await api('/whatsapp/enviar-agora', { method: 'POST' }); this.app.toast('Relatório enviado no grupo.'); }
+        } catch (err) { this.app.toast(err.message, 'erro'); b.textContent = txt; b.disabled = false; return; }
+        this.renderWhatsApp();
       };
     });
   }

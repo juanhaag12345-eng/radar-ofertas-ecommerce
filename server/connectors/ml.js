@@ -269,6 +269,15 @@ async function sincronizarPedidosConta(conta) {
     await q(`UPDATE sede.pedidos SET alerta_atraso=true WHERE id=$1`, [a.id]);
     await evento('envio_atrasado', `ATRASADA: despachar já #${a.numero} — ${(a.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 100)}`, { agente: 'deposito', detalhe: { id: a.id } });
   }
+  // Frete pago pelo vendedor em cada envio (para o lucro líquido do relatório de vendas). Busca uma vez por envio.
+  const semFrete = await many(`SELECT id, raw FROM sede.pedidos WHERE canal='ml' AND conta=$1 AND status='paid' AND frete_vendedor IS NULL
+      AND raw->>'shipping_id' IS NOT NULL AND emitido_em > now() - interval '70 days' ORDER BY emitido_em DESC LIMIT 150`, [conta.apelido]);
+  await emLotes(semFrete, 6, async (p) => {
+    const c = await api(`/shipments/${p.raw.shipping_id}/costs`).catch(() => null);
+    if (!c) return;
+    const s = (c.senders || []).find((x) => String(x.user_id) === String(conta.sellerId)) || (c.senders || [])[0];
+    await q(`UPDATE sede.pedidos SET frete_vendedor=$2 WHERE id=$1`, [p.id, Number(s?.cost || 0)]);
+  });
   const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND conta=$1 AND aguardando_envio`, [conta.apelido])).n;
   console.log(`[pedidos-ml] ${conta.apelido} envios por status:`, JSON.stringify(contagem), '→ aguardando envio:', total);
   return { pedidos: pedidos.length, envios: grupos.size, aguardando: total, novosAguardando };

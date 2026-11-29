@@ -441,3 +441,10 @@ body.gaveta-aberta #reuniao-vivo { display: none; }
 a.btn.coletor { display: inline-block; cursor: grab; }
 
 #meta-pop .chip.mini-link { background: none; border-style: dashed; font-size: 11.5px; }
+
+/* WhatsApp — relatório de vendas */
+.wpp-qr { display: block; width: 240px; height: 240px; margin: 10px 0; background: #fff; padding: 8px; border-radius: 10px; }
+.wpp-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.wpp-form label { flex: 1 1 220px; }
+.wpp-form label.check { flex-basis: 100%; }
+.wpp-previa { white-space: pre-wrap; font: 13px/1.45 system-ui, sans-serif; background: #0f1a14; color: #d9fdd3; border-radius: 10px; padding: 12px; margin-top: 10px; max-height: 420px; overflow: auto; }

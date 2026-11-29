@@ -63,6 +63,14 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  lucro_vendas: {
+    description: 'Vendas com LUCRO LÍQUIDO REAL de um período: pedidos, faturamento, lucro líquido (receita − tarifa ML − frete pago pelo vendedor − embalagem − imposto − custo real do produto que saiu do estoque), margem %, itens/unidades vendidos e mais vendidos. Use para "quanto lucramos hoje/ontem/no mês", "qual a margem da semana". Contas: principal (JD STORE + site, padrão), todas, site ou lista separada por vírgula.',
+    input_schema: S({ periodo: { type: 'string', enum: ['hoje', 'ontem', '7d', '30d', 'mes', 'mes_anterior', 'custom'] }, de: { type: 'string', description: 'AAAA-MM-DD (custom)' }, ate: { type: 'string', description: 'AAAA-MM-DD (custom)' }, contas: { type: 'string' } }),
+  },
+  relatorio_vendas_whatsapp: {
+    description: 'Relatório de vendas automático no GRUPO DO WHATSAPP da Diretoria (vendas, lucro líquido, margem, itens vendidos, mais vendidos e meta do mês). acao: "status" (conexão, grupo, horários, últimos envios), "previa" (mostra o texto que seria enviado), "enviar_agora" (manda já no grupo), "configurar" (ativar/desativar, horários, grupo pelo nome). A conexão do WhatsApp (QR code) e a escolha inicial do grupo ficam em Conexões → WhatsApp.',
+    input_schema: S({ acao: { type: 'string', enum: ['status', 'previa', 'enviar_agora', 'configurar'] }, ativo: { type: 'boolean' }, horarios: { type: 'array', items: { type: 'string' }, description: 'ex.: ["09:00","16:00","21:00"]' }, grupo: { type: 'string', description: 'nome (ou parte) do grupo' } }, ['acao']),
+  },
   gerar_documento: {
     description: 'Gera NA HORA um PDF (A4) e um Excel no padrão visual da Diretoria (cabeçalho azul-marinho, linhas zebradas, links clicáveis "Abrir", página numerada) a partir de QUALQUER tabela que você montar: lista de itens, comparação, relatório, resumo de vendas, concorrentes, plano de compras etc. Use SEMPRE que pedirem "me manda em PDF/Excel/planilha", "com os links", "num arquivo", ou quando uma lista ficar grande demais para o chat. Para garimpos prefira os links prontos /api/garimpos/N.pdf (já trazem a coluna Catálogo com link) — use gerar_documento quando pedirem colunas, filtros ou formatos diferentes do padrão do garimpo. Retorna os links; entregue-os ao usuário exatamente como no campo entregar_assim.',
     input_schema: S({
@@ -94,7 +102,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -192,6 +200,39 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'reuniao': {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
+    }
+    case 'lucro_vendas': {
+      const { resolverPeriodo } = await import('../faturamento.js');
+      const { calcularVendas } = await import('../relatorioVendas.js');
+      const p = resolverPeriodo(input.periodo || 'hoje', input.de, input.ate);
+      return { periodo: p.rotulo, ...(await calcularVendas({ de: p.de, ate: p.ate, contas: input.contas || 'principal' })) };
+    }
+    case 'relatorio_vendas_whatsapp': {
+      const wpp = await import('../connectors/whatsapp.js');
+      const env = await import('../envioRelatorio.js');
+      const { textoRelatorioVendas } = await import('../relatorioVendas.js');
+      const cfg = await getConfig();
+      if (input.acao === 'previa') return { texto: (await textoRelatorioVendas({ contas: cfg.whatsapp_relatorio_contas })).texto };
+      if (input.acao === 'enviar_agora') { const r = await env.enviarRelatorioVendas({ usuarioId: ctx.usuarioId, tipo: 'manual' }); return { ok: true, enviado_para: cfg.whatsapp_grupo_nome, texto: r.texto }; }
+      if (input.acao === 'configurar') {
+        const patch = {};
+        if (input.grupo) {
+          const gs = await wpp.listarGrupos();
+          const alvo = gs.find((g) => g.nome.toLowerCase() === input.grupo.toLowerCase()) || gs.filter((g) => g.nome.toLowerCase().includes(input.grupo.toLowerCase()));
+          const g = Array.isArray(alvo) ? (alvo.length === 1 ? alvo[0] : null) : alvo;
+          if (!g) return { erro: Array.isArray(alvo) && alvo.length ? `Mais de um grupo com esse nome: ${alvo.map((x) => x.nome).join(', ')}` : 'Grupo não encontrado', grupos: gs.map((x) => x.nome) };
+          patch.whatsapp_grupo_id = g.id; patch.whatsapp_grupo_nome = g.nome;
+        }
+        if (input.horarios) { const h = env.normalizarHorarios(input.horarios); if (h.length) patch.whatsapp_relatorio_horarios = h; }
+        if (typeof input.ativo === 'boolean') patch.whatsapp_relatorio_ativo = input.ativo;
+        const { setConfig } = await import('../core.js');
+        const novo = await setConfig(patch);
+        if (novo.whatsapp_relatorio_ativo && !novo.whatsapp_grupo_id) { await setConfig({ whatsapp_relatorio_ativo: false }); return { erro: 'Escolha o grupo antes de ativar (Conexões → WhatsApp ou informe o nome do grupo).' }; }
+      }
+      const c2 = await getConfig();
+      const st = wpp.statusWhatsApp();
+      return { whatsapp: st.status, numero: st.numero, ativo: !!c2.whatsapp_relatorio_ativo, grupo: c2.whatsapp_grupo_nome || null, horarios: env.normalizarHorarios(c2.whatsapp_relatorio_horarios),
+        ultimos_envios: await many(`SELECT slot, destino_nome, ok, erro, criado_em FROM sede.whatsapp_envios ORDER BY id DESC LIMIT 5`) };
     }
     case 'gerar_documento': {
       const { salvarDocumento } = await import('../documentos.js');

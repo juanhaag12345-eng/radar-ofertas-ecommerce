@@ -86,6 +86,11 @@ export const CONFIG_PADRAO = {
   modelo_autonomo: 'claude-haiku-5-5',
   conversas_ativas: true,
   intervalo_conversas_min: 60,
+  whatsapp_relatorio_ativo: false,  // envio automático do relatório de vendas no grupo
+  whatsapp_grupo_id: '',
+  whatsapp_grupo_nome: '',
+  whatsapp_relatorio_horarios: ['09:00', '16:00', '21:00'],
+  whatsapp_relatorio_contas: 'principal',
 };
 
 export async function getConfig() {
