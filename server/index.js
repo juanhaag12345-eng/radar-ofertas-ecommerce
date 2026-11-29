@@ -613,8 +613,8 @@ async function painelWhatsApp() {
 app.get('/api/whatsapp', autenticar, wrap(async (req, res) => res.json(await painelWhatsApp())));
 app.post('/api/whatsapp/conectar', autenticar, wrap(async (req, res) => {
   if (!soDiretor(req, res)) return;
-  await conectarWhatsApp();
-  for (let i = 0; i < 20 && ['conectando', 'reconectando'].includes(statusWhatsApp().status); i++) await new Promise((r) => setTimeout(r, 500));
+  await conectarWhatsApp({ telefone: req.body?.telefone });
+  for (let i = 0; i < 20 && (['conectando', 'reconectando'].includes(statusWhatsApp().status) || (req.body?.telefone && !statusWhatsApp().codigo && !statusWhatsApp().erro)); i++) await new Promise((r) => setTimeout(r, 500));
   res.json(await painelWhatsApp());
 }));
 app.post('/api/whatsapp/desconectar', autenticar, wrap(async (req, res) => {

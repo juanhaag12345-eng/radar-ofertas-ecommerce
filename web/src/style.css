@@ -449,3 +449,6 @@ a.btn.coletor { display: inline-block; cursor: grab; }
 .wpp-form label.check { flex-basis: 100%; }
 .wpp-previa { margin-top: 10px; max-height: 520px; overflow: auto; border-radius: 10px; }
 .wpp-previa img { width: 100%; display: block; border-radius: 10px; }
+
+.wpp-codigo { font-size: 26px; letter-spacing: 3px; color: #FFE600; }
+.wpp-tel { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 8px; }

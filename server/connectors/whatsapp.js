@@ -14,10 +14,12 @@ async function lib() {
 const resumo = (o, m) => `${typeof o === 'string' ? o : m || ''} ${o?.err?.message || o?.error?.message || ''}`.trim().slice(0, 300);
 const silencioso = { level: 'error', trace() {}, debug() {}, info() {}, warn() {}, error(o, m) { console.error('[whatsapp:lib]', resumo(o, m)); }, fatal(o, m) { console.error('[whatsapp:lib]', resumo(o, m)); }, child() { return silencioso; } };
 
-const estado = { status: 'desconectado', qr: null, numero: null, nome: null, erro: null, desde: null };
+const estado = { status: 'desconectado', qr: null, codigo: null, numero: null, nome: null, erro: null, desde: null };
 let sock = null; let tentativas = 0; let parando = false; let timerReconexao = null;
 let auth = null;            // sessão em memória (reaproveitada nas reconexões — evita perder o pareamento logo após ler o QR)
 let gravando = Promise.resolve();
+let pedidoCodigo = null;     // telefone para conectar por código (alternativa ao QR)
+const VERSAO_FIXA = process.env.WA_VERSION ? process.env.WA_VERSION.split('.').map(Number) : null; // ex.: 2.3000.1029000000
 
 function publicar() {
   transmitir({ tipo: 'whatsapp', status: estado.status });
@@ -75,7 +77,15 @@ export function statusWhatsApp() {
   return { ...estado };
 }
 
-export async function conectarWhatsApp() {
+export async function conectarWhatsApp({ telefone } = {}) {
+  if (telefone) {
+    const t = String(telefone).replace(/\D/g, '');
+    pedidoCodigo = t.length <= 11 ? `55${t}` : t; estado.codigo = null;
+    if (sock && estado.status === 'aguardando_qr') {
+      try { estado.codigo = await sock.requestPairingCode(pedidoCodigo); } catch (e) { estado.erro = `Não consegui gerar o código: ${e.message}`; }
+      publicar(); return statusWhatsApp();
+    }
+  }
   if (sock && ['conectado', 'aguardando_qr', 'conectando'].includes(estado.status)) return statusWhatsApp();
   parando = false; clearTimeout(timerReconexao);
   const { default: makeWASocket, DisconnectReason, fetchLatestWaWebVersion, fetchLatestBaileysVersion, Browsers } = await lib();
@@ -84,9 +94,19 @@ export async function conectarWhatsApp() {
   if (!auth) auth = await estadoAuthBanco();
   const { state } = auth;
   const salvarCreds = () => { gravando = gravando.then(() => auth?.salvarCreds()).catch((e) => console.error('[whatsapp] salvar sessão', e.message)); return gravando; };
-  let version;
-  try { ({ version } = await (fetchLatestWaWebVersion || fetchLatestBaileysVersion)()); } catch { /* usa a padrão da lib */ }
-  console.log('[whatsapp] conectando, versão WA', (version || []).join('.'));
+  // Versão do WhatsApp Web: precisa ser a atual, senão o celular recusa o pareamento ("verifique sua conexão")
+  const candidatas = [];
+  for (const [nome, fn] of [['web', fetchLatestWaWebVersion], ['baileys', fetchLatestBaileysVersion]]) {
+    if (!fn) continue;
+    try {
+      const r = await fn();
+      console.log('[whatsapp] versão', nome, (r?.version || []).join('.'), r?.isLatest ? 'ok' : `(não confirmada: ${r?.error?.message || r?.error || '?'})`);
+      if (r?.isLatest && r.version) candidatas.push(r.version);
+    } catch (e) { console.log('[whatsapp] versão', nome, 'falhou', e.message); }
+  }
+  if (VERSAO_FIXA) candidatas.push(VERSAO_FIXA);
+  const version = candidatas.sort((a, b) => b[2] - a[2])[0];
+  console.log('[whatsapp] conectando, versão WA', (version || ['padrão da lib']).join('.'));
   estado.status = 'conectando'; estado.erro = null; publicar();
   const s = makeWASocket({
     ...(version ? { version } : {}), auth: state, logger: silencioso, printQRInTerminal: false,
@@ -99,10 +119,15 @@ export async function conectarWhatsApp() {
     if (s !== sock) return;
     if (u.qr) {
       estado.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 280 });
-      estado.status = 'aguardando_qr'; publicar();
+      estado.status = 'aguardando_qr';
+      if (pedidoCodigo && !estado.codigo) {
+        try { estado.codigo = await s.requestPairingCode(pedidoCodigo); console.log('[whatsapp] código de pareamento gerado'); }
+        catch (e) { estado.erro = `Não consegui gerar o código: ${e.message}`; console.log('[whatsapp] código falhou', e.message); }
+      }
+      publicar();
     }
     if (u.connection === 'open') {
-      tentativas = 0; estado.status = 'conectado'; estado.qr = null; estado.erro = null; estado.desde = new Date().toISOString();
+      tentativas = 0; pedidoCodigo = null; estado.status = 'conectado'; estado.qr = null; estado.codigo = null; estado.erro = null; estado.desde = new Date().toISOString();
       estado.numero = (s.user?.id || '').split(':')[0].split('@')[0] || null; estado.nome = s.user?.name || null;
       console.log('[whatsapp] conectado', estado.numero);
       publicar();
