@@ -2,6 +2,7 @@
 // (WhatsApp Web) de um número de vocês, lendo um QR code no painel Conexões.
 // A sessão fica salva no banco (sede.whatsapp_auth), então sobrevive a reinícios e deploys.
 import QRCode from 'qrcode';
+import crypto from 'node:crypto';
 import { one, many, q } from '../db.js';
 import { transmitir } from '../core.js';
 
@@ -26,7 +27,9 @@ const estado = { status: 'desconectado', qr: null, codigo: null, numero: null, n
 let sock = null; let tentativas = 0; let parando = false; let timerReconexao = null;
 let auth = null;            // sessão em memória (reaproveitada nas reconexões — evita perder o pareamento logo após ler o QR)
 let gravando = Promise.resolve();
-let pedidoCodigo = null;     // telefone para conectar por código (alternativa ao QR)
+let pedidoCodigo = null;
+let trocasAdv = [];         // [antigo, novo] — quando o WhatsApp pede para escanear de novo, o segredo do QR muda
+let ultimoQR = null;     // telefone para conectar por código (alternativa ao QR)
 const VERSAO_FIXA = process.env.WA_VERSION ? process.env.WA_VERSION.split('.').map(Number) : null; // ex.: 2.3000.1029000000
 
 function publicar() {
@@ -119,14 +122,32 @@ export async function conectarWhatsApp({ telefone } = {}) {
   const s = makeWASocket({
     ...(version ? { version } : {}), auth: state, logger: silencioso, printQRInTerminal: false,
     browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false,
-    shouldSyncHistoryMessage: () => false, generateHighQualityLinkPreview: false,
+    generateHighQualityLinkPreview: false,
   });
   sock = s;
   s.ev.on('creds.update', salvarCreds);
+  trocasAdv = []; ultimoQR = null;
+  // Desde 2026 o WhatsApp, depois da 1ª leitura, manda "companion_reg_refresh" e pede para escanear de novo:
+  // é preciso trocar o segredo ADV e mostrar o próximo QR já com o segredo novo (a lib ainda não faz isso).
+  s.ws.on('CB:notification', async (node) => {
+    if (node?.attrs?.type !== 'companion_reg_refresh' || s !== sock) return;
+    try {
+      const antigo = state.creds.advSecretKey;
+      const novo = crypto.randomBytes(32).toString('base64');
+      state.creds.advSecretKey = novo; trocasAdv.push([antigo, novo]); salvarCreds();
+      console.log('[whatsapp] WhatsApp pediu nova leitura (companion_reg_refresh) — segredo do QR renovado');
+      if (!state.creds.me) await s.sendNode({ tag: 'ack', attrs: { id: node.attrs.id, to: node.attrs.from, class: 'notification', type: node.attrs.type } }).catch(() => {});
+      if (ultimoQR) {
+        estado.qr = await QRCode.toDataURL(comTrocas(ultimoQR), { margin: 1, width: 280 });
+        estado.releitura = true; publicar();
+      }
+    } catch (e) { console.error('[whatsapp] companion_reg_refresh', e.message); }
+  });
   s.ev.on('connection.update', async (u) => {
     if (s !== sock) return;
     if (u.qr) {
-      estado.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 280 });
+      ultimoQR = u.qr;
+      estado.qr = await QRCode.toDataURL(comTrocas(u.qr), { margin: 1, width: 280 });
       estado.status = 'aguardando_qr';
       if (pedidoCodigo && !estado.codigo) {
         try { estado.codigo = await s.requestPairingCode(pedidoCodigo); console.log('[whatsapp] código de pareamento gerado'); }
@@ -135,7 +156,7 @@ export async function conectarWhatsApp({ telefone } = {}) {
       publicar();
     }
     if (u.connection === 'open') {
-      tentativas = 0; pedidoCodigo = null; estado.status = 'conectado'; estado.qr = null; estado.codigo = null; estado.erro = null; estado.desde = new Date().toISOString();
+      tentativas = 0; pedidoCodigo = null; estado.releitura = false; estado.status = 'conectado'; estado.qr = null; estado.codigo = null; estado.erro = null; estado.desde = new Date().toISOString();
       estado.numero = (s.user?.id || '').split(':')[0].split('@')[0] || null; estado.nome = s.user?.name || null;
       console.log('[whatsapp] conectado', estado.numero);
       publicar();
@@ -176,6 +197,12 @@ export async function desconectarWhatsApp() {
   Object.assign(estado, { status: 'desconectado', qr: null, numero: null, nome: null, erro: null, desde: null });
   publicar();
   return statusWhatsApp();
+}
+
+function comTrocas(qr) {
+  let t = qr;
+  for (const [a, n] of trocasAdv) t = t.split(a).join(n);
+  return t;
 }
 
 async function pronto() {

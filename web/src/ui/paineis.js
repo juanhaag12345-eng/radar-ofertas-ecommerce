@@ -338,7 +338,7 @@ export class Paineis {
     } else if (w.status === 'aguardando_qr' && w.qr) {
       corpo += `<ol class="meta"><li>No celular do número que vai mandar o relatório (ele precisa estar no grupo), abra o WhatsApp.</li>
         <li>Toque em ⋮ (ou Configurações) → <b>Aparelhos conectados</b> → <b>Conectar aparelho</b>.</li><li>Aponte a câmera para o código abaixo.</li></ol>
-        <img class="wpp-qr" src="${w.qr}" alt="QR code do WhatsApp"/><p class="meta">O código muda a cada ~20 segundos; esta tela atualiza sozinha.</p>
+        ${w.releitura ? '<p><b>O WhatsApp pediu para escanear de novo:</b> leia este novo código agora.</p>' : ''}<img class="wpp-qr" src="${w.qr}" alt="QR code do WhatsApp"/><p class="meta">O código muda a cada ~20 segundos; esta tela atualiza sozinha.</p>
         ${w.codigo ? `<p>Ou, no celular, toque em <b>Conectar com número de telefone</b> e digite: <b class="wpp-codigo">${esc(w.codigo.match(/.{1,4}/g).join('-'))}</b></p>`
           : `<form class="wpp-tel"><label>Prefere conectar por código? Número do WhatsApp (com DDD)<input name="tel" placeholder="47 99999-9999" inputmode="tel"/></label><button class="btn">Gerar código</button></form>`}
         ${w.erro ? `<p class="neg">${esc(w.erro)}</p>` : ''}`;
