@@ -12,7 +12,7 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
-import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios } from './envioRelatorio.js';
+import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual } from './envioRelatorio.js';
 import { textoRelatorioVendas } from './relatorioVendas.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
@@ -643,6 +643,11 @@ app.put('/api/whatsapp/config', autenticar, wrap(async (req, res) => {
 app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   const r = await enviarRelatorioVendas({ usuarioId: req.usuario.id, tipo: 'manual' });
   res.json({ ok: true, texto: r.texto });
+}));
+app.get('/api/relatorio-vendas/imagem.png', autenticar, wrap(async (req, res) => {
+  const { png } = await imagemRelatorioAtual(req.query.contas);
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store');
+  res.send(png);
 }));
 app.get('/api/relatorio-vendas/previa', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();

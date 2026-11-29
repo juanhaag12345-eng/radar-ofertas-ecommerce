@@ -1,8 +1,27 @@
 // Envio do relatório de vendas para o grupo do WhatsApp (agendado e sob demanda)
 import { one, q } from './db.js';
-import { getConfig, evento } from './core.js';
+import { getConfig, setConfig, evento } from './core.js';
 import { textoRelatorioVendas } from './relatorioVendas.js';
-import { enviarTexto, statusWhatsApp } from './connectors/whatsapp.js';
+import { enviarImagem, statusWhatsApp, listarGrupos, quandoConectar } from './connectors/whatsapp.js';
+import { imagemRelatorio } from './cartaoRelatorio.js';
+
+export const GRUPO_PADRAO = 'Mercado Livre';
+// Ao conectar o número: se ainda não há grupo escolhido, usa o grupo "Mercado Livre" e liga o envio automático
+quandoConectar(async () => {
+  const cfg = await getConfig();
+  if (cfg.whatsapp_grupo_id) return;
+  const gs = await listarGrupos();
+  const g = gs.find((x) => x.nome.trim().toLowerCase() === GRUPO_PADRAO.toLowerCase()) || gs.filter((x) => x.nome.toLowerCase().includes('mercado livre'))[0];
+  if (!g) return;
+  await setConfig({ whatsapp_grupo_id: g.id, whatsapp_grupo_nome: g.nome, whatsapp_relatorio_ativo: true });
+  await evento('whatsapp', `Relatório de vendas ligado no grupo ${g.nome} (09h, 16h e 21h)`, { agente: 'gestor' });
+});
+
+export async function imagemRelatorioAtual(contas) {
+  const cfg = await getConfig();
+  const r = await textoRelatorioVendas({ contas: contas || cfg.whatsapp_relatorio_contas || 'principal' });
+  return { png: imagemRelatorio(r.dados), texto: r.texto };
+}
 
 const TZ = 'America/Sao_Paulo';
 const agoraSP = () => {
@@ -22,9 +41,9 @@ export async function enviarRelatorioVendas({ slot = null, usuarioId = null, tip
   const cfg = await getConfig();
   const jid = destino || cfg.whatsapp_grupo_id;
   if (!jid) throw new Error('Escolha o grupo do WhatsApp em Conexões → WhatsApp.');
-  const { texto } = await textoRelatorioVendas({ contas: cfg.whatsapp_relatorio_contas || 'principal' });
+  const { png, texto } = await imagemRelatorioAtual(cfg.whatsapp_relatorio_contas);
   try {
-    await enviarTexto(jid, texto);
+    await enviarImagem(jid, png);
     await q(`INSERT INTO sede.whatsapp_envios (tipo, slot, destino, destino_nome, texto, ok, usuario_id) VALUES ($1,$2,$3,$4,$5,true,$6)`,
       [tipo, slot, jid, cfg.whatsapp_grupo_nome || null, texto, usuarioId]);
     await evento('whatsapp', `Relatório de vendas enviado no grupo ${cfg.whatsapp_grupo_nome || ''}`.trim(), { agente: 'gestor' });

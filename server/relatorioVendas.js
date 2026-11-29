@@ -84,10 +84,12 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
   const mes = resolverPeriodo('mes');
   const vMes = await calcularVendas({ de: mes.de, ate: mes.ate, contas });
   const meta = (await metaDoMes(hoje)).valor;
+  const dados = { contas: vHoje.contas_rotulo, data_txt: dataTxt, hora, hoje: vHoje, mes: vMes, mes_rotulo: mes.rotulo, meta, ontem: null, restam: null };
   const partes = [`📊 *Relatório de vendas — ${vHoje.contas_rotulo}*`, `_${dataTxt} · ${String(hora).padStart(2, '0')}h_`, ''];
   if (hora < 12) {
     const ontem = resolverPeriodo('ontem');
     const vOntem = await calcularVendas({ de: ontem.de, ate: ontem.ate, contas });
+    dados.ontem = vOntem;
     partes.push(bloco('Ontem (dia fechado)', vOntem), '');
     partes.push(`*Hoje até agora:* ${vHoje.pedidos} pedidos · ${brl(vHoje.faturamento)}${vHoje.pedidos ? ` · lucro ${brl(vHoje.lucro_liquido)}` : ''}`);
   } else {
@@ -98,8 +100,9 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
   if (meta && vMes.faturamento < meta) {
     const fim = new Date(`${hoje.slice(0, 7)}-01T12:00:00Z`); fim.setUTCMonth(fim.getUTCMonth() + 1); fim.setUTCDate(0);
     const restam = fim.getUTCDate() - Number(hoje.slice(8, 10)) + 1;
+    dados.restam = restam;
     partes.push(`Faltam ${brl0(meta - vMes.faturamento)} → ${brl0((meta - vMes.faturamento) / restam)}/dia nos ${restam} dias que restam`);
   }
   partes.push('', '_Sede dos Agentes_ 🤖');
-  return { texto: partes.join('\n'), hoje: vHoje, mes: vMes };
+  return { texto: partes.join('\n'), hoje: vHoje, mes: vMes, dados };
 }

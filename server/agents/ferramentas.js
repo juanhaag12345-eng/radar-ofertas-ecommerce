@@ -68,7 +68,7 @@ export const DEFINICOES = {
     input_schema: S({ periodo: { type: 'string', enum: ['hoje', 'ontem', '7d', '30d', 'mes', 'mes_anterior', 'custom'] }, de: { type: 'string', description: 'AAAA-MM-DD (custom)' }, ate: { type: 'string', description: 'AAAA-MM-DD (custom)' }, contas: { type: 'string' } }),
   },
   relatorio_vendas_whatsapp: {
-    description: 'Relatório de vendas automático no GRUPO DO WHATSAPP da Diretoria (vendas, lucro líquido, margem, itens vendidos, mais vendidos e meta do mês). acao: "status" (conexão, grupo, horários, últimos envios), "previa" (mostra o texto que seria enviado), "enviar_agora" (manda já no grupo), "configurar" (ativar/desativar, horários, grupo pelo nome). A conexão do WhatsApp (QR code) e a escolha inicial do grupo ficam em Conexões → WhatsApp.',
+    description: 'Relatório de vendas automático no GRUPO DO WHATSAPP "Mercado Livre", enviado como IMAGEM (cartão visual com vendas, lucro líquido, margem, itens vendidos, mais vendidos e meta do mês). acao: "status" (conexão, grupo, horários, últimos envios), "previa" (mostra o texto que seria enviado), "enviar_agora" (manda já no grupo), "configurar" (ativar/desativar, horários, grupo pelo nome). A conexão do WhatsApp (QR code) e a escolha inicial do grupo ficam em Conexões → WhatsApp.',
     input_schema: S({ acao: { type: 'string', enum: ['status', 'previa', 'enviar_agora', 'configurar'] }, ativo: { type: 'boolean' }, horarios: { type: 'array', items: { type: 'string' }, description: 'ex.: ["09:00","16:00","21:00"]' }, grupo: { type: 'string', description: 'nome (ou parte) do grupo' } }, ['acao']),
   },
   gerar_documento: {
@@ -212,7 +212,7 @@ export async function executarFerramenta(nome, input, ctx) {
       const env = await import('../envioRelatorio.js');
       const { textoRelatorioVendas } = await import('../relatorioVendas.js');
       const cfg = await getConfig();
-      if (input.acao === 'previa') return { texto: (await textoRelatorioVendas({ contas: cfg.whatsapp_relatorio_contas })).texto };
+      if (input.acao === 'previa') return { imagem: '/api/relatorio-vendas/imagem.png', entregar_assim: '[🖼️ Ver a imagem do relatório](/api/relatorio-vendas/imagem.png)', conteudo_em_texto: (await textoRelatorioVendas({ contas: cfg.whatsapp_relatorio_contas })).texto };
       if (input.acao === 'enviar_agora') { const r = await env.enviarRelatorioVendas({ usuarioId: ctx.usuarioId, tipo: 'manual' }); return { ok: true, enviado_para: cfg.whatsapp_grupo_nome, texto: r.texto }; }
       if (input.acao === 'configurar') {
         const patch = {};

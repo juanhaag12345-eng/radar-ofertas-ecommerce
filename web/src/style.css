@@ -447,4 +447,5 @@ a.btn.coletor { display: inline-block; cursor: grab; }
 .wpp-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .wpp-form label { flex: 1 1 220px; }
 .wpp-form label.check { flex-basis: 100%; }
-.wpp-previa { white-space: pre-wrap; font: 13px/1.45 system-ui, sans-serif; background: #0f1a14; color: #d9fdd3; border-radius: 10px; padding: 12px; margin-top: 10px; max-height: 420px; overflow: auto; }
+.wpp-previa { margin-top: 10px; max-height: 520px; overflow: auto; border-radius: 10px; }
+.wpp-previa img { width: 100%; display: block; border-radius: 10px; }

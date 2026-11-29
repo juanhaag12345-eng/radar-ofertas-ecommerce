@@ -322,7 +322,7 @@ export class Paineis {
     const rot = { conectado: ['conectado', 'Conectado'], aguardando_qr: ['testando', 'Leia o QR code'], conectando: ['testando', 'Conectando…'], reconectando: ['testando', 'Reconectando…'], desconectado: ['desconectado', 'Desconectado'] }[w.status] || ['desconectado', w.status];
     const c = w.config;
     let corpo = `<header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st st-${rot[0]}">${rot[1]}</span></header>
-      <p class="meta">A Sede manda no grupo o relatório com vendas, lucro líquido, margem, itens vendidos e a meta do mês. De manhã vem também o dia anterior fechado.</p>`;
+      <p class="meta">A Sede manda no grupo uma <b>imagem</b> com vendas, lucro líquido, margem, itens vendidos, mais vendidos e a meta do mês. De manhã vem também o dia anterior fechado. Ao conectar, o grupo "Mercado Livre" é escolhido sozinho.</p>`;
     if (w.status === 'conectado') {
       corpo += `<p>Número conectado: <b>${esc(w.nome || '')} ${w.numero ? `+${esc(w.numero)}` : ''}</b></p>
         <form class="wpp-form">
@@ -334,7 +334,7 @@ export class Paineis {
           <button type="button" class="btn" data-wpp="enviar">Enviar agora no grupo</button>
           ${diretor ? '<button type="button" class="btn" data-wpp="sair">Desconectar número</button>' : ''}
         </form>
-        <pre class="wpp-previa" hidden></pre>`;
+        <div class="wpp-previa" hidden></div>`;
     } else if (w.status === 'aguardando_qr' && w.qr) {
       corpo += `<ol class="meta"><li>No celular do número que vai mandar o relatório (ele precisa estar no grupo), abra o WhatsApp.</li>
         <li>Toque em ⋮ (ou Configurações) → <b>Aparelhos conectados</b> → <b>Conectar aparelho</b>.</li><li>Aponte a câmera para o código abaixo.</li></ol>
@@ -352,7 +352,7 @@ export class Paineis {
     if (f) {
       api('/whatsapp/grupos').then((gs) => {
         const sel = f.querySelector('select[name=grupo]');
-        sel.innerHTML = `<option value="">— escolha o grupo —</option>${gs.map((g) => `<option value="${esc(g.id)}" ${g.id === c.grupo_id ? 'selected' : ''}>${esc(g.nome)} (${g.participantes})</option>`).join('')}`;
+        sel.innerHTML = `<option value="">— escolha o grupo —</option>${gs.map((g) => `<option value="${esc(g.id)}" ${g.id === c.grupo_id || (!c.grupo_id && g.nome.trim().toLowerCase() === 'mercado livre') ? 'selected' : ''}>${esc(g.nome)} (${g.participantes})</option>`).join('')}`;
       }).catch((e) => this.app.toast(e.message, 'erro'));
       f.onsubmit = async (e) => {
         e.preventDefault();
@@ -372,7 +372,7 @@ export class Paineis {
         try {
           if (acao === 'conectar') { b.textContent = 'Gerando QR…'; await api('/whatsapp/conectar', { method: 'POST' }); }
           if (acao === 'sair') { if (!confirm('Desconectar o número da Sede? O relatório automático para até conectar de novo.')) { b.disabled = false; return; } await api('/whatsapp/desconectar', { method: 'POST' }); }
-          if (acao === 'previa') { const r = await api('/relatorio-vendas/previa'); const pre = box.querySelector('.wpp-previa'); pre.textContent = r.texto; pre.hidden = false; b.disabled = false; return; }
+          if (acao === 'previa') { const pre = box.querySelector('.wpp-previa'); pre.innerHTML = `<img src="/api/relatorio-vendas/imagem.png?t=${Date.now()}" alt="Prévia do relatório"/>`; pre.hidden = false; b.disabled = false; return; }
           if (acao === 'enviar') { b.textContent = 'Enviando…'; await api('/whatsapp/enviar-agora', { method: 'POST' }); this.app.toast('Relatório enviado no grupo.'); }
         } catch (err) { this.app.toast(err.message, 'erro'); b.textContent = txt; b.disabled = false; return; }
         this.renderWhatsApp();
