@@ -136,6 +136,21 @@ addItem(produto, quantidade, tipoVenda);
 showToast(`${produto.nome} adicionado ao carrinho`);
 }
 
+async function compartilharProduto() {
+const url = `${window.location.origin}/produto/${produto.id}`;
+const texto = `Olha essa oferta no Radar de Ofertas: ${nomeExibido} 🔥`;
+if (navigator.share) {
+try {
+await navigator.share({ title: nomeExibido, text: texto, url });
+} catch (err) {
+// usuário cancelou o compartilhamento -- não faz nada
+}
+return;
+}
+// sem suporte a navigator.share (ex.: desktop): abre direto o compartilhamento do WhatsApp
+window.open(`https://wa.me/?text=${encodeURIComponent(`${texto} ${url}`)}`, '_blank', 'noopener');
+}
+
 function selecionarTier(tier) {
 setTipoVenda(tier);
 setQuantidade(1);
@@ -457,6 +472,14 @@ aria-label="Favoritar"
 onClick={alternarFavorito}
 >
 {favoritado ? '♥' : '♡'}
+</button>
+<button className="btn-share" aria-label="Compartilhar" onClick={compartilharProduto}>
+<svg viewBox="0 0 24 24" fill="none" width="20" height="20">
+<circle cx="18" cy="5" r="2.6" stroke="currentColor" strokeWidth="1.8" />
+<circle cx="6" cy="12" r="2.6" stroke="currentColor" strokeWidth="1.8" />
+<circle cx="18" cy="19" r="2.6" stroke="currentColor" strokeWidth="1.8" />
+<path d="M8.3 10.7 15.7 6.3M8.3 13.3l7.4 4.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+</svg>
 </button>
 </div>
  
