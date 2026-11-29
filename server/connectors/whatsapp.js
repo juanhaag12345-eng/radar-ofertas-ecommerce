@@ -11,8 +11,16 @@ async function lib() {
   return baileys;
 }
 
-const resumo = (o, m) => `${typeof o === 'string' ? o : m || ''} ${o?.err?.message || o?.error?.message || ''}`.trim().slice(0, 300);
-const silencioso = { level: 'error', trace() {}, debug() {}, info() {}, warn() {}, error(o, m) { console.error('[whatsapp:lib]', resumo(o, m)); }, fatal(o, m) { console.error('[whatsapp:lib]', resumo(o, m)); }, child() { return silencioso; } };
+const resumo = (o, m) => {
+  if (typeof o === 'string') return o.slice(0, 400);
+  let extra = '';
+  try {
+    extra = JSON.stringify(o, (k, v) => (v && v.type === 'Buffer' ? '[buf]' : v instanceof Uint8Array ? '[buf]' : v instanceof Error ? { msg: v.message, stack: (v.stack || '').split('\n').slice(0, 3).join(' | ') } : v));
+  } catch { extra = String(o); }
+  return `${m || ''} ${extra}`.slice(0, 700);
+};
+// Diagnóstico do pareamento: registra info/aviso/erro da biblioteca (sem trace/debug)
+const silencioso = { level: 'info', trace() {}, debug() {}, info(o, m) { console.log('[whatsapp:lib:info]', resumo(o, m)); }, warn(o, m) { console.log('[whatsapp:lib:warn]', resumo(o, m)); }, error(o, m) { console.error('[whatsapp:lib:erro]', resumo(o, m)); }, fatal(o, m) { console.error('[whatsapp:lib:fatal]', resumo(o, m)); }, child() { return silencioso; } };
 
 const estado = { status: 'desconectado', qr: null, codigo: null, numero: null, nome: null, erro: null, desde: null };
 let sock = null; let tentativas = 0; let parando = false; let timerReconexao = null;
