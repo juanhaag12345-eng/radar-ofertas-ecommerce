@@ -119,8 +119,8 @@ async function atualizarOutdoors(forcar) {
 app.atualizarOutdoorsEmBreve = () => { clearTimeout(timerOutdoor); timerOutdoor = setTimeout(() => atualizarOutdoors(true), 4000); };
 
 const CAMERAS = {
-  geral: { pos: [2, 70, 62], alvo: [2, 2, -5] },
-  vendas: { pos: [5, 26, 14], alvo: [5, 11, -31] },
+  geral: { pos: [4, 84, 70], alvo: [4, 5, -12] },
+  vendas: { pos: [6.5, 28, 20], alvo: [6.5, 12, -31] },
   deposito: { pos: [-20, 30, 26], alvo: [-20, 0, -4] },
   expedicao: { pos: [-18, 18, 30], alvo: [-18, 0, 12] },
   escritorios: { pos: [19, 34, 26], alvo: [19, 0, -2] },

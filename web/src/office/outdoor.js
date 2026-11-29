@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { textura } from './world.js';
 
 const CW = 2048; const CH = 1120;          // resolução do painel (px)
-const PW = 27; const PH = PW * (CH / CW);  // tamanho do painel (m)
+const PW = 32; const PH = PW * (CH / CW);  // tamanho do painel (m)
 const BASE = 4.2;                           // altura do pé do painel
 const INCL = -0.34;                         // inclinado para trás, de frente para a câmera aérea
 const Z = -31;
@@ -20,9 +20,11 @@ function painel(scene, x, rotuloHover) {
   const grupo = new THREE.Group(); grupo.position.set(x, 0, Z);
   const metal = new THREE.MeshStandardMaterial({ color: '#2b3340', roughness: 0.5, metalness: 0.7 });
   // postes
+  // postes atrás do painel (não cruzam a tela)
+  const hPoste = BASE + PH * 0.7;
   for (const s of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, BASE + PH * 0.55, 0.7), metal);
-    p.position.set(s * PW * 0.3, (BASE + PH * 0.55) / 2, 0.9); p.castShadow = true; grupo.add(p);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, hPoste, 0.8), metal);
+    p.position.set(s * PW * 0.3, hPoste / 2, -(PH * 0.25) * Math.sin(-INCL) - 1.4); p.castShadow = true; grupo.add(p);
   }
   const quadro = new THREE.Group(); quadro.position.set(0, BASE + (PH / 2) * Math.cos(INCL), 0); quadro.rotation.x = INCL;
   const moldura = new THREE.Mesh(new THREE.BoxGeometry(PW + 1, PH + 1, 0.6), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.4, metalness: 0.5 }));
@@ -42,8 +44,8 @@ function painel(scene, x, rotuloHover) {
 }
 
 export function criarOutdoors(scene, interativos) {
-  const dia = painel(scene, -9.5, 'outdoor');
-  const mes = painel(scene, 19.5, 'outdoor');
+  const dia = painel(scene, -10.5, 'outdoor');
+  const mes = painel(scene, 23.5, 'outdoor');
   interativos.push(dia.tela, mes.tela);
   return { dia: dia.tex, mes: mes.tex };
 }
