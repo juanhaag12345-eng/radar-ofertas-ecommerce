@@ -13,7 +13,7 @@ import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
 import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual } from './envioRelatorio.js';
-import { textoRelatorioVendas } from './relatorioVendas.js';
+import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -644,6 +644,7 @@ app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   const r = await enviarRelatorioVendas({ usuarioId: req.usuario.id, tipo: 'manual' });
   res.json({ ok: true, texto: r.texto });
 }));
+app.get('/api/painel-vendas', autenticar, wrap(async (req, res) => res.json(await painelVendas({ forcar: !!req.query.forcar }))));
 app.get('/api/relatorio-vendas/imagem.png', autenticar, wrap(async (req, res) => {
   const { png } = await imagemRelatorioAtual(req.query.contas);
   res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store');

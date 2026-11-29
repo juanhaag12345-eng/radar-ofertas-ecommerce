@@ -3,6 +3,7 @@ import { diag, nivel3D, definirNivel3D } from './diag.js';
 import * as THREE from 'three';
 import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo, statusEnvio } from './api.js';
 import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
+import { criarOutdoors, escreverOutdoorDia, escreverOutdoorMes } from './office/outdoor.js';
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
 import { Estoque, Recebimento } from './office/deposito3d.js';
@@ -74,7 +75,7 @@ function casca() {
     </header>
     <nav class="ferramentas">
       <div class="grupo-f"><small>Câmera</small>
-        <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button>
+        <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button><button data-cam="vendas" title="Outdoors de vendas">📊</button>
         <button data-cam="escritorios" title="Escritórios">🧑‍💼</button><button data-cam="reuniao" title="Sala de reunião">🗣️</button><button data-cam="diretoria" title="Diretoria">⭐</button></div>
       <div class="grupo-f"><button id="ocultar" title="Ocultar dados (números e etiquetas)">🙈</button><button id="ajuda-btn" title="Como navegar">?</button></div>
     </nav>
@@ -105,8 +106,21 @@ function casca() {
     <div id="carregando" class="carregando-tela"><div class="spinner"></div><p>Abrindo a Sede…</p></div>`;
 }
 
+// ---------------- Outdoors de vendas (hoje e mês) ----------------
+let dadosOutdoor = null; let timerOutdoor = null;
+function desenharOutdoors() {
+  if (!app.outdoors || !dadosOutdoor) return;
+  try { escreverOutdoorDia(app.outdoors.dia, dadosOutdoor); escreverOutdoorMes(app.outdoors.mes, dadosOutdoor); } catch (e) { console.warn('outdoor', e); }
+}
+async function atualizarOutdoors(forcar) {
+  if (!app.outdoors) return;
+  try { dadosOutdoor = await api(`/painel-vendas${forcar ? '?forcar=1' : ''}`); desenharOutdoors(); } catch { /* tenta no próximo ciclo */ }
+}
+app.atualizarOutdoorsEmBreve = () => { clearTimeout(timerOutdoor); timerOutdoor = setTimeout(() => atualizarOutdoors(true), 4000); };
+
 const CAMERAS = {
-  geral: { pos: [-4, 64, 60], alvo: [-2, 0, 0] },
+  geral: { pos: [2, 70, 62], alvo: [2, 2, -5] },
+  vendas: { pos: [5, 26, 14], alvo: [5, 11, -31] },
   deposito: { pos: [-20, 30, 26], alvo: [-20, 0, -4] },
   expedicao: { pos: [-18, 18, 30], alvo: [-18, 0, 12] },
   escritorios: { pos: [19, 34, 26], alvo: [19, 0, -2] },
@@ -354,6 +368,7 @@ function aplicarEstado() {
 // ---------------- Dica de hover ----------------
 function htmlDica(h) {
   if (!h) return '';
+  if (h.tipo === 'outdoor') return '<b>Outdoor de vendas</b><br>Atualiza sozinho a cada venda e a cada minuto.<br><small>Clique para ver faturamento × meta e mudar o período.</small>';
   if (h.tipo === 'pedido') {
     const p = h.pedido; const pz = prazoTexto(p.prazo_despacho);
     return `<header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? `ML · ${esc(p.conta || '')}` : 'Radar Ofertas'}</span><b>#${esc(p.numero)}</b></header>
@@ -460,6 +475,7 @@ function configurarInteracao() {
     else if (h.tipo === 'diretor') app.paineis.abrir('aprovacoes');
     else if (h.tipo === 'nicolle') app.paineis.abrir('pedidos');
     else if (h.tipo === 'caminhao') app.paineis.abrir('muller');
+    else if (h.tipo === 'outdoor') abrirMeta();
   });
   labels.domElement.addEventListener('dblclick', (ev) => {
     const r = labels.domElement.getBoundingClientRect();
@@ -599,7 +615,8 @@ function conectarStream() {
     }
     app.estado.eventos.unshift(ev); ticker();
     app.coreo?.evento(ev);
-    if (['venda_ml', 'venda_radar'].includes(ev.tipo)) app.toast(`📦 ${ev.titulo}`);
+    if (['venda_ml', 'venda_radar'].includes(ev.tipo)) { app.toast(`📦 ${ev.titulo}`); app.atualizarOutdoorsEmBreve?.(); }
+    if (['envio_despachado', 'venda_finalizada', 'estoque'].includes(ev.tipo)) app.atualizarOutdoorsEmBreve?.();
     if (ev.tipo === 'proposta' && app.estado.usuario.papel === 'diretor') app.toast(`📄 ${ev.titulo}`);
     if (ev.tipo === 'whatsapp' && app.paineis?.aba === 'conexoes') { if (ev.status === 'conectado') app.toast('WhatsApp conectado ✅'); app.paineis.renderWhatsApp(); }
     if (ev.tipo === 'garimpo') { app.toast(`🔎 ${ev.titulo}`); if (app.paineis?.aba === 'chat') app.paineis.renderChat(); }
@@ -624,6 +641,7 @@ async function iniciar() {
       app.expedicao.onNovaCaixa = (mesh, alvo) => app.nicolle.novaCaixa(mesh, alvo);
       app.estoque3d = new Estoque(app.mundo.mundo, app.mundo.rotulo);
       app.receb = new Recebimento(app.mundo.mundo, app.mundo.rotulo, () => app.paineis.abrir('notas'));
+      app.outdoors = criarOutdoors(app.mundo.scene, app.mundo.interativos);
     } catch (e) {
       diag('criarMundo', e);
       app.mundo = null; app.personagens = []; app.coreo = null;
@@ -646,6 +664,7 @@ async function iniciar() {
     sem3D();
   }
   conectarStream();
+  atualizarOutdoors(); setInterval(() => atualizarOutdoors(), 60000);
   setInterval(() => app.recarregar().catch(() => {}), 30000);
   setInterval(() => estantes().catch(() => {}), 120000);
   document.querySelector('#carregando').classList.add('sai');
@@ -653,7 +672,7 @@ async function iniciar() {
 
   document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => app.mundo && irCamera(b.dataset.cam); });
   document.querySelectorAll('.aba-btn').forEach((b) => { b.onclick = () => (app.paineis.aba === b.dataset.aba ? app.paineis.fechar() : app.paineis.abrir(b.dataset.aba)); });
-  const ocultar = () => { document.body.classList.toggle('sem-dados'); document.querySelector('#ocultar').classList.toggle('ativo'); };
+  const ocultar = () => { document.body.classList.toggle('sem-dados'); document.querySelector('#ocultar').classList.toggle('ativo'); desenharOutdoors(); };
   document.querySelector('#ocultar').onclick = ocultar;
   const ajuda = document.querySelector('#ajuda');
   document.querySelector('#ajuda-btn').onclick = () => ajuda.classList.remove('oculto');

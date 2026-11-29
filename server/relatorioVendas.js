@@ -106,3 +106,27 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
   partes.push('', '_Sede dos Agentes_ 🤖');
   return { texto: partes.join('\n'), hoje: vHoje, mes: vMes, dados };
 }
+
+// Dados dos outdoors da Sede (hoje + mês), com cache curto
+let cachePainel = null;
+export async function painelVendas({ contas = 'principal', forcar = false } = {}) {
+  if (!forcar && cachePainel && Date.now() - cachePainel.t < 20000 && cachePainel.contas === contas) return cachePainel.d;
+  const hoje = hojeSP();
+  const mes = resolverPeriodo('mes');
+  const [vHoje, vMes, meta] = await Promise.all([
+    calcularVendas({ de: hoje, ate: hoje, contas, ateAgora: true }),
+    calcularVendas({ de: mes.de, ate: mes.ate, contas }),
+    metaDoMes(hoje).then((m) => m.valor),
+  ]);
+  const dia = Number(hoje.slice(8, 10));
+  const fim = new Date(`${hoje.slice(0, 7)}-01T12:00:00Z`); fim.setUTCMonth(fim.getUTCMonth() + 1); fim.setUTCDate(0);
+  const diasMes = fim.getUTCDate();
+  const d = {
+    contas: vHoje.contas_rotulo, atualizado_em: new Date().toISOString(),
+    data_txt: new Date().toLocaleDateString('pt-BR', { timeZone: TZ, weekday: 'long', day: '2-digit', month: '2-digit' }),
+    hoje: vHoje, mes: vMes, mes_rotulo: mes.rotulo, meta,
+    restam: diasMes - dia + 1, projecao: dia ? r2((vMes.faturamento / dia) * diasMes) : null,
+  };
+  cachePainel = { t: Date.now(), contas, d };
+  return d;
+}
