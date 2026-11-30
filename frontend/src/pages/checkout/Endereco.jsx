@@ -355,7 +355,7 @@ export default function CheckoutEndereco() {
                       <div className="ic">📍</div>
                       <div className="txt">
                         <b>Retirar ou combinar comigo</b>
-                        <span>Você é de Blumenau? Chega em até 2 dias úteis, combinando o horário por WhatsApp</span>
+                        <span>Você é de Gaspar ou região? Chega em até 2 dias úteis, combinando o horário por WhatsApp</span>
                       </div>
                       <div className="price free">Grátis</div>
                       <div className="radio"></div>
