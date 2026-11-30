@@ -462,7 +462,7 @@ style={{ padding: '10px 16px' }}
 <div style={{ marginTop: '8px' }}>
 {resultadoFrete.opcoes.map((op) => (
 <div key={op.id} className="pix-note" style={{ fontSize: '12.5px' }}>
-📦 {op.transportadora}: R$ {formatPreco(op.valor)} — até {op.prazo} dia(s) útil(eis)
+📦 {op.transportadora}: R$ {formatPreco(op.valor)} — {op.prazo}
 </div>
 ))}
 </div>
