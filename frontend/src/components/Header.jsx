@@ -51,12 +51,6 @@ export default function Header() {
 
   return (
     <>
-      <div className="topbar">
-        <div className="wrap">
-          <span>Radar de Ofertas — economia todo dia.</span>
-        </div>
-      </div>
-
       <header className="main">
         <div className="wrap">
           <a className="logo-mark" href="/">
