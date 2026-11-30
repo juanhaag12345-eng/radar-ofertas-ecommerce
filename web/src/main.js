@@ -69,15 +69,14 @@ function casca() {
   document.querySelector('#app').innerHTML = `
     <div id="cena"></div>
     <header class="topo">
-      <div class="marca">SEDE<span>DOS AGENTES</span></div>
       <div class="kpis" id="kpis"></div>
-      <div class="usuario"><span id="u-nome"></span><button class="btn mini" id="sair">Sair</button></div>
     </header>
     <nav class="ferramentas">
       <div class="grupo-f"><small>Câmera</small>
         <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button><button data-cam="vendas" title="Outdoors de vendas">📊</button>
         <button data-cam="escritorios" title="Escritórios">🧑‍💼</button><button data-cam="reuniao" title="Sala de reunião">🗣️</button><button data-cam="diretoria" title="Diretoria">⭐</button></div>
       <div class="grupo-f"><button id="ocultar" title="Ocultar dados (números e etiquetas)">🙈</button><button id="ajuda-btn" title="Como navegar">?</button></div>
+      <div class="grupo-f usuario"><span id="u-nome" class="avatar"></span><button id="sair" title="Sair da conta">⎋</button></div>
     </nav>
     <nav class="abas">
       <button class="aba-btn" data-aba="aprovacoes">✅<span>Aprovações</span><i id="badge-aprov"></i></button>
@@ -156,7 +155,7 @@ function kpiMeta(r) {
   if (!f) return `<div class="kpi kpi-meta" id="kpi-meta"><small>Faturamento × meta ▾</small><b data-v>${brl(r.mes_corrente?.faturado)}</b><em data-v>${pct(r.mes_corrente?.pct_meta)} de ${brl(r.mes_corrente?.meta)}</em><div class="barra"><i style="width:${Math.min(100, r.mes_corrente?.pct_meta || 0)}%"></i></div></div>`;
   const ok = (f.pct || 0) >= 100;
   return `<div class="kpi kpi-meta ${ok ? 'batida' : ''}" id="kpi-meta" title="Toque para trocar o período ou definir a meta">
-    <small>Realizado · <u>${esc(f.rotulo)}</u>${f.contas && f.contas !== 'principal' ? ` · <u class="outra">${esc(f.contas_rotulo)}</u>` : ''} ▾</small><b data-v>${brl(f.realizado)}</b>
+    <small>Faturamento · <u>${esc(f.rotulo)}</u>${f.contas && f.contas !== 'principal' ? ` · <u class="outra">${esc(f.contas_rotulo)}</u>` : ''} ▾</small><b data-v>${brl(f.realizado)}</b>
     <em data-v>Meta ${brl(f.meta)}${f.meta_proporcional ? '*' : ''} · <strong>${pct(f.pct)}</strong>${ok ? ' 🎯' : ''}</em>
     <div class="barra"><i style="width:${Math.min(100, f.pct || 0)}%"></i></div></div>`;
 }
@@ -170,7 +169,7 @@ function kpiMP() {
   const d = fin.dados;
   if (!d) return '<div class="kpi" id="kpi-mp"><small>Mercado Pago ▾</small><b>…</b><em>carregando</em></div>';
   const saldo = d.saldo_conta != null ? brl(d.saldo_conta) : 'ativar saldo';
-  return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `a receber ${brl(d.a_receber)}` : 'a receber · toque p/ saldo'}</em></div>`;
+  return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Saldo Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `+ ${brl(d.a_receber)} a receber` : 'a receber · toque p/ saldo'}</em></div>`;
 }
 function abrirMP(reabrir) {
   let pop = document.querySelector('#mp-pop');
@@ -299,16 +298,25 @@ function kpis() {
   const nfAg = (app.estado.nfes || []).filter((n) => n.status === 'aguardando').length;
   const con = Object.fromEntries((app.estado.conexoes || []).map((c) => [c.chave, c.status]));
   const dot = (k, nome) => `<span class="dot ${con[k] === 'conectado' ? 'ok' : con[k] === 'erro' ? 'erro' : ''}" title="${nome}: ${con[k] || 'desconectado'}"></span>`;
+  const estUn = (app.estado.estoque || []).reduce((a, p) => a + p.saldo, 0);
+  const estVal = (app.estado.estoque || []).reduce((a, p) => a + Number(p.valor || 0), 0);
+  const m = (attrs, rotulo, valor, sub, extra = '') => `<div class="kpi ${attrs.cls || ''}" ${attrs.id ? `id="${attrs.id}"` : ''} ${attrs.aba ? `data-aba="${attrs.aba}"` : ''} title="${esc(attrs.title || rotulo)}"><small>${rotulo}</small><b data-v>${valor}</b><em data-v>${sub}</em>${extra}</div>`;
   document.querySelector('#kpis').innerHTML = `
-    ${kpiMeta(r)}
-    ${kpiMP()}
-    <div class="kpi clic" data-aba="pedidos"><small>Aguardando envio</small><b data-v>${(ag.ml || 0) + (ag.radar || 0)}</b><em data-v>ML ${ag.ml || 0} · Radar ${ag.radar || 0}</em></div>
-    <div class="kpi ${ag.urgentes ? 'alerta' : ''} clic" data-aba="pedidos"><small>Urgentes</small><b data-v>${ag.urgentes || 0}</b><em>despachar &lt; 6 h</em></div>
-    <div class="kpi clic ${nfAg ? 'alerta' : ''}" data-aba="notas"><small>NF p/ autorizar</small><b data-v>${nfAg}</b><em data-v>${app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria'}</em></div>
-    <div class="kpi clic" data-aba="estoque"><small>Estoque</small><b data-v>${(app.estado.estoque || []).reduce((a, p) => a + p.saldo, 0).toLocaleString('pt-BR')} un</b><em data-v>${brl((app.estado.estoque || []).reduce((a, p) => a + Number(p.valor || 0), 0))} parado</em></div>
-    <div class="kpi clic" data-aba="aprovacoes"><small>Para aprovar</small><b data-v>${r.propostas?.pendentes || 0}</b><em data-v>${r.propostas?.executadas_7d || 0} feitas em 7 d</em></div>
-    <div class="kpi clic" data-aba="muller"><small>Catálogo Müller</small><b data-v>${r.muller?.com_preco || 0}</b><em data-v>${r.muller?.precos_24h || 0} preços mudaram 24 h</em></div>
-    <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
+    <section class="kgrupo dinheiro" aria-label="Dinheiro">
+      ${kpiMeta(r)}
+      ${kpiMP()}
+      ${m({ cls: 'clic', aba: 'estoque', title: 'Estoque a preço de custo' }, 'Estoque', `${estUn.toLocaleString('pt-BR')} un`, `${brl(estVal)} em custo`)}
+    </section>
+    <section class="kgrupo operacao" aria-label="Operação">
+      ${m({ cls: 'clic', aba: 'pedidos' }, 'Aguardando envio', (ag.ml || 0) + (ag.radar || 0), `ML ${ag.ml || 0} · Radar ${ag.radar || 0}`)}
+      ${m({ cls: `clic ${ag.urgentes ? 'alerta' : ''}`, aba: 'pedidos' }, 'Urgentes', ag.urgentes || 0, 'despachar em &lt; 6 h')}
+      ${m({ cls: `clic ${nfAg ? 'alerta' : ''}`, aba: 'notas' }, 'NF p/ autorizar', nfAg, app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria')}
+    </section>
+    <section class="kgrupo gestao" aria-label="Gestão">
+      ${m({ cls: 'clic', aba: 'aprovacoes' }, 'Para aprovar', r.propostas?.pendentes || 0, `${r.propostas?.executadas_7d || 0} feitas em 7 d`)}
+      ${m({ cls: 'clic', aba: 'muller' }, 'Catálogo Müller', r.muller?.com_preco || 0, `${r.muller?.precos_24h || 0} preços mudaram 24 h`)}
+      <div class="kpi clic conexoes" data-aba="conexoes" title="Conexões"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>
+    </section>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
   document.querySelector('#kpi-meta').onclick = (e) => { e.stopPropagation(); abrirMeta(); };
   const kmp = document.querySelector('#kpi-mp'); if (kmp) kmp.onclick = (e) => { e.stopPropagation(); abrirMP(); };
@@ -688,7 +696,7 @@ async function iniciar() {
   try { await api('/auth/me'); } catch { return telaAcesso(); }
   casca();
   app.estado = await api('/estado');
-  document.querySelector('#u-nome').innerHTML = `${esc(app.estado.usuario.nome)} <small>Diretor</small>`;
+  { const u = document.querySelector('#u-nome'); u.textContent = (app.estado.usuario.nome || '?').trim().charAt(0).toUpperCase(); u.title = `${app.estado.usuario.nome} · Diretor`; }
   document.querySelector('#sair').onclick = async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); };
   if (nivel3D() !== 'off') {
     try {
