@@ -739,16 +739,18 @@ export default function AdminProdutos() {
                   <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
                 </div>
                 <div className="field">
-                  <label>Preço fixo do conjunto (R$)</label>
+                  <label>Preço fixo da unidade no conjunto (R$)</label>
                   <input
                     type="text"
-                    placeholder="Ex: 45,00 -- deixe em branco pra usar o desconto (%) acima"
+                    placeholder="Ex: 6,19 -- deixe em branco pra usar o desconto (%) acima"
                     value={form.preco_fixo_conjunto}
                     onChange={(e) => setForm({ ...form, preco_fixo_conjunto: e.target.value })}
                   />
                   <div className="hint">
-                    Preço total do conjunto inteiro, já certo. Se preencher aqui, isso manda em
-                    vez do desconto percentual acima (o percentual fica desativado).
+                    Preço de cada unidade dentro do conjunto -- o site multiplica sozinho pela
+                    quantidade de unidades acima pra mostrar o preço do conjunto fechado. Se
+                    preencher aqui, isso manda em vez do desconto percentual acima (o percentual
+                    fica desativado).
                   </div>
                 </div>
                 <div className="field full">
@@ -802,16 +804,18 @@ export default function AdminProdutos() {
                   <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
                 </div>
                 <div className="field">
-                  <label>Preço fixo da caixa fechada (R$)</label>
+                  <label>Preço fixo da unidade na caixa (R$)</label>
                   <input
                     type="text"
-                    placeholder="Ex: 180,00 -- deixe em branco pra usar o desconto (%) acima"
+                    placeholder="Ex: 6,99 -- deixe em branco pra usar o desconto (%) acima"
                     value={form.preco_fixo_caixa}
                     onChange={(e) => setForm({ ...form, preco_fixo_caixa: e.target.value })}
                   />
                   <div className="hint">
-                    Preço total da caixa fechada inteira, já certo. Se preencher aqui, isso manda
-                    em vez do desconto percentual acima (o percentual fica desativado).
+                    Preço de cada unidade dentro da caixa -- o site multiplica sozinho pelas
+                    unidades por caixa acima pra mostrar o preço da caixa fechada. Se preencher
+                    aqui, isso manda em vez do desconto percentual acima (o percentual fica
+                    desativado).
                   </div>
                 </div>
 

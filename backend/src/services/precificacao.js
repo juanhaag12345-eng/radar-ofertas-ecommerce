@@ -21,10 +21,12 @@ function precoBaseUnidade(produto) {
 
 // Preço por unidade a usar como base do cálculo, antes de multiplicar pela quantidade de
 // unidades do conjunto/caixa. Conjunto e caixa fechada aplicam o desconto percentual próprio
-// sobre o preço normal da unidade. Unidade avulsa usa o preço específico de unidade avulsa
-// cadastrado (se houver) -- útil pra cobrar mais caro por unidade avulsa e incentivar a compra
-// do conjunto ou da caixa fechada.
-function precoTotalFixo(produto, modoEfetivo) {
+// sobre o preço normal da unidade -- ou, se o admin preencheu um preço fixo, usam esse preço
+// direto (ele já é o preço por unidade; quem multiplica pela quantidade do pacote é
+// precoUnitarioBase/precoItem, não esse valor cadastrado). Unidade avulsa usa o preço
+// específico de unidade avulsa cadastrado (se houver) -- útil pra cobrar mais caro por unidade
+// avulsa e incentivar a compra do conjunto ou da caixa fechada.
+function precoUnitarioFixo(produto, modoEfetivo) {
   const campo = modoEfetivo === 'conjunto' ? produto.preco_fixo_conjunto
     : modoEfetivo === 'caixa_fechada' ? produto.preco_fixo_caixa
     : null;
@@ -34,14 +36,14 @@ function precoTotalFixo(produto, modoEfetivo) {
 
 function precoUnitarioBase(produto, modoEfetivo) {
   if (modoEfetivo === 'conjunto') {
-    const fixo = precoTotalFixo(produto, modoEfetivo);
-    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo);
+    const fixo = precoUnitarioFixo(produto, modoEfetivo);
+    if (fixo !== null) return fixo;
     const desconto = Number(produto.desconto_conjunto_percentual) || 0;
     return precoBaseUnidade(produto) * (1 - desconto / 100);
   }
   if (modoEfetivo === 'caixa_fechada') {
-    const fixo = precoTotalFixo(produto, modoEfetivo);
-    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo);
+    const fixo = precoUnitarioFixo(produto, modoEfetivo);
+    if (fixo !== null) return fixo;
     const desconto = Number(produto.desconto_caixa_percentual) || 0;
     return precoBaseUnidade(produto) * (1 - desconto / 100);
   }
@@ -97,4 +99,4 @@ function precoComTaxaCartao(valor, parcelas = PARCELAS_PADRAO_CARTAO) {
 return Number(valor) * (1 + taxaCartao(parcelas))
 }
 
-module.exports = { modoVendaEfetivo, precoBaseUnidade, precoTotalFixo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
+module.exports = { modoVendaEfetivo, precoBaseUnidade, precoUnitarioFixo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
