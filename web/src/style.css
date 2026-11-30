@@ -311,10 +311,10 @@ body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
   .kpis-dots { display: flex; }
 
   /* ferramentas: uma linha só, logo abaixo dos números */
-  .ferramentas { top: 80px; left: 6px; right: 6px; transform: none; flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .ferramentas { top: 92px; left: 6px; right: 6px; transform: none; flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .ferramentas::-webkit-scrollbar { display: none; }
   .grupo-f { flex-direction: row; align-items: center; padding: 3px; flex: none; } .grupo-f small { display: none; }
-  .grupo-f button { width: 34px; height: 34px; font-size: 16px; }
+  .grupo-f button { width: 31px; height: 32px; font-size: 15px; } .grupo-f { gap: 1px; }
   .ferramentas .usuario { flex-direction: row; padding: 3px 4px; } .ferramentas .usuario .avatar { width: 28px; height: 28px; font-size: 13px; }
 
   .abas { top: auto; bottom: 0; left: 0; right: 0; transform: none; flex-direction: row; border-radius: 16px 16px 0 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto; justify-content: space-between; gap: 2px; }
@@ -505,5 +505,5 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .tab-custos tr.neg td:last-child { color: #fca5a5; } .tab-custos tr.pos td { color: #86efac; }
 .acoes-oport { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; } .acoes-oport a.btn { text-decoration: none; }
 
-.kpis-dots { display: none; position: fixed; top: 74px; left: 50%; transform: translateX(-50%); gap: 5px; z-index: 11; pointer-events: none; }
+.kpis-dots { display: none; position: fixed; top: 83px; left: 50%; transform: translateX(-50%); gap: 5px; z-index: 11; pointer-events: none; }
 .kpis-dots i { width: 6px; height: 6px; border-radius: 50%; background: #475569; } .kpis-dots i.ativo { background: var(--laranja); }
