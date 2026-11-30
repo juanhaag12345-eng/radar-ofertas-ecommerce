@@ -14,6 +14,7 @@ import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
 import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual } from './envioRelatorio.js';
 import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
+import * as MPago from './connectors/mercadopago.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -651,6 +652,20 @@ app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   const r = await enviarRelatorioVendas({ usuarioId: req.usuario.id, tipo: 'manual' });
   res.json({ ok: true, texto: r.texto });
 }));
+// ---------------- Mercado Pago: saldo, a receber e estoque ----------------
+app.get('/api/financeiro', autenticar, wrap(async (req, res) => res.json(await MPago.resumoFinanceiro())));
+app.post('/api/financeiro/atualizar', autenticar, wrap(async (req, res) => {
+  const erros = [];
+  await MPago.atualizarAReceber().catch((e) => erros.push(`A receber: ${e.message}`));
+  if ((await getConfig()).mp_saldo_ativo) await MPago.atualizarSaldo({ esperarMin: 2 }).catch((e) => erros.push(`Saldo: ${e.message}`));
+  res.json({ ...(await MPago.resumoFinanceiro()), erros });
+}));
+app.post('/api/financeiro/ativar-saldo', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria ativa.' });
+  await MPago.ativarRelatorioSaldo();
+  MPago.atualizarSaldo().catch((e) => console.error('[mp] saldo', e.message));
+  res.json(await MPago.resumoFinanceiro());
+}));
 app.get('/api/painel-vendas', autenticar, wrap(async (req, res) => res.json(await painelVendas({ forcar: !!req.query.forcar }))));
 app.get('/api/relatorio-vendas/imagem.png', autenticar, wrap(async (req, res) => {
   const { png } = await imagemRelatorioAtual(req.query.contas);
@@ -770,6 +785,8 @@ async function iniciarRotinas() {
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
   agendar('email', sincronizarEmails, 5, 15000);
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
+  agendar('mp-a-receber', () => MPago.atualizarAReceber(), 30, 60000);
+  agendar('mp-saldo', async () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24; if (h >= 7 && h <= 23) await MPago.atualizarSaldo(); }, 120, 120000);
   iniciarWhatsApp().catch((e) => console.error('[whatsapp]', e.message));
   agendar('conversas', async () => {
     const c = await getConfig();

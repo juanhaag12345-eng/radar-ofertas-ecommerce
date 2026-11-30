@@ -63,6 +63,10 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  financeiro_mercado_pago: {
+    description: 'Dinheiro da JD STORE no MERCADO PAGO e no estoque: saldo disponível na conta, quanto está A RECEBER (vendas aprovadas ainda não liberadas, já sem tarifa e com o frete estimado descontado), calendário das próximas liberações, valor em disputa, valor do estoque a preço de custo e o total (conta + a receber + estoque). Use para "quanto tenho pra receber", "qual o saldo do Mercado Pago", "quanto tenho em estoque", "quando cai o dinheiro". acao "atualizar" busca na hora (o saldo pode levar até 2 min).',
+    input_schema: S({ acao: { type: 'string', enum: ['resumo', 'atualizar'] } }),
+  },
   lucro_vendas: {
     description: 'Vendas com LUCRO LÍQUIDO REAL de um período: pedidos, faturamento, lucro líquido (receita − tarifa ML − frete pago pelo vendedor − embalagem − imposto − custo real do produto que saiu do estoque), margem %, itens/unidades vendidos e mais vendidos. Use para "quanto lucramos hoje/ontem/no mês", "qual a margem da semana". Contas: principal (JD STORE + site, padrão), todas, site ou lista separada por vírgula.',
     input_schema: S({ periodo: { type: 'string', enum: ['hoje', 'ontem', '7d', '30d', 'mes', 'mes_anterior', 'custom'] }, de: { type: 'string', description: 'AAAA-MM-DD (custom)' }, ate: { type: 'string', description: 'AAAA-MM-DD (custom)' }, contas: { type: 'string' } }),
@@ -102,7 +106,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp', 'financeiro_mercado_pago'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -200,6 +204,17 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'reuniao': {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
+    }
+    case 'financeiro_mercado_pago': {
+      const MPg = await import('../connectors/mercadopago.js');
+      const erros = [];
+      if (input.acao === 'atualizar') {
+        await MPg.atualizarAReceber().catch((e) => erros.push(`a receber: ${e.message}`));
+        if ((await getConfig()).mp_saldo_ativo) await MPg.atualizarSaldo({ esperarMin: 2 }).catch((e) => erros.push(`saldo: ${e.message}`));
+      }
+      const r = await MPg.resumoFinanceiro();
+      if (!r.saldo_ativo) r.aviso_saldo = 'O saldo da conta só aparece depois que a Diretoria ativar o Relatório de Liberações (card Mercado Pago no topo → Ativar leitura do saldo). A API de saldo direto é fechada pelo Mercado Pago.';
+      return { ...r, erros };
     }
     case 'lucro_vendas': {
       const { resolverPeriodo } = await import('../faturamento.js');

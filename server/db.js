@@ -155,6 +155,15 @@ CREATE TABLE IF NOT EXISTS sede.concorrencia_coletas (
   criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS concorrencia_catalogo_idx ON sede.concorrencia_coletas (catalogo, criado_em DESC);
+CREATE TABLE IF NOT EXISTS sede.financeiro_fotos (
+  id serial PRIMARY KEY,
+  tipo text NOT NULL,          -- a_receber | saldo
+  valor numeric(14,2),
+  detalhe jsonb,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS financeiro_fotos_tipo_idx ON sede.financeiro_fotos (tipo, id DESC);
+
 CREATE TABLE IF NOT EXISTS sede.documentos (
   id serial PRIMARY KEY,
   titulo text NOT NULL,

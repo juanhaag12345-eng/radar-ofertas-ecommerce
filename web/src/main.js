@@ -160,6 +160,63 @@ function kpiMeta(r) {
     <em data-v>Meta ${brl(f.meta)}${f.meta_proporcional ? '*' : ''} · <strong>${pct(f.pct)}</strong>${ok ? ' 🎯' : ''}</em>
     <div class="barra"><i style="width:${Math.min(100, f.pct || 0)}%"></i></div></div>`;
 }
+// ---------------- Mercado Pago: saldo, a receber e estoque ----------------
+const fin = { dados: null, em: 0 };
+async function carregarFin(forcar) {
+  if (!forcar && Date.now() - fin.em < 60000) return;
+  try { fin.dados = await api('/financeiro'); fin.em = Date.now(); kpis(); if (document.querySelector('#mp-pop')) abrirMP(true); } catch { /* mantém */ }
+}
+function kpiMP() {
+  const d = fin.dados;
+  if (!d) return '<div class="kpi" id="kpi-mp"><small>Mercado Pago ▾</small><b>…</b><em>carregando</em></div>';
+  const saldo = d.saldo_conta != null ? brl(d.saldo_conta) : 'ativar saldo';
+  return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `a receber ${brl(d.a_receber)}` : 'a receber · toque p/ saldo'}</em></div>`;
+}
+function abrirMP(reabrir) {
+  let pop = document.querySelector('#mp-pop');
+  if (!pop) {
+    if (reabrir) return;
+    pop = document.createElement('div'); pop.id = 'mp-pop'; pop.className = 'pop-fin'; document.body.appendChild(pop);
+    setTimeout(() => document.addEventListener('pointerdown', fecharFora), 0);
+  }
+  function fecharFora(e) { if (!pop.contains(e.target) && !e.target.closest('#kpi-mp')) { pop.remove(); document.removeEventListener('pointerdown', fecharFora); } }
+  const d = fin.dados || {};
+  const box = document.querySelector('#kpi-mp')?.getBoundingClientRect();
+  if (box && innerWidth > 760) { pop.style.left = `${Math.max(8, Math.min(innerWidth - 368, box.left))}px`; pop.style.top = `${box.bottom + 8}px`; }
+  const quando = (t) => (t ? `atualizado ${dataHora(t)}` : 'ainda não lido');
+  const lm = (a, b, c = '') => `<div class="lm ${c}"><span>${a}</span><b data-v>${b}</b></div>`;
+  const det = d.a_receber_detalhe || {};
+  const prox = (det.proximas_liberacoes || []).slice(0, 8);
+  const diretor = app.estado.usuario.papel === 'diretor';
+  pop.innerHTML = `<header><b>💰 Mercado Pago · JD STORE</b><button class="x" aria-label="Fechar">✕</button></header>
+    <div class="resumo-meta">
+      <div class="grande"><small>Saldo disponível na conta</small><b data-v>${d.saldo_conta != null ? brl(d.saldo_conta) : '—'}</b><em>${d.saldo_ativo ? quando(d.saldo_em) : 'precisa ativar o relatório de saldo'}</em></div>
+      ${!d.saldo_ativo && diretor ? '<button class="btn mini laranja" data-ativar>Ativar leitura do saldo</button>' : ''}
+    </div>
+    <div class="resumo-meta">
+      <div class="grande"><small>A receber (vendas aprovadas ainda não liberadas)</small><b data-v>${brl(d.a_receber)}</b><em>${det.vendas || 0} vendas · ${quando(d.a_receber_em)}</em></div>
+      ${lm('Líquido de tarifas', brl(det.liquido_antes_frete))}${lm('Frete a descontar (estimado)', `− ${brl(det.frete_estimado)}`, 'neg')}
+      ${det.vendas_em_disputa ? lm(`Em disputa (${det.vendas_em_disputa})`, brl(det.em_disputa), 'neg') : ''}
+      ${prox.length ? `<small class="sub">Próximas liberações</small>${prox.map((p) => lm(new Date(`${p.data}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), brl(p.valor))).join('')}` : ''}
+    </div>
+    <div class="resumo-meta">
+      <div class="grande"><small>Estoque (a preço de custo)</small><b data-v>${brl(d.estoque_custo)}</b><em>${(d.estoque_unidades || 0).toLocaleString('pt-BR')} unidades${d.estoque_itens_sem_custo ? ` · ${d.estoque_itens_sem_custo} produto(s) sem custo` : ''}</em></div>
+    </div>
+    <div class="resumo-meta total-fin">${lm('Conta + a receber + estoque', brl(d.total), 'pos')}</div>
+    <button class="btn mini" data-atualizar>↻ Atualizar agora</button>`;
+  pop.querySelector('.x').onclick = () => { pop.remove(); document.removeEventListener('pointerdown', fecharFora); };
+  pop.querySelector('[data-atualizar]').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Atualizando… (até 2 min)';
+    try { const r = await api('/financeiro/atualizar', { method: 'POST' }); fin.dados = r; fin.em = Date.now(); if (r.erros?.length) app.toast(r.erros.join(' · '), 'erro'); kpis(); abrirMP(true); } catch (er) { app.toast(er.message, 'erro'); b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  };
+  const at = pop.querySelector('[data-ativar]');
+  if (at) at.onclick = async () => {
+    if (!confirm('Ativar o Relatório de Liberações na conta do Mercado Pago da JD? É o relatório oficial do Mercado Pago; a Sede gera um a cada 2 horas para ler o saldo. Não movimenta dinheiro.')) return;
+    at.disabled = true; at.textContent = 'Ativando…';
+    try { fin.dados = await api('/financeiro/ativar-saldo', { method: 'POST' }); app.toast('Ativado. O primeiro saldo chega em alguns minutos.'); abrirMP(true); } catch (er) { app.toast(er.message, 'erro'); at.disabled = false; at.textContent = 'Ativar leitura do saldo'; }
+  };
+}
+
 function abrirMeta(reabrir) {
   let pop = document.querySelector('#meta-pop');
   if (!pop) {
@@ -244,6 +301,7 @@ function kpis() {
   const dot = (k, nome) => `<span class="dot ${con[k] === 'conectado' ? 'ok' : con[k] === 'erro' ? 'erro' : ''}" title="${nome}: ${con[k] || 'desconectado'}"></span>`;
   document.querySelector('#kpis').innerHTML = `
     ${kpiMeta(r)}
+    ${kpiMP()}
     <div class="kpi clic" data-aba="pedidos"><small>Aguardando envio</small><b data-v>${(ag.ml || 0) + (ag.radar || 0)}</b><em data-v>ML ${ag.ml || 0} · Radar ${ag.radar || 0}</em></div>
     <div class="kpi ${ag.urgentes ? 'alerta' : ''} clic" data-aba="pedidos"><small>Urgentes</small><b data-v>${ag.urgentes || 0}</b><em>despachar &lt; 6 h</em></div>
     <div class="kpi clic ${nfAg ? 'alerta' : ''}" data-aba="notas"><small>NF p/ autorizar</small><b data-v>${nfAg}</b><em data-v>${app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria'}</em></div>
@@ -253,6 +311,7 @@ function kpis() {
     <div class="kpi clic conexoes" data-aba="conexoes"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
   document.querySelector('#kpi-meta').onclick = (e) => { e.stopPropagation(); abrirMeta(); };
+  const kmp = document.querySelector('#kpi-mp'); if (kmp) kmp.onclick = (e) => { e.stopPropagation(); abrirMP(); };
   const pend = r.propostas?.pendentes || 0;
   document.querySelector('#badge-aprov').textContent = pend || '';
   document.querySelector('#badge-nf').textContent = nfAg || '';
@@ -352,7 +411,7 @@ async function estantes() {
 
 function aplicarEstado() {
   if (!app.estado || !app.paineis) return;
-  kpis(); ticker(); carregarFat();
+  kpis(); ticker(); carregarFat(); carregarFin();
   if (app.mundo) {
     try {
       telas();

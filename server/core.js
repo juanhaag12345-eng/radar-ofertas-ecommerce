@@ -86,6 +86,7 @@ export const CONFIG_PADRAO = {
   modelo_autonomo: 'claude-haiku-5-5',
   conversas_ativas: true,
   intervalo_conversas_min: 60,
+  mp_saldo_ativo: false,           // relatório de liberações do Mercado Pago (saldo da conta)
   whatsapp_relatorio_ativo: false,  // envio automático do relatório de vendas no grupo
   whatsapp_grupo_id: '',
   whatsapp_grupo_nome: '',
