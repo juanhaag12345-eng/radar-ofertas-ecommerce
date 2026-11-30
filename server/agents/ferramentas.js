@@ -357,6 +357,61 @@ export async function resumoOperacao() {
   };
 }
 
+// ---------------- Porteiro das Aprovações ----------------
+// Nada repetido, nada de rotina, fila curta: os agentes esperam a Diretoria responder.
+const LIMITE_PENDENTES_AGENTE = 3;
+const LIMITE_IDEIAS_PENDENTES = 10;
+const ROTINA_ENVIO = /despach|expedi|envio|enviar|postar|postagem|etiqueta|coleta|separar pedido|embalar/i;
+const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+async function porteiroProposta(input, ctx) {
+  const txt = `${input.titulo} ${input.resumo || ''}`;
+  // 1) envio de mercadoria é rotina automática da Diretoria — só vira aprovação se houver venda ATRASADA de verdade
+  if (input.tipo === 'ideia' || input.tipo === 'outra') {
+    if (ROTINA_ENVIO.test(semAcento(txt))) {
+      const atr = await one(`SELECT count(*)::int n FROM sede.pedidos WHERE aguardando_envio AND prazo_despacho IS NOT NULL AND prazo_despacho < now()`).catch(() => ({ n: 0 }));
+      if (!/atras/i.test(semAcento(txt)) || !atr?.n) {
+        return { barrada: true, motivo: 'Envio de mercadoria é rotina da Diretoria (sempre feito). Não vira aprovação — só avise se houver venda ATRASADA, e então diga quais.' };
+      }
+    }
+  }
+  // 2) exatamente o mesmo item/anúncio já pendente
+  const mesmo = await one(`SELECT id FROM sede.propostas WHERE status='pendente' AND tipo=$1 AND coalesce(dados->>'id_erp', dados->>'item_id', titulo)=coalesce($2, $3, $4)`,
+    [input.tipo, input.id_erp || null, input.item_id || null, input.titulo]);
+  if (mesmo) return { barrada: true, duplicada: true, id: mesmo.id, motivo: `Já existe a proposta #${mesmo.id} pendente sobre isso. Aguarde a Diretoria responder — não crie outra.` };
+  // 3) parecida com uma pendente ou decidida nos últimos 21 dias (mesmo assunto com outras palavras)
+  const recentes = await many(`SELECT id, tipo, titulo, resumo, status, decidido_em, motivo FROM sede.propostas
+    WHERE status NOT IN ('descartada') AND (status='pendente' OR coalesce(decidido_em, criado_em) > now() - interval '21 days') ORDER BY id DESC LIMIT 200`);
+  const alvo = String(input.titulo || '').replace(/^💡\s*/, '');
+  const parecida = recentes.find((p) => (p.tipo === input.tipo || input.tipo === 'ideia' || p.tipo === 'ideia') &&
+    (similaridade(p.titulo.replace(/^💡\s*/, ''), alvo) >= 0.6 || similaridade(`${p.titulo} ${p.resumo || ''}`.slice(0, 220), txt.slice(0, 220)) >= 0.7));
+  if (parecida) return { barrada: true, duplicada: true, id: parecida.id, motivo: parecida.status === 'pendente' ? `Igual à proposta #${parecida.id} ("${parecida.titulo}") que já aguarda a Diretoria. Não repita; espere a resposta.` : `A Diretoria já decidiu algo igual (#${parecida.id}, ${parecida.status}${parecida.motivo ? `: ${parecida.motivo}` : ''}). Não proponha de novo sem fato novo.` };
+  // 4) checagem por IA (sentido igual, palavras diferentes) para ideias
+  if (input.tipo === 'ideia' || input.tipo === 'outra') {
+    const lista = recentes.filter((p) => p.tipo === 'ideia' || p.tipo === 'outra').slice(0, 40);
+    if (lista.length) {
+      try {
+        const { cliente } = await import('./cerebro.js');
+        const cfg = await getConfig(); const ai = await cliente();
+        const r = await ai.messages.create({ model: cfg.modelo_autonomo, max_tokens: 60,
+          system: 'Você compara propostas. Responda só JSON {"igual": <id ou null>}. "igual" = a nova proposta pede essencialmente a mesma ação/decisão que uma existente (mesmo assunto e mesmo objetivo), mesmo com outras palavras ou números diferentes.',
+          messages: [{ role: 'user', content: `NOVA: ${txt.slice(0, 400)}\n\nEXISTENTES:\n${lista.map((p) => `#${p.id} [${p.status}] ${p.titulo} — ${String(p.resumo || '').slice(0, 140)}`).join('\n')}` }] });
+        const j = JSON.parse((r.content || []).map((b) => b.text || '').join('').match(/\{[\s\S]*\}/)?.[0] || '{}');
+        const ig = j.igual ? lista.find((p) => p.id === Number(j.igual)) : null;
+        if (ig) return { barrada: true, duplicada: true, id: ig.id, motivo: `Mesmo assunto da proposta #${ig.id} ("${ig.titulo}", ${ig.status}). Não repita; ${ig.status === 'pendente' ? 'aguarde a Diretoria.' : 'só volte ao tema com fato novo.'}` };
+      } catch (e) { console.warn('[porteiro] checagem por IA falhou', e.message); }
+    }
+  }
+  // 5) fila curta: cada agente espera a Diretoria responder antes de mandar mais
+  const ag = ctx.agente || 'central';
+  const minhas = await one(`SELECT count(*)::int n FROM sede.propostas WHERE status='pendente' AND agente=$1`, [ag]);
+  if (minhas.n >= LIMITE_PENDENTES_AGENTE) return { barrada: true, fila_cheia: true, motivo: `Você já tem ${minhas.n} propostas aguardando a Diretoria. Espere as respostas antes de mandar outra (priorize a melhor).` };
+  if (input.tipo === 'ideia') {
+    const ideias = await one(`SELECT count(*)::int n FROM sede.propostas WHERE status='pendente' AND tipo='ideia'`);
+    if (ideias.n >= LIMITE_IDEIAS_PENDENTES) return { barrada: true, fila_cheia: true, motivo: `Já há ${ideias.n} ideias aguardando a Diretoria. Guarde esta para depois.` };
+  }
+  return null;
+}
+
 export async function criarProposta(input, ctx = {}) {
   const cfg = await getConfig();
   const dados = { ...input };
@@ -379,9 +434,8 @@ export async function criarProposta(input, ctx = {}) {
     if (!prod.imagem) return { barrada: true, motivo: 'Produto sem foto — regra do site exige foto.' };
     dados.produto_radar = await montarProdutoRadar(prod, { categoria_id: input.categoria_id });
   }
-  const dup = await one(`SELECT id FROM sede.propostas WHERE status='pendente' AND tipo=$1 AND coalesce(dados->>'id_erp', dados->>'item_id', titulo)=coalesce($2, $3, $4)`,
-    [input.tipo, input.id_erp || null, input.item_id || null, input.titulo]);
-  if (dup) return { ok: true, duplicada: true, id: dup.id };
+  const porteiro = await porteiroProposta(input, ctx);
+  if (porteiro) return porteiro;
   const row = await one(
     `INSERT INTO sede.propostas (agente, tipo, titulo, resumo, dados, pontuacao) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
     [ctx.agente || 'central', input.tipo, input.titulo, input.resumo, dados, input.pontuacao ?? null]

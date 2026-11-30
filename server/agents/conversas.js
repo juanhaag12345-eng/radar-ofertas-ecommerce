@@ -62,6 +62,7 @@ export async function iniciarConversa({ tema, origem = 'agendada', pauta } = {})
     const dados = await contexto(tema);
     const anteriores = await many(`SELECT tema, resumo FROM sede.conversas WHERE status='concluida' AND resumo IS NOT NULL ORDER BY id DESC LIMIT 4`);
     const ensin = await many(`SELECT texto FROM sede.ensinamentos WHERE ativo AND agente='todos' ORDER BY id DESC LIMIT 15`);
+    const jaPropostas = await many(`SELECT id, titulo, status FROM sede.propostas WHERE status <> 'descartada' AND (status='pendente' OR coalesce(decidido_em, criado_em) > now() - interval '21 days') ORDER BY id DESC LIMIT 30`);
     const titulo = pauta ? `${T.nome}: ${pauta}` : T.nome;
     const row = await one(`INSERT INTO sede.conversas (tema, titulo, participantes, origem) VALUES ($1,$2,$3,$4) RETURNING id`, [tema, titulo, quem, origem]);
     conversaId = row.id;
@@ -71,6 +72,7 @@ export async function iniciarConversa({ tema, origem = 'agendada', pauta } = {})
 
     const base = `${REGRAS_NEGOCIO(cfg)}
 OBJETIVO DE TODA REUNIÃO: fazer a empresa (Djow e Juan) prosperar — vender mais, aumentar o faturamento e a margem, achar oportunidades, pesquisar e desenvolver, sem esquecer a parte jurídica/fiscal.
+${jaPropostas.length ? `JÁ ESTÁ NAS APROVAÇÕES OU FOI DECIDIDO (NÃO REPITA ESTES ASSUNTOS; avance para outro tema ou traga fato novo):\n${jaPropostas.map((p) => `- #${p.id} [${p.status}] ${p.titulo}`).join('\n')}\n` : ''}ROTINA QUE NÃO É PAUTA: despachar/enviar mercadoria é feito sempre pela Diretoria — não discuta nem proponha "despachar pedidos", a não ser que existam vendas ATRASADAS nos dados.
 ${ensin.length ? `ENSINAMENTOS DA DIRETORIA:\n${ensin.map((e) => `- ${e.texto}`).join('\n')}\n` : ''}${anteriores.length ? `REUNIÕES ANTERIORES (não repita, avance):\n${anteriores.map((a) => `- [${a.tema}] ${a.resumo}`).join('\n')}\n` : ''}
 DADOS REAIS DA OPERAÇÃO AGORA (use só estes números; se faltar dado, diga que falta):
 ${dados}`;
@@ -110,20 +112,20 @@ ${base}`,
       model: cfg.modelo_autonomo, max_tokens: 2500,
       system: `Você é a secretária da reunião. Responda SÓ com JSON válido, sem texto fora dele, no formato:
 {"resumo":"2-3 frases do que foi discutido e decidido","ideias":[{"titulo":"curto","descricao":"o que fazer, concreto","por_que":"ganho esperado com números se houver","risco_juridico":"riscos legais/fiscais ou 'nenhum relevante'","importante":true,"agente":"chave do agente que defendeu"}]}
-"importante": true só para ideias concretas, viáveis e que podem aumentar faturamento/margem ou evitar problema jurídico de verdade — no máximo 2. Chaves válidas de agente: ${quem.join(', ')}.`,
+"importante": true só para ideias NOVAS (que não estejam na lista de aprovações acima), concretas, viáveis e que podem aumentar faturamento/margem ou evitar problema jurídico de verdade — no máximo 1. Nunca marque como importante: despachar/enviar pedidos (rotina), algo já pendente ou já decidido, ou "pedir parecer" genérico. Chaves válidas de agente: ${quem.join(', ')}.`,
       messages: [{ role: 'user', content: `Reunião "${titulo}":\n${falas.map((f) => `${AGENTES[f.agente].nome}: ${f.texto}`).join('\n')}` }],
     });
     let saida = { resumo: null, ideias: [] };
     try { saida = JSON.parse(texto(ata).replace(/^```(json)?|```$/g, '').trim()); } catch { saida = { resumo: texto(ata).slice(0, 400), ideias: [] }; }
     const ideias = (saida.ideias || []).slice(0, 5);
-    for (const idea of ideias.filter((x) => x.importante).slice(0, 2)) {
+    for (const idea of ideias.filter((x) => x.importante).slice(0, 1)) {
       const autor = quem.includes(idea.agente) ? idea.agente : quem[0];
       const r = await criarProposta({
         tipo: 'ideia', titulo: `💡 ${idea.titulo}`.slice(0, 140),
         resumo: `${idea.descricao}${idea.por_que ? `\n\nPor quê: ${idea.por_que}` : ''}${idea.risco_juridico ? `\n\nJurídico/fiscal: ${idea.risco_juridico}` : ''}`,
         conversa_id: conversaId, tema,
       }, { agente: autor }).catch(() => null);
-      if (r?.id) idea.proposta_id = r.id;
+      if (r?.ok && r.id) idea.proposta_id = r.id; else if (r?.barrada) idea.barrada = r.motivo;
     }
     await q(`UPDATE sede.conversas SET resumo=$2, ideias=$3, status='concluida', concluida_em=now() WHERE id=$1`, [conversaId, saida.resumo || null, JSON.stringify(ideias)]);
     transmitir({ tipo: 'conversa_fim', conversa_id: conversaId, participantes: quem, resumo: saida.resumo, ideias: ideias.filter((x) => x.proposta_id).length });

@@ -329,6 +329,9 @@ CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
 
 export async function migrate() {
   await pool.query(MIGRATION);
+  // Limpeza das aprovações pedida pela Diretoria em 30/11/2026 (uma vez)
+  await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('limpeza_aprovacoes_2026_11_30', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
+    UPDATE sede.propostas SET status='descartada', motivo='Limpeza das aprovações pedida pela Diretoria (30/11)', decidido_em=now() WHERE status='pendente' AND EXISTS (SELECT 1 FROM f)`);
   // Chat da Central passa a usar o modelo mais capaz (uma vez; depois vale o que a Diretoria escolher em Configurações)
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('upgrade_modelo_chat_v1', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     UPDATE sede.config SET valor = '"claude-opus-5-5"'::jsonb, atualizado_em = now() WHERE chave = 'modelo_chat' AND EXISTS (SELECT 1 FROM f)`);

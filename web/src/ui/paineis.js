@@ -5,7 +5,7 @@ const TIPOS = {
   publicar_ml: ['Novo anúncio ML', '#ffe600'], ajustar_preco_ml: ['Preço ML', '#fde68a'], incluir_site: ['Incluir no site', '#22d3ee'],
   atualizar_site: ['Preço no site', '#a5f3fc'], compra_muller: ['Compra Müller', '#fb923c'], ideia: ['Ideia de reunião', '#a78bfa'], outra: ['Outra', '#cbd5e1'],
 };
-const STATUS = { pendente: 'Aguardando decisão', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', erro: 'Erro na execução' };
+const STATUS = { pendente: 'Aguardando decisão', aprovada: 'Aprovada', executando: 'Executando…', executada: 'Executada', recusada: 'Recusada', descartada: 'Descartada', erro: 'Erro na execução' };
 
 export class Paineis {
   constructor(app) {

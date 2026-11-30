@@ -107,7 +107,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     many(`SELECT p.id, p.agente, p.tipo, p.titulo, p.resumo, p.pontuacao, p.status, p.criado_em, p.decidido_em, p.motivo, p.resultado,
                  p.dados - 'produto_radar' - 'simulacao' AS dados, p.dados->'simulacao' AS simulacao, p.dados->'produto_radar' AS produto_radar, u.nome AS decidido_por
           FROM sede.propostas p LEFT JOIN sede.usuarios u ON u.id=p.decidido_por
-          WHERE p.status IN ('pendente','executando','erro') OR p.decidido_em > now() - interval '3 days'
+          WHERE p.status IN ('pendente','executando','erro') OR (p.decidido_em > now() - interval '3 days' AND p.status <> 'descartada')
           ORDER BY (p.status='pendente') DESC, p.pontuacao DESC NULLS LAST, p.criado_em DESC LIMIT 80`),
     many('SELECT * FROM sede.eventos ORDER BY id DESC LIMIT 60'),
     resumoOperacao(),
