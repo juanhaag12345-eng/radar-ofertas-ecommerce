@@ -8,7 +8,8 @@ import { getConfig, setConfig, evento } from '../core.js';
 import { mlApi, contaPrincipal } from './ml.js';
 
 const MP = 'https://api.mercadopago.com';
-const mp = (path, opts = {}) => mlApi(`${MP}${path}`, opts);
+const comPrazo = (p, ms, oque) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${oque}: o Mercado Pago não respondeu em ${ms / 1000}s`)), ms))]);
+const mp = (path, opts = {}) => comPrazo(mlApi(`${MP}${path}`, opts), 45000, path.split('?')[0]);
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
 async function guardar(tipo, valor, detalhe) {
@@ -45,11 +46,11 @@ export async function atualizarAReceber() {
   const porDia = new Map();
   for (const p of pend) {
     const d = (p.libera_em || '').slice(0, 10) || 'sem data';
-    porDia.set(d, r2((porDia.get(d) || 0) + p.liquido - (p.frete || 0)));
+    porDia.set(d, r2((porDia.get(d) || 0) + p.liquido));
   }
   const liquido = pend.reduce((a, p) => a + p.liquido, 0);
   const res = {
-    a_receber: r2(liquido - frete), liquido_antes_frete: r2(liquido), frete_estimado: r2(frete), bruto: r2(pend.reduce((a, p) => a + p.bruto, 0)),
+    a_receber: r2(liquido), liquido_antes_frete: r2(liquido), frete_estimado: r2(frete), apos_frete_estimado: r2(liquido - frete), bruto: r2(pend.reduce((a, p) => a + p.bruto, 0)),
     vendas: pend.length, em_disputa: r2(emDisputa), vendas_em_disputa: nDisputa,
     proximas_liberacoes: [...porDia.entries()].sort().map(([data, valor]) => ({ data, valor })),
   };
@@ -99,16 +100,27 @@ export async function atualizarSaldo({ esperarMin = 6 } = {}) {
     const fim = new Date(Date.now() - 60e3);
     const ini = new Date(fim.getTime() - 7 * 864e5);
     const iso = (d) => d.toISOString().slice(0, 19) + 'Z';
-    const antes = new Set((await mp('/v1/account/release_report/list').catch(() => [])).map((x) => x.file_name || x.id));
-    await mp('/v1/account/release_report', { method: 'POST', body: { begin_date: iso(ini), end_date: iso(fim) } });
-    let arq = null;
-    for (let i = 0; i < esperarMin * 4 && !arq; i++) {
-      await new Promise((r) => setTimeout(r, 15000));
-      const lista = await mp('/v1/account/release_report/list').catch(() => []);
-      arq = lista.find((x) => !antes.has(x.file_name || x.id) && x.file_name && !/pending|processing/i.test(x.status || ''));
+    const pronto = (x) => x.file_name && !/pending|processing|waiting|error/i.test(x.status || '');
+    const recente = (x) => { const t = Date.parse(x.date_created || x.generation_date || x.end_date || ''); return !t || Date.now() - t < 3 * 3600e3; };
+    const lista0 = await mp('/v1/account/release_report/list').catch(() => []);
+    // arquivo pedido no ciclo anterior que ficou pronto depois
+    let arq = lista0.filter((x) => pronto(x) && recente(x) && x.file_name !== cfg.mp_ultimo_arquivo && String(x.file_name).startsWith('sede-saldo'))
+      .sort((a, b) => String(b.date_created || b.file_name).localeCompare(String(a.date_created || a.file_name)))[0] || null;
+    if (!arq) {
+      const antes = new Set(lista0.map((x) => x.file_name || x.id));
+      console.log('[mp] saldo: pedindo relatório', iso(ini), '→', iso(fim), 'existentes', antes.size);
+      const pedido = await mp('/v1/account/release_report', { method: 'POST', body: { begin_date: iso(ini), end_date: iso(fim) } });
+      console.log('[mp] saldo: pedido aceito', JSON.stringify(pedido).slice(0, 300));
+      for (let i = 0; i < esperarMin * 4 && !arq; i++) {
+        await new Promise((r) => setTimeout(r, 15000));
+        const lista = await mp('/v1/account/release_report/list').catch((e) => { console.log('[mp] saldo: lista falhou', e.message); return []; });
+        if (i % 4 === 0) console.log('[mp] saldo: aguardando arquivo', lista.length, JSON.stringify(lista.slice(0, 2)).slice(0, 300));
+        arq = lista.find((x) => !antes.has(x.file_name || x.id) && pronto(x)) || null;
+      }
+      if (!arq) throw new Error('O Mercado Pago ainda está gerando o relatório de saldo; leio no próximo ciclo.');
     }
-    if (!arq) throw new Error('O Mercado Pago ainda está gerando o relatório de saldo; tento de novo no próximo ciclo.');
-    const res = await mp(`/v1/account/release_report/${encodeURIComponent(arq.file_name)}`, { raw: true });
+    console.log('[mp] saldo: lendo', arq.file_name);
+    const res = await comPrazo(mlApi(`${MP}/v1/account/release_report/${encodeURIComponent(arq.file_name)}`, { raw: true }), 60000, 'download do relatório');
     if (!res.ok) throw new Error(`Download do relatório falhou (${res.status})`);
     const linhas = lerCSV(await res.text());
     const tipo = (l) => String(l.RECORD_TYPE || '').toLowerCase();
@@ -122,6 +134,7 @@ export async function atualizarSaldo({ esperarMin = 6 } = {}) {
       total_relatorio: tot ? r2(num(tot.NET_CREDIT_AMOUNT) - num(tot.NET_DEBIT_AMOUNT)) : null, linhas: linhas.length, arquivo: arq.file_name };
     console.log('[mp] saldo', r.saldo, 'total do relatório', r.total_relatorio, 'linhas', r.linhas);
     await guardar('saldo', r.saldo, r);
+    await setConfig({ mp_ultimo_arquivo: arq.file_name });
     return r;
   })();
   try { return await gerando; } finally { gerando = null; }

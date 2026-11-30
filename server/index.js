@@ -786,7 +786,13 @@ async function iniciarRotinas() {
   agendar('email', sincronizarEmails, 5, 15000);
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('mp-a-receber', () => MPago.atualizarAReceber(), 30, 60000);
-  agendar('mp-saldo', async () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24; if (h >= 7 && h <= 23) await MPago.atualizarSaldo(); }, 120, 120000);
+  agendar('mp-saldo', async () => {
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+    if (h < 7 || h > 23) return;
+    const ult = await one(`SELECT criado_em FROM sede.financeiro_fotos WHERE tipo='saldo' ORDER BY id DESC LIMIT 1`);
+    if (ult && Date.now() - new Date(ult.criado_em).getTime() < 110 * 60000) return; // a cada ~2 h; enquanto não houver saldo, tenta a cada 15 min
+    await MPago.atualizarSaldo();
+  }, 15, 90000);
   iniciarWhatsApp().catch((e) => console.error('[whatsapp]', e.message));
   agendar('conversas', async () => {
     const c = await getConfig();

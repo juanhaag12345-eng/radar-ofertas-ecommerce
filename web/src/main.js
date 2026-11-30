@@ -194,8 +194,8 @@ function abrirMP(reabrir) {
       ${!d.saldo_ativo && diretor ? '<button class="btn mini laranja" data-ativar>Ativar leitura do saldo</button>' : ''}
     </div>
     <div class="resumo-meta">
-      <div class="grande"><small>A receber (vendas aprovadas ainda não liberadas)</small><b data-v>${brl(d.a_receber)}</b><em>${det.vendas || 0} vendas · ${quando(d.a_receber_em)}</em></div>
-      ${lm('Líquido de tarifas', brl(det.liquido_antes_frete))}${lm('Frete a descontar (estimado)', `− ${brl(det.frete_estimado)}`, 'neg')}
+      <div class="grande"><small>A receber · dinheiro a liberar (igual ao app do Mercado Pago)</small><b data-v>${brl(d.a_receber)}</b><em>${det.vendas || 0} vendas · ${quando(d.a_receber_em)}</em></div>
+      ${det.frete_estimado ? lm('Se o ML ainda descontar o frete dos envios', `≈ ${brl(det.apos_frete_estimado ?? (det.liquido_antes_frete - det.frete_estimado))}`) : ''}
       ${det.vendas_em_disputa ? lm(`Em disputa (${det.vendas_em_disputa})`, brl(det.em_disputa), 'neg') : ''}
       ${prox.length ? `<small class="sub">Próximas liberações</small>${prox.map((p) => lm(new Date(`${p.data}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), brl(p.valor))).join('')}` : ''}
     </div>
