@@ -35,7 +35,7 @@ img{display:block; max-width:100%;}
 header.main{background:var(--ro-black); position:sticky; top:0; z-index:50; border-bottom:3px solid var(--ro-yellow);}
 header.main .wrap{display:flex; align-items:center; gap:28px; height:82px;}
 .logo-mark{display:flex; align-items:center; gap:10px; flex-shrink:0;}
-.logo-mark img{height:56px; width:56px; border-radius:50%; object-fit:cover;}
+.logo-mark img{height:72px; width:72px; border-radius:50%; object-fit:cover;}
 .logo-mark .logo-text{display:flex; flex-direction:column; line-height:1;}
 .logo-mark .logo-text b{font-family:'Montserrat'; font-weight:800; color:var(--ro-yellow); font-size:17px; letter-spacing:0.5px;}
 .logo-mark .logo-text small{color:#9FAEC6; font-size:9.5px; letter-spacing:0.5px; margin-top:3px;}
@@ -196,7 +196,7 @@ footer li a:hover{color:var(--ro-yellow);}
   .topbar span{font-size:11px;}
   header.main .wrap{height:64px; gap:14px;}
   .logo-mark .logo-text small{display:none;}
-  .logo-mark img{height:42px; width:42px;}
+  .logo-mark img{height:56px; width:56px;}
   .header-actions{gap:16px;}
   .header-actions .label{display:none;}
   nav.cats .wrap{gap:16px;}
@@ -205,7 +205,7 @@ footer li a:hover{color:var(--ro-yellow);}
 /* ---------- LOGIN / CADASTRO ---------- */
 .screen{min-height:100vh; display:grid; grid-template-columns:1fr 1fr; position:relative;}
 .logo-top-center{position:absolute; top:32px; left:50%; transform:translateX(-50%); z-index:20; display:flex; flex-direction:column; align-items:center; gap:8px; background:var(--ro-black); padding:14px 24px 12px; border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,0.25);}
-.logo-top-center img{width:60px; height:60px; border-radius:50%; object-fit:cover;}
+.logo-top-center img{width:80px; height:80px; border-radius:50%; object-fit:cover;}
 .logo-top-center b{font-family:'Montserrat'; font-weight:800; color:var(--ro-yellow); font-size:14px; letter-spacing:0.5px;}
 
 .brand-panel{background:var(--ro-black); position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:56px;}
@@ -262,7 +262,7 @@ footer li a:hover{color:var(--ro-yellow);}
 }
 @media (max-width:480px){
   .logo-top-center{padding:10px 18px 8px;}
-  .logo-top-center img{width:48px; height:48px;}
+  .logo-top-center img{width:62px; height:62px;}
   .logo-top-center b{font-size:12px;}
   .form-panel{padding:100px 20px 32px;}
   .form-card h2{font-size:18px;}
@@ -384,7 +384,7 @@ footer li a:hover{color:var(--ro-yellow);}
 
 .admin-sidebar{background:var(--ro-black); color:#E7ECF3; padding:22px 16px; position:sticky; top:0; height:100vh; overflow-y:auto;}
 .admin-sidebar .brand{display:flex; align-items:center; gap:10px; padding:0 8px 24px; border-bottom:1px solid rgba(255,255,255,0.08); margin-bottom:18px;}
-.admin-sidebar .brand img{width:38px; height:38px; border-radius:50%; object-fit:cover;}
+.admin-sidebar .brand img{width:50px; height:50px; border-radius:50%; object-fit:cover;}
 .admin-sidebar .brand b{font-family:'Montserrat'; font-weight:800; color:var(--ro-yellow); font-size:13px;}
 .admin-sidebar .brand small{display:block; font-size:9px; color:#8A93A6; margin-top:2px;}
 
@@ -557,7 +557,7 @@ footer li a:hover{color:var(--ro-yellow);}
 .checkout-page header.checkout{background:var(--ro-black); border-bottom:3px solid var(--ro-yellow);}
 .checkout-page header.checkout .wrap{display:flex; align-items:center; justify-content:space-between; height:76px;}
 .checkout-page .logo-mark{display:flex; align-items:center; gap:10px;}
-.checkout-page .logo-mark img{height:44px; width:44px; border-radius:50%; object-fit:cover;}
+.checkout-page .logo-mark img{height:60px; width:60px; border-radius:50%; object-fit:cover;}
 .checkout-page .logo-mark b{font-family:'Montserrat'; font-weight:800; color:var(--ro-yellow); font-size:14px;}
 .checkout-page .secure-note{display:flex; align-items:center; gap:8px; color:#AEBBD1; font-size:12.5px; font-weight:600;}
 
@@ -769,7 +769,7 @@ footer li a:hover{color:var(--ro-yellow);}
 }
 @media (max-width:480px){
 .logo-top-center{top:14px; padding:8px 16px 6px;}
-.logo-top-center img{width:40px; height:40px;}
+.logo-top-center img{width:52px; height:52px;}
 .logo-top-center b{font-size:10.5px;}
 .form-panel{padding:116px 20px 32px;}
 }

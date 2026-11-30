@@ -62,7 +62,6 @@ export default function Header() {
           <a className="logo-mark" href="/">
             <img src="/logo.svg" alt="Radar de Ofertas" />
             <div className="logo-text">
-              <b>RADAR DE OFERTAS</b>
               <small>ECONOMIA TODO DIA</small>
             </div>
           </a>

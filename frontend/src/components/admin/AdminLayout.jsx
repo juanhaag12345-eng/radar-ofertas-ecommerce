@@ -56,7 +56,6 @@ export default function AdminLayout() {
         <div className="brand">
           <img src="/logo.svg" alt="Radar de Ofertas" />
           <div>
-            <b>RADAR DE OFERTAS</b>
             <small>PAINEL ADMIN</small>
           </div>
         </div>

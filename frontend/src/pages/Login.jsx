@@ -237,7 +237,6 @@ return (
 <div className="screen">
 <a className="logo-top-center" href="/">
 <img src="/logo.svg" alt="Radar de Ofertas" />
-<b>RADAR DE OFERTAS</b>
 </a>
  
 <div className="brand-panel">
