@@ -83,6 +83,7 @@ export default function PopupDestaque() {
   const precoFinal = precoUnitFinal * multiplicador;
   const precoOriginalFinal = Number(destaque.preco_original) * multiplicador;
   const precoUnitario = precoFinal / multiplicador;
+  const precoOriginalUnitario = Number(destaque.preco_original);
   const temDesconto = destaque.preco_promocional != null || precoFinal < precoOriginalFinal - 0.001;
   const precoFinalCents = Math.round(precoFinal * 100) / 100;
   const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
@@ -90,6 +91,7 @@ export default function PopupDestaque() {
     ? (1 - precoFinalCents / precoOriginalCents) * 100
     : 0;
   const nome = nomeExibidoProduto(destaque, modoEfetivo);
+  const textoEmbalagem = modoEfetivo === 'caixa_fechada' ? 'na caixa fechada' : 'no conjunto';
 
   function verOferta() {
     setVisivel(false);
@@ -120,14 +122,21 @@ export default function PopupDestaque() {
 
         <div className="destaque-popup-name">{nome}</div>
 
-        <div className="destaque-popup-price">
-          {temDesconto && <span className="old">R$ {formatPreco(precoOriginalFinal)}</span>}
-          <span className="new">R$ {formatPreco(precoFinal)}</span>
-        </div>
-
-        {multiplicador > 1 && (
-          <div className="destaque-popup-unitario">
-            R$ {formatPreco(precoUnitario)} <strong>a unidade</strong>
+        {multiplicador > 1 ? (
+          <>
+            <div className="destaque-popup-price">
+              {temDesconto && <span className="old">R$ {formatPreco(precoOriginalUnitario)}</span>}
+              <span className="new">R$ {formatPreco(precoUnitario)}</span>
+              <span className="unit-label">a unidade</span>
+            </div>
+            <div className="destaque-popup-total">
+              R$ {formatPreco(precoFinal)} {textoEmbalagem} ({multiplicador} un.)
+            </div>
+          </>
+        ) : (
+          <div className="destaque-popup-price">
+            {temDesconto && <span className="old">R$ {formatPreco(precoOriginalFinal)}</span>}
+            <span className="new">R$ {formatPreco(precoFinal)}</span>
           </div>
         )}
 
