@@ -507,3 +507,5 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 
 .kpis-dots { display: none; position: fixed; top: 83px; left: 50%; transform: translateX(-50%); gap: 5px; z-index: 11; pointer-events: none; }
 .kpis-dots i { width: 6px; height: 6px; border-radius: 50%; background: #475569; } .kpis-dots i.ativo { background: var(--laranja); }
+
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) { .ferramentas .usuario { flex-direction: row; padding: 3px 4px; } }

@@ -171,12 +171,12 @@ export class Paineis {
     this.corpo.innerHTML = '<div class="vazio">Carregando…</div>';
     const r = await api('/oportunidades?limite=60');
     this.titulo.innerHTML = `Oportunidades no ML <span class="pill">${r.ativas || 0} ativas</span>`;
-    this.corpo.innerHTML = `<p class="meta">O radar cruza o Mercado Livre com o custo da Müller o tempo todo. Só entra o que dá <b>${r.margem_minima}% ou mais</b> de margem líquida; produto que some da Müller (provável falta de estoque) sai sozinho. ${r.analisados_24h || 0} produtos analisados nas últimas 24 h.</p>
+    this.corpo.innerHTML = `<p class="meta">O radar cruza o Mercado Livre com o custo da Müller o tempo todo. Só entra o que dá <b>${r.margem_minima}% ou mais</b> de margem líquida <b>vendendo no preço mais em conta do mercado</b> (anúncio ganhador / menor oferta). Produto que some da Müller (provável falta de estoque) sai sozinho. ${r.analisados_24h || 0} produtos analisados em 24 h · ${r.aguardando_preco || 0} aguardando o preço do mercado · ${r.coletas_24h || 0} preços lidos em 24 h.</p>
       <button class="btn mini" data-varrer>↻ Rodar o radar agora</button>
       <div class="lista-oport">${(r.itens || []).map((o) => `<button class="oport" data-id="${o.id}">
         <img src="${esc(o.imagem || '')}" onerror="this.style.visibility='hidden'"/>
         <span><b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<small>${o.ranking_ml ? `${o.ranking_ml}º mais vendido · ` : ''}${esc(o.categoria || '')}</small></span>
-        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · vende ${brl(o.preco)}${o.preco_mercado ? ' · ✓ mercado' : ''}</small></span></button>`).join('') || '<div class="vazio">O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.</div>'}</div>`;
+        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · no preço do mercado ${brl(o.preco)}</small></span></button>`).join('') || `<div class="vazio">${r.aguardando_preco ? `${r.aguardando_preco} candidatos aguardando o preço do mercado. Instale o coletor automático em Conexões para confirmar.` : 'O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.'}</div>`}</div>`;
     this.corpo.querySelector('[data-varrer]').onclick = async (e) => { e.currentTarget.disabled = true; await api('/oportunidades/varrer', { method: 'POST' }); this.app.toast('Radar rodando; novas oportunidades aparecem em alguns minutos.'); };
     this.corpo.querySelectorAll('.oport').forEach((b) => { b.onclick = () => this.abrir('oportunidades', { id: b.dataset.id }); });
   }
@@ -204,8 +204,8 @@ export class Paineis {
         ${lin('<b>Margem</b>', `<b>${pct(o.margem_pct)}</b>`, 'pos')}
       </table>
       <h3 class="sec">Preço do mercado</h3>
-      ${o.preco_mercado ? `<p>Menor concorrente: <b data-v>${brl(o.preco_mercado)}</b> (${o.ofertas_mercado} ofertas, coletado ${tempoRelativo(o.mercado_em)}). ${o.preco <= o.preco_mercado ? '<span class="ok">Nosso preço compete ✓</span>' : '<span class="neg">Acima do menor concorrente</span>'}</p>`
-        : '<p class="meta">⚠️ O Mercado Livre não libera para o app o preço dos concorrentes. Abra o anúncio pelo botão abaixo e clique no favorito <b>📥 Sede: concorrentes</b>: o radar confere se o preço compete e tira a oportunidade se não competir.</p>'}
+      ${o.preco_mercado ? `<p>Anúncio ganhador: <b data-v>${o.preco_ganhador ? brl(o.preco_ganhador) : '—'}</b> · menor oferta: <b data-v>${brl(o.preco_mercado)}</b> (${o.ofertas_mercado} ofertas, lido ${tempoRelativo(o.mercado_em)}).<br>As contas acima já usam <b>o preço mais em conta do mercado</b>. Preço mínimo para 10%: ${brl(o.preco_minimo_10)}.</p>`
+        : '<p class="meta">⏳ Ainda sem o preço do anúncio ganhador. O <b>coletor automático</b> (Conexões → Coletor de preços) busca sozinho; enquanto isso a oportunidade não aparece no outdoor.</p>'}
       ${o.anuncio_ref ? `<p class="meta">Anúncio de referência: ${esc(o.anuncio_ref)}</p>` : ''}
       <div class="acoes-oport">
         ${o.link ? `<a class="btn laranja" href="${esc(o.link)}" target="_blank" rel="noopener">🔗 Abrir anúncio no Mercado Livre</a>` : ''}
@@ -314,6 +314,12 @@ export class Paineis {
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
       <section class="conexao" id="wpp-box"><header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st">…</span></header><p class="meta">Carregando…</p></section>
+      <section class="conexao" id="coletor-box"><header><b>🤖 Coletor automático de preços (Chrome)</b><span class="st">…</span></header>
+        <p class="meta">O Mercado Livre não libera o preço dos concorrentes para o app. Esta extensão roda no seu Chrome e, a cada 5 minutos, lê o <b>preço do anúncio ganhador e das outras ofertas</b> dos produtos que o radar encontrou — sozinha, sem você abrir nada. Ela só lê; não compra nem altera nada.</p>
+        <ol class="meta"><li><a class="btn mini laranja" href="/api/coletor/extensao.zip">Baixar o coletor (.zip)</a> e descompactar numa pasta.</li>
+          <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
+          <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>sede-coletor</b>. Pronto — funciona enquanto o Chrome estiver aberto.</li></ol>
+        <p class="meta coletor-status"></p></section>
       <section class="conexao"><header><b>📥 Coletor de concorrentes (favorito)</b></header>
         <p class="meta">O ML não entrega pela API a lista de vendedores de um produto. Com este favorito, você manda para os agentes, num clique, todos os concorrentes que aparecem na página "Outras opções de compra": preço, se é Premium (sem juros), frete grátis, Full, prazo, vendedor e volume de vendas.</p>
         <ol class="meta passos-coletor">
@@ -345,6 +351,12 @@ export class Paineis {
         <button class="btn laranja">Salvar chave</button></form>
         <p class="meta">${esc(c.anthropic.detalhe || 'Cria em console.anthropic.com → API Keys. É o cérebro do chat e dos ciclos autônomos.')}</p></section>`;
     this.renderWhatsApp();
+    api('/coletor/status').then((st) => {
+      const box = this.corpo.querySelector('#coletor-box'); if (!box) return;
+      const ativo = st.visto_em && Date.now() - new Date(st.visto_em).getTime() < 15 * 60000;
+      box.querySelector('.st').className = `st st-${ativo ? 'conectado' : 'desconectado'}`; box.querySelector('.st').textContent = ativo ? 'Funcionando' : st.instalado ? 'Parado (Chrome fechado?)' : 'Não instalado';
+      box.querySelector('.coletor-status').innerHTML = `${st.coletas_24h} preços lidos em 24 h${st.ultima ? ` · último ${tempoRelativo(st.ultima)}` : ''}${st.erro ? ` · <span class="neg">${esc(st.erro.msg)}</span>` : ''}`;
+    }).catch(() => {});
     this.corpo.querySelectorAll('form[data-con]').forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();

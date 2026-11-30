@@ -65,7 +65,7 @@ export function escreverOutdoorOportunidades(tex, d) {
   const X = (s) => (esc ? '•••' : s);
   fundo(g, 'OPORTUNIDADES NO ML', `margem ≥ ${d.margem_minima || 10}% · ${d.ativas || 0} ativas`, '#60A5FA');
   const m = 40;
-  const cols = [['PRODUTO', 640, 'left'], ['PREÇO MÍN.', 200], ['CUSTO', 170], ['TARIFA', 150], ['FRETE', 150], ['EMB+IMP', 160], ['LUCRO', 190], ['MARGEM', 168]];
+  const cols = [['PRODUTO', 640, 'left'], ['MERCADO', 200], ['CUSTO', 170], ['TARIFA', 150], ['FRETE', 150], ['EMB+IMP', 160], ['LUCRO', 190], ['MARGEM', 168]];
   let x = m; g.font = F(800, 34); g.fillStyle = '#94A3B8';
   const xs = cols.map(([t, w, al]) => { const pos = al === 'left' ? x + 8 : x + w - 8; g.textAlign = al === 'left' ? 'left' : 'right'; g.fillText(t, pos, 262); const r = { x, w, al, pos }; x += w; return r; });
   g.textAlign = 'left';
@@ -87,7 +87,11 @@ export function escreverOutdoorOportunidades(tex, d) {
     if (o.ranking_ml) { g.textAlign = 'left'; g.font = F(700, 26); g.fillStyle = '#FFE600'; g.fillText(`${o.ranking_ml}º mais vendido`, m + 16, y + 30); }
   });
   g.textAlign = 'left';
-  if (!itens.length) { g.fillStyle = '#94A3B8'; g.font = F(700, 60); g.fillText('O radar está analisando o catálogo da Müller no ML…', m, 520); }
+  if (!itens.length) {
+    g.fillStyle = '#94A3B8'; g.font = F(700, 56);
+    g.fillText(d.aguardando_preco ? `${d.aguardando_preco} candidatos aguardando o preço do mercado…` : 'O radar está analisando o catálogo da Müller no ML…', m, 500);
+    g.font = F(600, 42); g.fillText('Só aparece aqui o que dá 10% vendendo no preço do anúncio ganhador.', m, 580);
+  }
   g.fillStyle = '#94A3B8'; g.font = F(600, 40);
   g.fillText(`Toque numa linha para ver o detalhe e o link do anúncio · ${d.analisados_24h || 0} produtos analisados em 24 h`, m, CH - 40);
   tex.needsUpdate = true;

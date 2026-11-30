@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Sede dos Agentes · Coletor de preços ML",
+  "version": "1.0.0",
+  "description": "Busca o preço do anúncio ganhador e das outras ofertas do Mercado Livre para o radar de oportunidades da Sede.",
+  "permissions": ["alarms"],
+  "host_permissions": ["https://www.mercadolivre.com.br/*", "__SEDE__/*"],
+  "background": { "service_worker": "background.js" }
+}

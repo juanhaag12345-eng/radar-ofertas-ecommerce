@@ -347,6 +347,8 @@ export async function migrate() {
     UPDATE sede.oportunidades SET ativa=false, motivo_saida='Sem demanda comprovada no ML (fora do ranking) — critério novo' WHERE ativa AND ranking_ml IS NULL AND EXISTS (SELECT 1 FROM f)`).catch(() => {});
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('radar_v2_revarrer', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     DELETE FROM sede.radar_varredura WHERE EXISTS (SELECT 1 FROM f)`).catch(() => {});
+  await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('radar_v3_preco_mercado', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
+    UPDATE sede.oportunidades SET ativa=false, motivo_saida='Aguardando o preço do anúncio ganhador (coletor)' WHERE ativa AND dados->>'preco_mercado' IS NULL AND EXISTS (SELECT 1 FROM f)`).catch(() => {});
   // Limpeza das aprovações pedida pela Diretoria em 30/11/2026 (uma vez)
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('limpeza_aprovacoes_2026_11_30', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     UPDATE sede.propostas SET status='descartada', motivo='Limpeza das aprovações pedida pela Diretoria (30/11)', decidido_em=now() WHERE status='pendente' AND EXISTS (SELECT 1 FROM f)`);

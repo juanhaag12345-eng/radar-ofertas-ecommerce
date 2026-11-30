@@ -472,6 +472,7 @@ app.post('/api/coleta', autenticar, express.json({ limit: '2mb' }), wrap(async (
   const { resumirOfertas } = await import('./agents/concorrencia.js');
   const resumo = resumirOfertas(ofertas);
   await evento('concorrencia', `Concorrentes coletados: ${String(b.titulo || '').slice(0, 70)} — ${resumo.concorrentes} ofertas, menor R$ ${resumo.menor_preco}`, { agente: 'pesquisador_ml', detalhe: { id: r.id } });
+  if (b.catalogo) Radar.reavaliarCatalogo(String(b.catalogo)).catch(() => {});
   res.json({ ok: true, id: r.id, ...resumo });
 }));
 app.get('/coleta', (req, res) => {
@@ -654,6 +655,52 @@ app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   res.json({ ok: true, texto: r.texto });
 }));
 // ---------------- Mercado Pago: saldo, a receber e estoque ----------------
+// ---------------- Coletor automático (extensão do Chrome da Diretoria) ----------------
+async function chaveColetor(criar) {
+  const cfg = await getConfig();
+  if (cfg.coletor_chave || !criar) return cfg.coletor_chave || null;
+  const { randomBytes } = await import('node:crypto');
+  const k = randomBytes(24).toString('hex');
+  await setConfig({ coletor_chave: k });
+  return k;
+}
+const autColetor = wrap(async (req, res, next) => {
+  const k = await chaveColetor(false);
+  if (!k || req.get('x-sede-chave') !== k) return res.status(401).json({ erro: 'chave do coletor inválida' });
+  next();
+});
+app.get('/api/coletor/extensao.zip', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).send('Só a Diretoria');
+  const fs = await import('node:fs/promises'); const path = await import('node:path');
+  const { default: JSZip } = await import('jszip');
+  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), 'extensao');
+  const base = `${req.protocol}://${req.get('host')}`.replace(/^http:/, 'https:');
+  const chave = await chaveColetor(true);
+  const zip = new JSZip(); const pasta = zip.folder('sede-coletor');
+  for (const f of ['manifest.json', 'background.js']) pasta.file(f, (await fs.readFile(path.join(dir, f), 'utf8')).replaceAll('__SEDE__', base).replaceAll('__CHAVE__', chave));
+  const buf = await zip.generateAsync({ type: 'nodebuffer' });
+  res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', 'attachment; filename="sede-coletor.zip"');
+  res.send(buf);
+}));
+app.get('/api/coletor/fila', autColetor, wrap(async (req, res) => {
+  await setConfig({ coletor_visto_em: new Date().toISOString() });
+  res.json({ itens: await Radar.filaColetor(Math.min(10, Number(req.query.n) || 4)) });
+}));
+app.post('/api/coletor/precos', autColetor, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.erro) { await setConfig({ coletor_erro: { em: new Date().toISOString(), msg: String(b.erro).slice(0, 200) } }); await evento('alerta', `Coletor de preços: ${String(b.erro).slice(0, 160)}`); return res.json({ ok: true }); }
+  const cat = String(b.catalogo || '').match(/^MLB\d+$/) ? b.catalogo : null;
+  const ofertas = (Array.isArray(b.ofertas) ? b.ofertas : []).slice(0, 60).map((o) => ({ preco: Number(o.preco) || null, ganhador: !!o.ganhador })).filter((o) => o.preco > 0);
+  if (!cat || !ofertas.length) return res.json({ ok: false });
+  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas) VALUES ($1,$2,$3,$4) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas)]);
+  await setConfig({ coletor_erro: null, coletor_ultima: new Date().toISOString() });
+  res.json({ ok: true, ...(await Radar.reavaliarCatalogo(cat)) });
+}));
+app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
+  const cfg = await getConfig();
+  const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);
+  res.json({ instalado: !!cfg.coletor_visto_em, visto_em: cfg.coletor_visto_em || null, ultima: cfg.coletor_ultima || null, erro: cfg.coletor_erro || null, coletas_24h: n.n });
+}));
 app.get('/api/oportunidades', autenticar, wrap(async (req, res) => res.json(await Radar.listarOportunidades({ limite: Number(req.query.limite) || 40 }))));
 app.get('/api/oportunidades/:id', autenticar, wrap(async (req, res) => { const o = await Radar.lerOportunidade(req.params.id); if (!o) return res.status(404).json({ erro: 'não encontrada' }); res.json(o); }));
 app.post('/api/oportunidades/varrer', autenticar, wrap(async (req, res) => { Radar.cicloRadar().catch((e) => console.error('[radar]', e.message)); res.json({ ok: true }); }));
