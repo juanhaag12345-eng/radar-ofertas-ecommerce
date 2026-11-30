@@ -94,6 +94,8 @@ function camposProduto(body) {
     body.nome_conjunto || null,
     body.desconto_caixa_percentual || 0,
     body.nome_caixa || null,
+    body.preco_fixo_conjunto || null,
+    body.preco_fixo_caixa || null,
   ];
 }
 
@@ -121,8 +123,9 @@ router.post('/', async (req, res) => {
       caixa_peso_cheio_kg, preco_unidade_avulsa, nome_unidade_avulsa,
       vende_unidade, vende_conjunto, vende_caixa,
       quantidade_conjunto, desconto_conjunto_percentual, nome_conjunto,
-      desconto_caixa_percentual, nome_caixa
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38)
+      desconto_caixa_percentual, nome_caixa,
+      preco_fixo_conjunto, preco_fixo_caixa
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40)
     RETURNING *`,
     camposProduto(req.body)
   );
@@ -154,8 +157,9 @@ router.put('/:id', async (req, res) => {
       vende_unidade = $31, vende_conjunto = $32, vende_caixa = $33,
       quantidade_conjunto = $34, desconto_conjunto_percentual = $35, nome_conjunto = $36,
       desconto_caixa_percentual = $37, nome_caixa = $38,
+      preco_fixo_conjunto = $39, preco_fixo_caixa = $40,
       atualizado_em = now()
-    WHERE id = $39
+    WHERE id = $41
     RETURNING *`,
     [...camposProduto(req.body), req.params.id]
   );

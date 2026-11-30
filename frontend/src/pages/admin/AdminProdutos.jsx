@@ -80,8 +80,10 @@ const PRODUTO_VAZIO = {
   preco_unidade_avulsa: '',
   quantidade_conjunto: '',
   desconto_conjunto_percentual: '',
+  preco_fixo_conjunto: '',
   nome_conjunto: '',
   desconto_caixa_percentual: '',
+  preco_fixo_caixa: '',
   nome_caixa: '',
 };
 
@@ -195,8 +197,10 @@ export default function AdminProdutos() {
       caixa_peso_cheio_kg: detalhado.caixa_peso_cheio_kg || '',
       quantidade_conjunto: detalhado.quantidade_conjunto || '',
       desconto_conjunto_percentual: detalhado.desconto_conjunto_percentual || '',
+      preco_fixo_conjunto: detalhado.preco_fixo_conjunto || '',
       nome_conjunto: detalhado.nome_conjunto || (detalhado.vende_conjunto ? detalhado.nome : '') || '',
       desconto_caixa_percentual: detalhado.desconto_caixa_percentual || '',
+      preco_fixo_caixa: detalhado.preco_fixo_caixa || '',
       nome_caixa: detalhado.nome_caixa || (detalhado.vende_caixa ? detalhado.nome : '') || '',
     });
     setImagens(detalhado.imagens || []);
@@ -302,8 +306,10 @@ export default function AdminProdutos() {
         vende_caixa: !!form.vende_caixa,
         quantidade_conjunto: form.vende_conjunto ? form.quantidade_conjunto || null : null,
         desconto_conjunto_percentual: normalizarNumero(form.desconto_conjunto_percentual) || 0,
+        preco_fixo_conjunto: normalizarNumero(form.preco_fixo_conjunto) || null,
         nome_conjunto: form.nome_conjunto || null,
         desconto_caixa_percentual: normalizarNumero(form.desconto_caixa_percentual) || 0,
+        preco_fixo_caixa: normalizarNumero(form.preco_fixo_caixa) || null,
         nome_caixa: form.nome_caixa || null,
       };
 
@@ -728,8 +734,22 @@ export default function AdminProdutos() {
                     placeholder="Ex: 10"
                     value={form.desconto_conjunto_percentual}
                     onChange={(e) => setForm({ ...form, desconto_conjunto_percentual: e.target.value })}
+                    disabled={!!form.preco_fixo_conjunto}
                   />
                   <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
+                </div>
+                <div className="field">
+                  <label>Preço fixo do conjunto (R$)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 45,00 -- deixe em branco pra usar o desconto (%) acima"
+                    value={form.preco_fixo_conjunto}
+                    onChange={(e) => setForm({ ...form, preco_fixo_conjunto: e.target.value })}
+                  />
+                  <div className="hint">
+                    Preço total do conjunto inteiro, já certo. Se preencher aqui, isso manda em
+                    vez do desconto percentual acima (o percentual fica desativado).
+                  </div>
                 </div>
                 <div className="field full">
                   <label>Nome do produto (conjunto)</label>
@@ -777,8 +797,22 @@ export default function AdminProdutos() {
                     placeholder="Ex: 20"
                     value={form.desconto_caixa_percentual}
                     onChange={(e) => setForm({ ...form, desconto_caixa_percentual: e.target.value })}
+                    disabled={!!form.preco_fixo_caixa}
                   />
                   <div className="hint">Desconto sobre o preço normal da unidade. Deixe em branco ou 0 pra não dar desconto.</div>
+                </div>
+                <div className="field">
+                  <label>Preço fixo da caixa fechada (R$)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 180,00 -- deixe em branco pra usar o desconto (%) acima"
+                    value={form.preco_fixo_caixa}
+                    onChange={(e) => setForm({ ...form, preco_fixo_caixa: e.target.value })}
+                  />
+                  <div className="hint">
+                    Preço total da caixa fechada inteira, já certo. Se preencher aqui, isso manda
+                    em vez do desconto percentual acima (o percentual fica desativado).
+                  </div>
                 </div>
 
                 <div className="field full" style={{ borderTop: '1px dashed var(--ro-line)', paddingTop: '14px', marginTop: '4px' }}>

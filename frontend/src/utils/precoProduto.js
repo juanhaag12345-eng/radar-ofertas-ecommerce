@@ -30,12 +30,24 @@ export function precoBaseUnidade(produto) {
 // normal da unidade. Unidade avulsa usa o preço específico de unidade avulsa cadastrado (se
 // houver), pra poder cobrar mais caro por unidade avulsa e incentivar a compra do conjunto ou
 // da caixa fechada.
+export function precoTotalFixo(produto, modoEfetivo) {
+  const campo = modoEfetivo === 'conjunto' ? produto.preco_fixo_conjunto
+    : modoEfetivo === 'caixa_fechada' ? produto.preco_fixo_caixa
+    : null
+  const valor = Number(campo)
+  return campo !== null && campo !== undefined && campo !== '' && valor > 0 ? valor : null
+}
+
 export function precoUnitarioBase(produto, modoEfetivo) {
   if (modoEfetivo === 'conjunto') {
+    const fixo = precoTotalFixo(produto, modoEfetivo)
+    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo)
     const desconto = Number(produto.desconto_conjunto_percentual) || 0
     return precoBaseUnidade(produto) * (1 - desconto / 100)
   }
   if (modoEfetivo === 'caixa_fechada') {
+    const fixo = precoTotalFixo(produto, modoEfetivo)
+    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo)
     const desconto = Number(produto.desconto_caixa_percentual) || 0
     return precoBaseUnidade(produto) * (1 - desconto / 100)
   }
@@ -63,6 +75,12 @@ export function precoItem(produto, tipoVenda, quantidade) {
 // evidenciar na página do produto quanto o cliente economiza escolhendo conjunto ou caixa
 // fechada em vez de unidade avulsa.
 export function descontoPercentualModo(produto, modoEfetivo) {
+  const fixo = precoTotalFixo(produto, modoEfetivo)
+  if (fixo !== null) {
+    const base = precoBaseUnidade(produto) * multiplicadorCaixa(produto, modoEfetivo)
+    if (base > 0 && fixo < base) return Math.round((1 - fixo / base) * 100)
+    return 0
+  }
   if (modoEfetivo === 'conjunto') return Number(produto.desconto_conjunto_percentual) || 0
   if (modoEfetivo === 'caixa_fechada') return Number(produto.desconto_caixa_percentual) || 0
   return 0

@@ -24,12 +24,24 @@ function precoBaseUnidade(produto) {
 // sobre o preço normal da unidade. Unidade avulsa usa o preço específico de unidade avulsa
 // cadastrado (se houver) -- útil pra cobrar mais caro por unidade avulsa e incentivar a compra
 // do conjunto ou da caixa fechada.
+function precoTotalFixo(produto, modoEfetivo) {
+  const campo = modoEfetivo === 'conjunto' ? produto.preco_fixo_conjunto
+    : modoEfetivo === 'caixa_fechada' ? produto.preco_fixo_caixa
+    : null;
+  const valor = Number(campo);
+  return campo !== null && campo !== undefined && campo !== '' && valor > 0 ? valor : null;
+}
+
 function precoUnitarioBase(produto, modoEfetivo) {
   if (modoEfetivo === 'conjunto') {
+    const fixo = precoTotalFixo(produto, modoEfetivo);
+    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo);
     const desconto = Number(produto.desconto_conjunto_percentual) || 0;
     return precoBaseUnidade(produto) * (1 - desconto / 100);
   }
   if (modoEfetivo === 'caixa_fechada') {
+    const fixo = precoTotalFixo(produto, modoEfetivo);
+    if (fixo !== null) return fixo / multiplicadorCaixa(produto, modoEfetivo);
     const desconto = Number(produto.desconto_caixa_percentual) || 0;
     return precoBaseUnidade(produto) * (1 - desconto / 100);
   }
@@ -85,4 +97,4 @@ function precoComTaxaCartao(valor, parcelas = PARCELAS_PADRAO_CARTAO) {
 return Number(valor) * (1 + taxaCartao(parcelas))
 }
 
-module.exports = { modoVendaEfetivo, precoBaseUnidade, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
+module.exports = { modoVendaEfetivo, precoBaseUnidade, precoTotalFixo, precoUnitarioBase, multiplicadorCaixa, precoItem, quantidadeParaDesconto, taxaCartao, precoComTaxaCartao, PARCELAS_PADRAO_CARTAO }
