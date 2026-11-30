@@ -43,12 +43,23 @@ export async function cicloRadar({ lote = LOTE } = {}) {
     const avisos = new Set(); let novas = 0; let analisados = 0;
     for (const prod of cands) {
       let achados = [];
-      try { achados = await garimparCatalogo(prod, { margemMin, avisos, exigirRanking: false }); } catch { /* segue */ }
+      try { achados = await garimparCatalogo(prod, { margemMin, avisos, exigirRanking: true }); } catch { /* segue */ }
       analisados++;
       await q(`INSERT INTO sede.radar_varredura (id_erp, analisado_em) VALUES ($1, now()) ON CONFLICT (id_erp) DO UPDATE SET analisado_em=now()`, [prod.id_erp]);
       const chaves = [];
       for (const a of achados) {
         if (!(a.margem_pct >= margemMin - 0.05)) continue;
+        // kits absurdos (ex.: 380 unidades) não são oportunidade real
+        const maxUn = Math.max(2, (Number(prod.unidades_caixa) || 1) * 3);
+        if (a.unidades_anuncio > maxUn) continue;
+        // preço de mercado: só existe quando alguém coletou a página do produto com o favorito "Sede: concorrentes"
+        const cat = (String(a.link_ref || '').match(/\/p\/(MLB\d+)/) || [])[1];
+        const col = cat ? await one(`SELECT ofertas, criado_em FROM sede.concorrencia_coletas WHERE catalogo=$1 ORDER BY criado_em DESC LIMIT 1`, [cat]) : null;
+        if (col) {
+          const precos = (col.ofertas || []).map((o) => Number(o.preco)).filter((x) => x > 0).sort((x, y) => x - y);
+          a.preco_mercado = precos[0] || null; a.ofertas_mercado = precos.length; a.mercado_em = col.criado_em;
+          if (a.preco_mercado && a.preco_para_margem_alvo > a.preco_mercado * 1.03) continue; // acima do menor concorrente: não compete
+        }
         const chave = `${a.id_erp}|${a.unidades_anuncio}`; chaves.push(chave);
         const r = await one(`INSERT INTO sede.oportunidades (chave, id_erp, produto, unidades, preco, lucro, margem_pct, ranking_ml, pontuacao, dados, ativa, achada_em, atualizada_em, motivo_saida)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now(),now(),NULL)
@@ -92,6 +103,7 @@ function formatar(r) {
     preco: Number(r.preco), lucro: Number(r.lucro), margem_pct: Number(r.margem_pct), ranking_ml: r.ranking_ml, categoria: d.categoria_nome || null,
     custo_unitario: Number(d.custo_unitario || 0), custo_produto: Number(d.custo_total || 0), fonte_custo: d.fonte_custo || null,
     tarifa_ml: Number(d.tarifa_ml || 0), frete: Number(d.frete || 0), fonte_frete: d.fonte_frete || null, embalagem: Number(d.embalagem || 0), imposto: Number(d.imposto || 0),
+    preco_mercado: d.preco_mercado || null, ofertas_mercado: d.ofertas_mercado || null, mercado_em: d.mercado_em || null,
     concorrentes: d.concorrentes || null, anuncio_ref: d.anuncio_ref || null, link: d.link_ref || null, un_caixa: d.un_caixa || null, ean: d.ean || null,
     achada_em: r.achada_em, atualizada_em: r.atualizada_em,
   };

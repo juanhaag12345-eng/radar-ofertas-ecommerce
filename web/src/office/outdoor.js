@@ -65,7 +65,7 @@ export function escreverOutdoorOportunidades(tex, d) {
   const X = (s) => (esc ? '•••' : s);
   fundo(g, 'OPORTUNIDADES NO ML', `margem ≥ ${d.margem_minima || 10}% · ${d.ativas || 0} ativas`, '#60A5FA');
   const m = 40;
-  const cols = [['PRODUTO', 640, 'left'], ['VENDER A', 200], ['CUSTO', 170], ['TARIFA', 150], ['FRETE', 150], ['EMB+IMP', 160], ['LUCRO', 190], ['MARGEM', 168]];
+  const cols = [['PRODUTO', 640, 'left'], ['PREÇO MÍN.', 200], ['CUSTO', 170], ['TARIFA', 150], ['FRETE', 150], ['EMB+IMP', 160], ['LUCRO', 190], ['MARGEM', 168]];
   let x = m; g.font = F(800, 34); g.fillStyle = '#94A3B8';
   const xs = cols.map(([t, w, al]) => { const pos = al === 'left' ? x + 8 : x + w - 8; g.textAlign = al === 'left' ? 'left' : 'right'; g.fillText(t, pos, 262); const r = { x, w, al, pos }; x += w; return r; });
   g.textAlign = 'left';

@@ -342,6 +342,11 @@ export async function migrate() {
   await pool.query(MIGRATION);
   // Margem mínima nunca abaixo de 10% (decisão da Diretoria em 30/11/2026)
   await pool.query(`UPDATE sede.config SET valor='10'::jsonb WHERE chave='margem_minima_pct' AND (valor::text)::numeric < 10`).catch(() => {});
+  // radar v2: só oportunidades com demanda comprovada (ranking do ML) e kits de tamanho real
+  await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('radar_v2_limpeza', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
+    UPDATE sede.oportunidades SET ativa=false, motivo_saida='Sem demanda comprovada no ML (fora do ranking) — critério novo' WHERE ativa AND ranking_ml IS NULL AND EXISTS (SELECT 1 FROM f)`).catch(() => {});
+  await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('radar_v2_revarrer', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
+    DELETE FROM sede.radar_varredura WHERE EXISTS (SELECT 1 FROM f)`).catch(() => {});
   // Limpeza das aprovações pedida pela Diretoria em 30/11/2026 (uma vez)
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('limpeza_aprovacoes_2026_11_30', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     UPDATE sede.propostas SET status='descartada', motivo='Limpeza das aprovações pedida pela Diretoria (30/11)', decidido_em=now() WHERE status='pendente' AND EXISTS (SELECT 1 FROM f)`);

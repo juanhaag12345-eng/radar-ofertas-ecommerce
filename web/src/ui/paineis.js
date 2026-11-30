@@ -176,7 +176,7 @@ export class Paineis {
       <div class="lista-oport">${(r.itens || []).map((o) => `<button class="oport" data-id="${o.id}">
         <img src="${esc(o.imagem || '')}" onerror="this.style.visibility='hidden'"/>
         <span><b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<small>${o.ranking_ml ? `${o.ranking_ml}º mais vendido · ` : ''}${esc(o.categoria || '')}</small></span>
-        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · vende ${brl(o.preco)}</small></span></button>`).join('') || '<div class="vazio">O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.</div>'}</div>`;
+        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · vende ${brl(o.preco)}${o.preco_mercado ? ' · ✓ mercado' : ''}</small></span></button>`).join('') || '<div class="vazio">O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.</div>'}</div>`;
     this.corpo.querySelector('[data-varrer]').onclick = async (e) => { e.currentTarget.disabled = true; await api('/oportunidades/varrer', { method: 'POST' }); this.app.toast('Radar rodando; novas oportunidades aparecem em alguns minutos.'); };
     this.corpo.querySelectorAll('.oport').forEach((b) => { b.onclick = () => this.abrir('oportunidades', { id: b.dataset.id }); });
   }
@@ -203,6 +203,9 @@ export class Paineis {
         ${lin('<b>Lucro líquido</b>', `<b>${brl(o.lucro)}</b>`, 'pos')}
         ${lin('<b>Margem</b>', `<b>${pct(o.margem_pct)}</b>`, 'pos')}
       </table>
+      <h3 class="sec">Preço do mercado</h3>
+      ${o.preco_mercado ? `<p>Menor concorrente: <b data-v>${brl(o.preco_mercado)}</b> (${o.ofertas_mercado} ofertas, coletado ${tempoRelativo(o.mercado_em)}). ${o.preco <= o.preco_mercado ? '<span class="ok">Nosso preço compete ✓</span>' : '<span class="neg">Acima do menor concorrente</span>'}</p>`
+        : '<p class="meta">⚠️ O Mercado Livre não libera para o app o preço dos concorrentes. Abra o anúncio pelo botão abaixo e clique no favorito <b>📥 Sede: concorrentes</b>: o radar confere se o preço compete e tira a oportunidade se não competir.</p>'}
       ${o.anuncio_ref ? `<p class="meta">Anúncio de referência: ${esc(o.anuncio_ref)}</p>` : ''}
       <div class="acoes-oport">
         ${o.link ? `<a class="btn laranja" href="${esc(o.link)}" target="_blank" rel="noopener">🔗 Abrir anúncio no Mercado Livre</a>` : ''}
