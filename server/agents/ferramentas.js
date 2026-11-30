@@ -64,7 +64,7 @@ export const DEFINICOES = {
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
   financeiro_mercado_pago: {
-    description: 'Dinheiro da JD STORE no MERCADO PAGO e no estoque: saldo disponível na conta, quanto está A RECEBER (vendas aprovadas ainda não liberadas, já sem tarifa e com o frete estimado descontado), calendário das próximas liberações, valor em disputa, valor do estoque a preço de custo e o total (conta + a receber + estoque). Use para "quanto tenho pra receber", "qual o saldo do Mercado Pago", "quanto tenho em estoque", "quando cai o dinheiro". acao "atualizar" busca na hora (o saldo pode levar até 2 min).',
+    description: 'Dinheiro da JD STORE no MERCADO PAGO e no estoque: saldo disponível na conta, quanto está A RECEBER (vendas aprovadas ainda não liberadas, já sem tarifa e com o frete estimado descontado), calendário das próximas liberações, valor em disputa, valor do estoque a preço de custo e o total (conta + a receber + estoque). Inclui também a SITUAÇÃO GERAL: boletos em aberto (duplicatas das NFs de fornecedores ainda não marcadas como pagas, com vencimento), estimativa do estoque vendido com a margem média do mês e o líquido (Mercado Pago + a receber + estoque − boletos). Use para "quanto tenho pra receber", "qual o saldo do Mercado Pago", "quanto tenho em estoque", "quanto devo de boleto", "como está a situação". acao "atualizar" busca na hora (o saldo pode levar até 2 min).',
     input_schema: S({ acao: { type: 'string', enum: ['resumo', 'atualizar'] } }),
   },
   lucro_vendas: {
@@ -212,7 +212,7 @@ export async function executarFerramenta(nome, input, ctx) {
         await MPg.atualizarAReceber().catch((e) => erros.push(`a receber: ${e.message}`));
         if ((await getConfig()).mp_saldo_ativo) await MPg.atualizarSaldo({ esperarMin: 2 }).catch((e) => erros.push(`saldo: ${e.message}`));
       }
-      const r = await MPg.resumoFinanceiro();
+      const r = { ...(await MPg.resumoFinanceiro()), situacao_geral: await MPg.situacaoGeral({ forcar: input.acao === 'atualizar' }) };
       if (!r.saldo_ativo) r.aviso_saldo = 'O saldo da conta só aparece depois que a Diretoria ativar o Relatório de Liberações (card Mercado Pago no topo → Ativar leitura do saldo). A API de saldo direto é fechada pelo Mercado Pago.';
       return { ...r, erros };
     }

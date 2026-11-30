@@ -52,7 +52,7 @@ export async function calcularVendas({ de, ate, contas = 'principal', ateAgora =
     de, ate, contas_rotulo: f.rotulo, ate_agora: ateAgora,
     pedidos: t.pedidos, faturamento: r2(t.receita), itens_vendidos: t.itens, unidades: t.unidades,
     lucro_liquido: r2(t.lucro), margem_pct: t.receita_com_custo ? r2((t.lucro / t.receita_com_custo) * 100) : null,
-    tarifas: r2(t.tarifa), fretes: r2(t.frete), custo_produtos: r2(t.custo),
+    tarifas: r2(t.tarifa), fretes: r2(t.frete), custo_produtos: r2(t.custo), receita_com_custo: r2(t.receita_com_custo),
     pedidos_com_lucro_calculado: t.com_custo, pedidos_sem_custo: t.sem_custo, pedidos_frete_pendente: t.sem_frete,
     mais_vendidos: [...porItem.values()].sort((a, b) => b.receita - a.receita).slice(0, 5).map((x) => ({ ...x, receita: r2(x.receita) })),
   };

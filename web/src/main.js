@@ -171,6 +171,65 @@ function kpiMP() {
   const saldo = d.saldo_conta != null ? brl(d.saldo_conta) : 'ativar saldo';
   return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Saldo Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `+ ${brl(d.a_receber)} a receber` : 'a receber · toque p/ saldo'}</em></div>`;
 }
+// ---------------- Situação geral: dinheiro + estoque − boletos ----------------
+const sit = { dados: null, em: 0 };
+async function carregarSit(forcar) {
+  if (!forcar && Date.now() - sit.em < 60000) return;
+  try { sit.dados = await api(`/situacao${forcar ? '?forcar=1' : ''}`); sit.em = Date.now(); kpis(); if (document.querySelector('#sit-pop')) abrirSituacao(true); } catch { /* mantém */ }
+}
+const k = (n) => (Math.abs(n) >= 10000 ? `R$ ${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : brl(n));
+function kpiSituacao() {
+  const d = sit.dados;
+  if (!d) return '<div class="kpi kpi-sit" id="kpi-sit"><small>Situação geral ▾</small><b>…</b><em>carregando</em></div>';
+  return `<div class="kpi kpi-sit" id="kpi-sit" title="Mercado Pago + a receber, estoque e boletos em aberto">
+    <small>Situação geral ▾</small>
+    <div class="sit-l"><span>💰 MP + a receber</span><b data-v>${k(d.mp_total)}</b></div>
+    <div class="sit-l"><span>📦 Estoque${d.estoque_venda_estimada ? ` <i data-v>→ ${k(d.estoque_venda_estimada)}</i>` : ''}</span><b data-v>${k(d.estoque_custo)}</b></div>
+    <div class="sit-l ${d.boletos_vencidos ? 'neg' : ''}"><span>🧾 Boletos</span><b data-v>− ${k(d.boletos_abertos)}</b></div>
+  </div>`;
+}
+function abrirSituacao(reabrir) {
+  let pop = document.querySelector('#sit-pop');
+  if (!pop) {
+    if (reabrir) return;
+    pop = document.createElement('div'); pop.id = 'sit-pop'; pop.className = 'pop-fin'; document.body.appendChild(pop);
+    setTimeout(() => document.addEventListener('pointerdown', fecharFora), 0);
+  }
+  function fecharFora(e) { if (!pop.contains(e.target) && !e.target.closest('#kpi-sit')) { pop.remove(); document.removeEventListener('pointerdown', fecharFora); } }
+  const d = sit.dados || {};
+  const box = document.querySelector('#kpi-sit')?.getBoundingClientRect();
+  if (box && innerWidth > 760) { pop.style.left = `${Math.max(8, Math.min(innerWidth - 368, box.left))}px`; pop.style.top = `${box.bottom + 8}px`; }
+  const lm = (a, b, c = '') => `<div class="lm ${c}"><span>${a}</span><b data-v>${b}</b></div>`;
+  const diretor = app.estado.usuario.papel === 'diretor';
+  const dt = (v) => new Date(`${v}T12:00:00Z`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
+  pop.innerHTML = `<header><b>📊 Situação geral</b><button class="x" aria-label="Fechar">✕</button></header>
+    <div class="resumo-meta">
+      ${lm('Saldo Mercado Pago', d.mp_saldo != null ? brl(d.mp_saldo) : 'ativar no card Mercado Pago')}
+      ${lm('A receber (a liberar)', brl(d.mp_a_receber))}
+      ${lm('<b>Dinheiro (conta + a receber)</b>', brl(d.mp_total), 'pos')}
+    </div>
+    <div class="resumo-meta">
+      ${lm(`Estoque a preço de custo · ${(d.estoque_unidades || 0).toLocaleString('pt-BR')} un`, brl(d.estoque_custo))}
+      ${d.estoque_venda_estimada ? lm(`Se vender tudo (margem média ${pct(d.margem_media_pct)})`, `≈ ${brl(d.estoque_venda_estimada)}`) : ''}
+      ${d.estoque_lucro_estimado != null ? lm('Lucro estimado nesse estoque', `≈ ${brl(d.estoque_lucro_estimado)}`, 'pos') : ''}
+      <small class="sub">Margem média de ${esc(d.base_margem || '')}.</small>
+    </div>
+    <div class="resumo-meta">
+      ${lm('<b>Boletos em aberto</b>', `− ${brl(d.boletos_abertos)}`, 'neg')}
+      ${(d.boletos || []).map((b) => `<label class="boleto ${b.vencido ? 'vencido' : ''}">${diretor ? `<input type="checkbox" data-nf="${b.nf_id}" data-n="${esc(b.numero)}" data-nfnum="${esc(b.nf)}" title="Marcar como pago">` : ''}
+        <span>${esc((b.fornecedor || '').split(' ').slice(0, 2).join(' '))} · NF ${esc(b.nf)}${b.numero ? `/${esc(b.numero)}` : ''}<small>${b.vencido ? `venceu ${dt(b.vencimento)} · já pagou? marque` : `vence ${dt(b.vencimento)} · em ${b.dias} dia${b.dias === 1 ? '' : 's'}`}</small></span><b data-v>${brl(b.valor)}</b></label>`).join('') || '<small class="sub">Nenhum boleto em aberto das NFs recebidas.</small>'}
+      <small class="sub">Boletos vêm das duplicatas das NFs dos fornecedores. Marque ✓ quando pagar.</small>
+    </div>
+    <div class="resumo-meta total-fin">${lm('Dinheiro + estoque − boletos', brl(d.liquido), d.liquido >= 0 ? 'pos' : 'neg')}</div>`;
+  pop.querySelector('.x').onclick = () => { pop.remove(); document.removeEventListener('pointerdown', fecharFora); };
+  pop.querySelectorAll('input[data-nf]').forEach((c) => {
+    c.onchange = async () => {
+      if (!confirm(`Marcar o boleto da NF ${c.dataset.nfnum} como pago?`)) { c.checked = false; return; }
+      try { sit.dados = await api('/boletos/pago', { method: 'POST', body: { nf_id: c.dataset.nf, numero: c.dataset.n, nf: c.dataset.nfnum } }); sit.em = Date.now(); app.toast('Boleto marcado como pago.'); kpis(); abrirSituacao(true); } catch (er) { app.toast(er.message, 'erro'); c.checked = false; }
+    };
+  });
+}
+
 function abrirMP(reabrir) {
   let pop = document.querySelector('#mp-pop');
   if (!pop) {
@@ -305,7 +364,7 @@ function kpis() {
     <section class="kgrupo dinheiro" aria-label="Dinheiro">
       ${kpiMeta(r)}
       ${kpiMP()}
-      ${m({ cls: 'clic', aba: 'estoque', title: 'Estoque a preço de custo' }, 'Estoque', `${estUn.toLocaleString('pt-BR')} un`, `${brl(estVal)} em custo`)}
+      ${kpiSituacao()}
     </section>
     <section class="kgrupo operacao" aria-label="Operação">
       ${m({ cls: 'clic', aba: 'pedidos' }, 'Aguardando envio', (ag.ml || 0) + (ag.radar || 0), `ML ${ag.ml || 0} · Radar ${ag.radar || 0}`)}
@@ -320,6 +379,7 @@ function kpis() {
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
   document.querySelector('#kpi-meta').onclick = (e) => { e.stopPropagation(); abrirMeta(); };
   const kmp = document.querySelector('#kpi-mp'); if (kmp) kmp.onclick = (e) => { e.stopPropagation(); abrirMP(); };
+  const ksit = document.querySelector('#kpi-sit'); if (ksit) ksit.onclick = (e) => { e.stopPropagation(); abrirSituacao(); };
   const pend = r.propostas?.pendentes || 0;
   document.querySelector('#badge-aprov').textContent = pend || '';
   document.querySelector('#badge-nf').textContent = nfAg || '';
@@ -419,7 +479,7 @@ async function estantes() {
 
 function aplicarEstado() {
   if (!app.estado || !app.paineis) return;
-  kpis(); ticker(); carregarFat(); carregarFin();
+  kpis(); ticker(); carregarFat(); carregarFin(); carregarSit();
   if (app.mundo) {
     try {
       telas();

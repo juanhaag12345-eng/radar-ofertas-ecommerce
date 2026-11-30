@@ -159,3 +159,48 @@ export async function resumoFinanceiro() {
     total: r2((saldo || 0) + (aReceber || 0) + estoque),
   };
 }
+
+// ---------------- Boletos (duplicatas das NFs de fornecedores) ----------------
+export async function boletosAbertos() {
+  const rows = await many(`SELECT n.id nf_id, n.numero nf, n.emitente_nome fornecedor, d->>'numero' numero, (d->>'vencimento')::date vencimento, (d->>'valor')::numeric valor
+    FROM sede.nfes n, jsonb_array_elements(coalesce(n.duplicatas,'[]'::jsonb)) d
+    WHERE n.status <> 'recusada' AND d->>'vencimento' IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM sede.boletos_pagos b WHERE b.nf_id = n.id AND b.numero = coalesce(d->>'numero',''))
+    ORDER BY (d->>'vencimento')::date`);
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const lista = rows.map((r) => {
+    const venc = r.vencimento instanceof Date ? r.vencimento.toISOString().slice(0, 10) : String(r.vencimento).slice(0, 10);
+    const dias = Math.round((Date.parse(`${venc}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 864e5);
+    return { nf_id: r.nf_id, nf: r.nf, fornecedor: r.fornecedor, numero: r.numero || '', vencimento: venc, valor: Number(r.valor || 0), dias, vencido: dias < 0 };
+  });
+  return { total: r2(lista.reduce((a, b) => a + b.valor, 0)), vencidos: r2(lista.filter((b) => b.vencido).reduce((a, b) => a + b.valor, 0)), lista };
+}
+export async function marcarBoletoPago(nfId, numero, usuarioId, pago = true) {
+  if (pago) await q('INSERT INTO sede.boletos_pagos (nf_id, numero, usuario_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [nfId, numero || '', usuarioId || null]);
+  else await q('DELETE FROM sede.boletos_pagos WHERE nf_id=$1 AND numero=$2', [nfId, numero || '']);
+}
+
+// ---------------- Situação geral (card do topo) ----------------
+let cacheSit = null;
+export async function situacaoGeral({ forcar = false } = {}) {
+  if (!forcar && cacheSit && Date.now() - cacheSit.t < 30000) return cacheSit.d;
+  const { calcularVendas } = await import('../relatorioVendas.js');
+  const { resolverPeriodo } = await import('../faturamento.js');
+  const mes = resolverPeriodo('mes');
+  const [fin, bol, vMes] = await Promise.all([resumoFinanceiro(), boletosAbertos(), calcularVendas({ de: mes.de, ate: mes.ate })]);
+  // margem média do mês: lucro/receita; e quanto a receita representa sobre o custo do produto
+  const margem = vMes.margem_pct;
+  const fator = vMes.custo_produtos > 0 ? vMes.receita_com_custo / vMes.custo_produtos : null;
+  const vendaEst = fator ? r2(fin.estoque_custo * fator) : null;
+  const lucroEst = vendaEst != null && margem != null ? r2(vendaEst * (margem / 100)) : null;
+  const mpTotal = r2((fin.saldo_conta || 0) + (fin.a_receber || 0));
+  const d = {
+    mp_saldo: fin.saldo_conta, mp_a_receber: fin.a_receber, mp_total: mpTotal, saldo_em: fin.saldo_em, a_receber_em: fin.a_receber_em,
+    estoque_custo: fin.estoque_custo, estoque_unidades: fin.estoque_unidades,
+    estoque_venda_estimada: vendaEst, estoque_lucro_estimado: lucroEst, margem_media_pct: margem, base_margem: `${mes.rotulo} (${vMes.pedidos_com_lucro_calculado} pedidos com custo)`,
+    boletos_abertos: bol.total, boletos_vencidos: bol.vencidos, boletos: bol.lista,
+    liquido: r2(mpTotal + Number(fin.estoque_custo || 0) - bol.total),
+  };
+  cacheSit = { t: Date.now(), d };
+  return d;
+}

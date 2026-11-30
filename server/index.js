@@ -653,6 +653,13 @@ app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   res.json({ ok: true, texto: r.texto });
 }));
 // ---------------- Mercado Pago: saldo, a receber e estoque ----------------
+app.get('/api/situacao', autenticar, wrap(async (req, res) => res.json(await MPago.situacaoGeral({ forcar: !!req.query.forcar }))));
+app.post('/api/boletos/pago', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria marca boletos.' });
+  await MPago.marcarBoletoPago(Number(req.body?.nf_id), String(req.body?.numero || ''), req.usuario.id, req.body?.pago !== false);
+  await evento('financeiro', `${req.usuario.nome} marcou boleto da NF ${req.body?.nf || req.body?.nf_id} como ${req.body?.pago === false ? 'em aberto' : 'pago'}`);
+  res.json(await MPago.situacaoGeral({ forcar: true }));
+}));
 app.get('/api/financeiro', autenticar, wrap(async (req, res) => res.json(await MPago.resumoFinanceiro())));
 app.post('/api/financeiro/atualizar', autenticar, wrap(async (req, res) => {
   const erros = [];
