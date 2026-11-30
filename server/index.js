@@ -246,6 +246,13 @@ app.get('/api/diag/ml', autenticar, wrap(async (req, res) => {
   if (!path.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
   try { res.json(await mlApi(path, { conta: req.query.conta })); } catch (e) { res.status(200).json({ erro: e.message }); }
 }));
+app.get('/api/diag/mp', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'só diretoria' });
+  const { mlApi } = await import('./connectors/ml.js');
+  const path = String(req.query.path || '');
+  if (!path.startsWith('/')) return res.status(400).json({ erro: 'path inválido' });
+  try { res.json(await mlApi(`https://api.mercadopago.com${path}`, { conta: req.query.conta })); } catch (e) { res.status(200).json({ erro: e.message, corpo: e.body }); }
+}));
 app.get('/api/diag/muller', autenticar, wrap(async (req, res) => {
   const m = await import('./connectors/muller.js');
   let erro = null; try { await m.loginMuller(); } catch (e) { erro = e.message; }
