@@ -66,7 +66,7 @@ async function buscaLiberada() {
   try { await mlApi('/sites/MLB/search?q=chocolate&limit=1'); return true; } catch { return false; }
 }
 
-async function garimparCatalogo(prod, ctx) {
+export async function garimparCatalogo(prod, ctx) {
   const cat = await categoriaDe(prod.nome);
   const top = await maisVendidos(cat?.id);
   let res = prod.ean_unidade ? await catalogo(prod.ean_unidade) : [];
@@ -115,7 +115,7 @@ async function detalhesItens(ids) {
 export async function garimpar(params, aoProgresso = () => {}) {
   const cfg = await getConfig();
   const quantidade = Math.min(200, Math.max(1, Number(params.quantidade) || 20));
-  const margemMin = Number(params.margem_min ?? cfg.margem_minima_pct);
+  const margemMin = Math.max(10, Number(params.margem_min ?? cfg.margem_minima_pct) || 0); // nunca abaixo de 10% (Diretoria)
   const vendasMin = Number(params.vendas_min) || 0;
   const visitasMin = Number(params.visitas_min) || 0;
   const excluidas = (cfg.ml_marcas_excluidas || []).map(norm);

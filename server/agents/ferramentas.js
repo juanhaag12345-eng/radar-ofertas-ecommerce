@@ -63,6 +63,10 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  radar_oportunidades: {
+    description: 'Oportunidades que o RADAR (varredura contínua do Mercado Livre cruzada com o custo da Müller) já encontrou: produto, unidades do anúncio, preço para vender, custo do produto, tarifa ML, frete, embalagem, imposto, lucro, margem (sempre ≥ 10%), ranking no ML e link do anúncio/catálogo. Itens que sumiram da Müller (provável falta de estoque) saem sozinhos. Use ANTES de propor anúncios e quando perguntarem "quais oportunidades tem?". acao "varrer" pede uma nova rodada agora.',
+    input_schema: S({ acao: { type: 'string', enum: ['listar', 'varrer'] }, limite: { type: 'integer' } }),
+  },
   financeiro_mercado_pago: {
     description: 'Dinheiro da JD STORE no MERCADO PAGO e no estoque: saldo disponível na conta, quanto está A RECEBER (vendas aprovadas ainda não liberadas, já sem tarifa e com o frete estimado descontado), calendário das próximas liberações, valor em disputa, valor do estoque a preço de custo e o total (conta + a receber + estoque). Inclui também a SITUAÇÃO GERAL: boletos em aberto (duplicatas das NFs de fornecedores ainda não marcadas como pagas, com vencimento), estimativa do estoque vendido com a margem média do mês e o líquido (Mercado Pago + a receber + estoque − boletos). Use para "quanto tenho pra receber", "qual o saldo do Mercado Pago", "quanto tenho em estoque", "quanto devo de boleto", "como está a situação". acao "atualizar" busca na hora (o saldo pode levar até 2 min).',
     input_schema: S({ acao: { type: 'string', enum: ['resumo', 'atualizar'] } }),
@@ -106,7 +110,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp', 'financeiro_mercado_pago'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp', 'financeiro_mercado_pago', 'radar_oportunidades'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -204,6 +208,12 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'reuniao': {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
+    }
+    case 'radar_oportunidades': {
+      const R = await import('./radarOportunidades.js');
+      if (input.acao === 'varrer') { R.cicloRadar().catch(() => {}); return { ok: true, aviso: 'Rodada iniciada; resultados em alguns minutos.' }; }
+      const r = await R.listarOportunidades({ limite: input.limite || 20 });
+      return { ...r, painel: 'Também aparecem no outdoor "Oportunidades" na frente da Sede (clicar abre o detalhe com o link).' };
     }
     case 'financeiro_mercado_pago': {
       const MPg = await import('../connectors/mercadopago.js');
@@ -423,8 +433,9 @@ export async function criarProposta(input, ctx = {}) {
     dados.preco = input.preco || sim.no_preco_sugerido.preco;
     dados.categoria = sim.anuncio.categoria;
     const r = sim.no_preco_informado || sim.no_preco_sugerido;
-    if (r.margem_pct < cfg.margem_minima_pct && !input.justificativa_excecao) {
-      return { barrada: true, motivo: `Margem ${r.margem_pct}% abaixo da mínima de ${cfg.margem_minima_pct}%. Preço mínimo viável: R$ ${sim.no_preco_sugerido.preco}.`, simulacao: r };
+    const piso = Math.max(10, Number(cfg.margem_minima_pct) || 0);
+    if (r.margem_pct < piso) {
+      return { barrada: true, motivo: `Margem ${r.margem_pct}% abaixo da mínima de ${piso}% (regra da Diretoria: nunca menos de 10%). Preço mínimo viável: R$ ${sim.no_preco_sugerido.preco}.`, simulacao: r };
     }
   }
   if (input.tipo === 'incluir_site') {

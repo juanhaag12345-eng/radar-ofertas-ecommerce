@@ -65,7 +65,7 @@ export async function statusConexao(chave, status, detalhe = null) {
 
 // ---------- Configurações de negócio (regras do handoff) ----------
 export const CONFIG_PADRAO = {
-  margem_minima_pct: 5,             // margem líquida mínima por produto
+  margem_minima_pct: 10,             // margem líquida mínima por produto
   imposto_pct: 0,                   // considerar zero
   embalagem_por_despacho: 0.35,     // R$ por despacho
   cobertura_max_dias: 15,           // estoque máximo = 15 dias de venda

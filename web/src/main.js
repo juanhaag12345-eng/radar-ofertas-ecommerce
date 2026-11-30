@@ -3,7 +3,7 @@ import { diag, nivel3D, definirNivel3D } from './diag.js';
 import * as THREE from 'three';
 import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo, statusEnvio } from './api.js';
 import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
-import { criarOutdoors, escreverOutdoorDia, escreverOutdoorMes } from './office/outdoor.js';
+import { criarOutdoors, escreverOutdoorDia, escreverOutdoorOportunidades, linhaDoUV, LINHAS_OPORT } from './office/outdoor.js';
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
 import { Estoque, Recebimento } from './office/deposito3d.js';
@@ -73,7 +73,7 @@ function casca() {
     </header>
     <nav class="ferramentas">
       <div class="grupo-f"><small>Câmera</small>
-        <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button><button data-cam="vendas" title="Outdoors de vendas">📊</button>
+        <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button><button data-cam="vendas" title="Outdoors de vendas e oportunidades">📊</button>
         <button data-cam="escritorios" title="Escritórios">🧑‍💼</button><button data-cam="reuniao" title="Sala de reunião">🗣️</button><button data-cam="diretoria" title="Diretoria">⭐</button></div>
       <div class="grupo-f"><button id="ocultar" title="Ocultar dados (números e etiquetas)">🙈</button><button id="ajuda-btn" title="Como navegar">?</button></div>
       <div class="grupo-f usuario"><span id="u-nome" class="avatar"></span><button id="sair" title="Sair da conta">⎋</button></div>
@@ -106,20 +106,29 @@ function casca() {
 }
 
 // ---------------- Outdoors de vendas (hoje e mês) ----------------
-let dadosOutdoor = null; let timerOutdoor = null;
+let dadosOutdoor = null; let timerOutdoor = null; let dadosOport = null;
 function desenharOutdoors() {
-  if (!app.outdoors || !dadosOutdoor) return;
-  try { escreverOutdoorDia(app.outdoors.dia, dadosOutdoor); escreverOutdoorMes(app.outdoors.mes, dadosOutdoor); } catch (e) { console.warn('outdoor', e); }
+  if (!app.outdoors) return;
+  try { if (dadosOutdoor) escreverOutdoorDia(app.outdoors.dia, dadosOutdoor); if (dadosOport) escreverOutdoorOportunidades(app.outdoors.oport, dadosOport); } catch (e) { console.warn('outdoor', e); }
 }
 async function atualizarOutdoors(forcar) {
   if (!app.outdoors) return;
-  try { dadosOutdoor = await api(`/painel-vendas${forcar ? '?forcar=1' : ''}`); desenharOutdoors(); } catch { /* tenta no próximo ciclo */ }
+  try { dadosOutdoor = await api(`/painel-vendas${forcar ? '?forcar=1' : ''}`); } catch { /* tenta no próximo ciclo */ }
+  try { dadosOport = await api(`/oportunidades?limite=${LINHAS_OPORT}`); } catch { /* idem */ }
+  desenharOutdoors();
+}
+function linhaOportunidade(uv) { return linhaDoUV(uv); }
+async function abrirOportunidade(i) {
+  const o = dadosOport?.itens?.[i];
+  if (!o) { app.paineis.abrir('oportunidades'); return; }
+  app.paineis.abrir('oportunidades', { id: o.id });
 }
 app.atualizarOutdoorsEmBreve = () => { clearTimeout(timerOutdoor); timerOutdoor = setTimeout(() => atualizarOutdoors(true), 4000); };
 
 const CAMERAS = {
   geral: { pos: [4, 84, 70], alvo: [4, 5, -12] },
   vendas: { pos: [6.5, 28, 20], alvo: [6.5, 12, -31] },
+  oportunidades: { pos: [23.5, 22, 4], alvo: [23.5, 12, -31] },
   deposito: { pos: [-20, 30, 26], alvo: [-20, 0, -4] },
   expedicao: { pos: [-18, 18, 30], alvo: [-18, 0, 12] },
   escritorios: { pos: [19, 34, 26], alvo: [19, 0, -2] },
@@ -495,6 +504,7 @@ function aplicarEstado() {
 // ---------------- Dica de hover ----------------
 function htmlDica(h) {
   if (!h) return '';
+  if (h.tipo === 'outdoor_oport') { const o = dadosOport?.itens?.[linhaOportunidade(h.uv)]; return o ? `<b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<br>Vender a <b>${brl(o.preco)}</b> → lucro <b>${brl(o.lucro)}</b> (${pct(o.margem_pct)})<br><small>Clique para ver cada custo e o link do anúncio.</small>` : '<b>Oportunidades no ML</b><br><small>Clique numa linha para ver o detalhe.</small>'; }
   if (h.tipo === 'outdoor') return '<b>Outdoor de vendas</b><br>Atualiza sozinho a cada venda e a cada minuto.<br><small>Clique para ver faturamento × meta e mudar o período.</small>';
   if (h.tipo === 'pedido') {
     const p = h.pedido; const pz = prazoTexto(p.prazo_despacho);
@@ -561,7 +571,7 @@ function configurarInteracao() {
     const hits = ray.intersectObjects(alvos(), true);
     for (const h of hits) {
       let o = h.object; while (o && !o.userData.hover) o = o.parent;
-      if (o?.userData.hover) return { ...o.userData.hover, instancia: h.instanceId, obj: o };
+      if (o?.userData.hover) return { ...o.userData.hover, instancia: h.instanceId, obj: o, uv: h.uv };
     }
     return null;
   }
@@ -588,7 +598,7 @@ function configurarInteracao() {
     if (!h) { fixo = false; dica.classList.remove('vis', 'fixo'); return; }
     if (ev.pointerType === 'touch' && h.tipo !== 'agente') {
       dica.innerHTML = htmlDica(h); dica.classList.add('vis', 'fixo'); fixo = true;
-      if (!['estante', 'quadro', 'aprovacoes', 'proposta', 'central', 'nf', 'calendario'].includes(h.tipo)) return;
+      if (!['estante', 'quadro', 'aprovacoes', 'proposta', 'central', 'nf', 'calendario', 'outdoor', 'outdoor_oport'].includes(h.tipo)) return;
     }
     if (h.tipo === 'agente') app.paineis.abrir('agente', { chave: h.chave });
     else if (h.tipo === 'pedido' && ev.pointerType !== 'touch') { fixo = !fixo; dica.classList.toggle('fixo', fixo); }
@@ -603,6 +613,7 @@ function configurarInteracao() {
     else if (h.tipo === 'nicolle') app.paineis.abrir('pedidos');
     else if (h.tipo === 'caminhao') app.paineis.abrir('muller');
     else if (h.tipo === 'outdoor') abrirMeta();
+    else if (h.tipo === 'outdoor_oport') abrirOportunidade(linhaOportunidade(h.uv));
   });
   labels.domElement.addEventListener('dblclick', (ev) => {
     const r = labels.domElement.getBoundingClientRect();
@@ -743,7 +754,7 @@ function conectarStream() {
     app.estado.eventos.unshift(ev); ticker();
     app.coreo?.evento(ev);
     if (['venda_ml', 'venda_radar'].includes(ev.tipo)) { app.toast(`📦 ${ev.titulo}`); app.atualizarOutdoorsEmBreve?.(); }
-    if (['envio_despachado', 'venda_finalizada', 'estoque'].includes(ev.tipo)) app.atualizarOutdoorsEmBreve?.();
+    if (['envio_despachado', 'venda_finalizada', 'estoque', 'oportunidade', 'oportunidades', 'oportunidade_saiu'].includes(ev.tipo)) app.atualizarOutdoorsEmBreve?.();
     if (ev.tipo === 'proposta' && app.estado.usuario.papel === 'diretor') app.toast(`📄 ${ev.titulo}`);
     if (ev.tipo === 'whatsapp' && app.paineis?.aba === 'conexoes') { if (ev.status === 'conectado') app.toast('WhatsApp conectado ✅'); app.paineis.renderWhatsApp(); }
     if (ev.tipo === 'garimpo') { app.toast(`🔎 ${ev.titulo}`); if (app.paineis?.aba === 'chat') app.paineis.renderChat(); }

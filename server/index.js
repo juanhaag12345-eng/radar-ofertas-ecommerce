@@ -15,6 +15,7 @@ import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, in
 import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual } from './envioRelatorio.js';
 import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
+import * as Radar from './agents/radarOportunidades.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -653,6 +654,9 @@ app.post('/api/whatsapp/enviar-agora', autenticar, wrap(async (req, res) => {
   res.json({ ok: true, texto: r.texto });
 }));
 // ---------------- Mercado Pago: saldo, a receber e estoque ----------------
+app.get('/api/oportunidades', autenticar, wrap(async (req, res) => res.json(await Radar.listarOportunidades({ limite: Number(req.query.limite) || 40 }))));
+app.get('/api/oportunidades/:id', autenticar, wrap(async (req, res) => { const o = await Radar.lerOportunidade(req.params.id); if (!o) return res.status(404).json({ erro: 'não encontrada' }); res.json(o); }));
+app.post('/api/oportunidades/varrer', autenticar, wrap(async (req, res) => { Radar.cicloRadar().catch((e) => console.error('[radar]', e.message)); res.json({ ok: true }); }));
 app.get('/api/situacao', autenticar, wrap(async (req, res) => res.json(await MPago.situacaoGeral({ forcar: !!req.query.forcar }))));
 app.post('/api/boletos/pago', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria marca boletos.' });
@@ -792,6 +796,12 @@ async function iniciarRotinas() {
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
   agendar('email', sincronizarEmails, 5, 15000);
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
+  agendar('radar-oportunidades', async () => {
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+    if (h < 6) return;
+    const r = await Radar.cicloRadar();
+    if (r?.analisados) console.log('[radar] analisados', r.analisados, 'novas', r.novas);
+  }, 20, 150000);
   agendar('mp-a-receber', () => MPago.atualizarAReceber(), 30, 60000);
   agendar('mp-saldo', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;

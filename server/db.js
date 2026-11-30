@@ -155,6 +155,17 @@ CREATE TABLE IF NOT EXISTS sede.concorrencia_coletas (
   criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS concorrencia_catalogo_idx ON sede.concorrencia_coletas (catalogo, criado_em DESC);
+CREATE TABLE IF NOT EXISTS sede.oportunidades (
+  id serial PRIMARY KEY,
+  chave text UNIQUE NOT NULL,          -- id_erp|unidades do anúncio
+  id_erp text NOT NULL, produto text, unidades integer,
+  preco numeric(12,2), lucro numeric(12,2), margem_pct numeric(8,2), ranking_ml integer, pontuacao numeric(14,2),
+  dados jsonb, ativa boolean NOT NULL DEFAULT true, motivo_saida text,
+  achada_em timestamptz NOT NULL DEFAULT now(), atualizada_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS oportunidades_ativa_idx ON sede.oportunidades (ativa, pontuacao DESC);
+CREATE TABLE IF NOT EXISTS sede.radar_varredura (id_erp text PRIMARY KEY, analisado_em timestamptz NOT NULL DEFAULT now());
+
 CREATE TABLE IF NOT EXISTS sede.boletos_pagos (
   nf_id integer NOT NULL,
   numero text NOT NULL,
@@ -329,6 +340,8 @@ CREATE TABLE IF NOT EXISTS sede.ml_anuncios (
 
 export async function migrate() {
   await pool.query(MIGRATION);
+  // Margem mínima nunca abaixo de 10% (decisão da Diretoria em 30/11/2026)
+  await pool.query(`UPDATE sede.config SET valor='10'::jsonb WHERE chave='margem_minima_pct' AND (valor::text)::numeric < 10`).catch(() => {});
   // Limpeza das aprovações pedida pela Diretoria em 30/11/2026 (uma vez)
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('limpeza_aprovacoes_2026_11_30', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     UPDATE sede.propostas SET status='descartada', motivo='Limpeza das aprovações pedida pela Diretoria (30/11)', decidido_em=now() WHERE status='pendente' AND EXISTS (SELECT 1 FROM f)`);

@@ -45,9 +45,52 @@ function painel(scene, x, rotuloHover) {
 
 export function criarOutdoors(scene, interativos) {
   const dia = painel(scene, -10.5, 'outdoor');
-  const mes = painel(scene, 23.5, 'outdoor');
-  interativos.push(dia.tela, mes.tela);
-  return { dia: dia.tex, mes: mes.tex };
+  const oport = painel(scene, 23.5, 'outdoor_oport');
+  interativos.push(dia.tela, oport.tela);
+  return { dia: dia.tex, oport: oport.tex };
+}
+
+// ---------- oportunidades ----------
+export const LINHAS_OPORT = 6;
+const TOPO_TAB = 290; const ALT_LINHA = 118;
+// uv (0..1, origem embaixo) → índice da linha clicada
+export function linhaDoUV(uv) {
+  if (!uv) return -1;
+  const y = (1 - uv.y) * CH;
+  const i = Math.floor((y - TOPO_TAB) / ALT_LINHA);
+  return i >= 0 && i < LINHAS_OPORT ? i : -1;
+}
+export function escreverOutdoorOportunidades(tex, d) {
+  const { ctx: g } = tex.userData; const esc = oculto();
+  const X = (s) => (esc ? '•••' : s);
+  fundo(g, 'OPORTUNIDADES NO ML', `margem ≥ ${d.margem_minima || 10}% · ${d.ativas || 0} ativas`, '#60A5FA');
+  const m = 40;
+  const cols = [['PRODUTO', 640, 'left'], ['VENDER A', 200], ['CUSTO', 170], ['TARIFA', 150], ['FRETE', 150], ['EMB+IMP', 160], ['LUCRO', 190], ['MARGEM', 168]];
+  let x = m; g.font = F(800, 34); g.fillStyle = '#94A3B8';
+  const xs = cols.map(([t, w, al]) => { const pos = al === 'left' ? x + 8 : x + w - 8; g.textAlign = al === 'left' ? 'left' : 'right'; g.fillText(t, pos, 262); const r = { x, w, al, pos }; x += w; return r; });
+  g.textAlign = 'left';
+  const itens = (d.itens || []).slice(0, LINHAS_OPORT);
+  itens.forEach((o, i) => {
+    const y = TOPO_TAB + i * ALT_LINHA;
+    g.fillStyle = i % 2 ? '#16233F' : '#1B2A4A'; g.beginPath(); g.roundRect(m, y + 6, CW - 2 * m, ALT_LINHA - 12, 18); g.fill();
+    const base = y + ALT_LINHA / 2 + 18;
+    const nome = `${corta(o.produto, 30)}${o.unidades > 1 ? ` · ${o.unidades}un` : ''}`;
+    const val = [nome, X(brl(o.preco)), X(brl(o.custo_produto)), X(brl(o.tarifa_ml)), X(brl(o.frete)), X(brl(o.embalagem + o.imposto)), X(brl(o.lucro)), pct(o.margem_pct)];
+    val.forEach((v, k) => {
+      const c = xs[k];
+      g.textAlign = c.al === 'left' ? 'left' : 'right';
+      g.font = F(k === 0 ? 700 : k >= 6 ? 900 : 600, k === 0 ? 44 : k >= 6 ? 50 : 42);
+      g.fillStyle = k === 6 ? '#34D399' : k === 7 ? (o.margem_pct >= 15 ? '#34D399' : '#FFE600') : k === 1 ? '#F1F5F9' : k === 0 ? '#F1F5F9' : '#CBD5E1';
+      let t = String(v); while (g.measureText(t).width > c.w - 20 && t.length > 4) t = `${t.slice(0, -2)}…`;
+      g.fillText(t, c.pos, base);
+    });
+    if (o.ranking_ml) { g.textAlign = 'left'; g.font = F(700, 26); g.fillStyle = '#FFE600'; g.fillText(`${o.ranking_ml}º mais vendido`, m + 16, y + 30); }
+  });
+  g.textAlign = 'left';
+  if (!itens.length) { g.fillStyle = '#94A3B8'; g.font = F(700, 60); g.fillText('O radar está analisando o catálogo da Müller no ML…', m, 520); }
+  g.fillStyle = '#94A3B8'; g.font = F(600, 40);
+  g.fillText(`Toque numa linha para ver o detalhe e o link do anúncio · ${d.analisados_24h || 0} produtos analisados em 24 h`, m, CH - 40);
+  tex.needsUpdate = true;
 }
 
 // ---------- desenho ----------

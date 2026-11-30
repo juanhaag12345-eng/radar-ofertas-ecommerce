@@ -41,6 +41,7 @@ export class Paineis {
       aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
       muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
       regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(), conversas: () => this.renderConversas(),
+      oportunidades: () => this.renderOportunidades(),
     }[this.aba];
     fn?.();
   }
@@ -161,6 +162,54 @@ export class Paineis {
     form.onsubmit = (e) => { e.preventDefault(); this.opts = { termo: form.querySelector('input').value, ordenar: sel.value }; carregar(); };
     sel.onchange = () => form.requestSubmit();
     carregar().catch((e) => { this.corpo.querySelector('.lista-prod').innerHTML = `<div class="aviso">${esc(e.message)}</div>`; });
+  }
+
+  // ---------------- Oportunidades (radar ML × Müller) ----------------
+  async renderOportunidades() {
+    if (this.opts?.id) return this.renderOportunidade(this.opts.id);
+    this.titulo.innerHTML = 'Oportunidades no ML';
+    this.corpo.innerHTML = '<div class="vazio">Carregando…</div>';
+    const r = await api('/oportunidades?limite=60');
+    this.titulo.innerHTML = `Oportunidades no ML <span class="pill">${r.ativas || 0} ativas</span>`;
+    this.corpo.innerHTML = `<p class="meta">O radar cruza o Mercado Livre com o custo da Müller o tempo todo. Só entra o que dá <b>${r.margem_minima}% ou mais</b> de margem líquida; produto que some da Müller (provável falta de estoque) sai sozinho. ${r.analisados_24h || 0} produtos analisados nas últimas 24 h.</p>
+      <button class="btn mini" data-varrer>↻ Rodar o radar agora</button>
+      <div class="lista-oport">${(r.itens || []).map((o) => `<button class="oport" data-id="${o.id}">
+        <img src="${esc(o.imagem || '')}" onerror="this.style.visibility='hidden'"/>
+        <span><b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<small>${o.ranking_ml ? `${o.ranking_ml}º mais vendido · ` : ''}${esc(o.categoria || '')}</small></span>
+        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · vende ${brl(o.preco)}</small></span></button>`).join('') || '<div class="vazio">O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.</div>'}</div>`;
+    this.corpo.querySelector('[data-varrer]').onclick = async (e) => { e.currentTarget.disabled = true; await api('/oportunidades/varrer', { method: 'POST' }); this.app.toast('Radar rodando; novas oportunidades aparecem em alguns minutos.'); };
+    this.corpo.querySelectorAll('.oport').forEach((b) => { b.onclick = () => this.abrir('oportunidades', { id: b.dataset.id }); });
+  }
+  async renderOportunidade(id) {
+    const o = await api(`/oportunidades/${id}`).catch(() => null);
+    if (!o) { this.corpo.innerHTML = '<div class="vazio">Oportunidade não encontrada.</div>'; return; }
+    this.titulo.innerHTML = `<a href="#" class="voltar">←</a> ${esc(o.produto)}`;
+    this.titulo.querySelector('.voltar').onclick = (e) => { e.preventDefault(); this.abrir('oportunidades'); };
+    const lin = (a, b, c = '') => `<tr class="${c}"><td>${a}</td><td data-v>${b}</td></tr>`;
+    this.corpo.innerHTML = `<div class="prod-det">
+        <img src="${esc(o.imagem || '')}" onerror="this.style.display='none'"/>
+        <div><div class="grande" data-v>${brl(o.preco)} <small>preço de venda sugerido</small></div>
+          <div>${o.unidades > 1 ? `Anúncio com <b>${o.unidades} unidades</b>` : 'Anúncio de <b>1 unidade</b>'}${o.un_caixa ? ` · caixa Müller com ${o.un_caixa} un` : ''}</div>
+          <div class="meta">${o.ranking_ml ? `<b>${o.ranking_ml}º</b> mais vendido no ML em ${esc(o.categoria || 'sua categoria')}` : esc(o.categoria || '')}${o.concorrentes ? ` · ${o.concorrentes} anúncio(s) do mesmo produto no catálogo` : ''}</div>
+          <div class="meta">${o.ativa ? '<span class="ok">● ativa</span>' : `<span class="neg">● fora do radar: ${esc(o.motivo_saida || '')}</span>`} · atualizada ${tempoRelativo(o.atualizada_em)}</div></div></div>
+      <h3 class="sec">De onde sai o lucro (por venda)</h3>
+      <table class="tab-custos">
+        ${lin('Preço de venda', brl(o.preco))}
+        ${lin(`Custo do produto na Müller (${o.unidades} × ${brl(o.custo_unitario)}${o.fonte_custo ? ` · ${esc(o.fonte_custo)}` : ''})`, `− ${brl(o.custo_produto)}`, 'neg')}
+        ${lin('Tarifa do Mercado Livre (Clássico)', `− ${brl(o.tarifa_ml)}`, 'neg')}
+        ${lin(`Frete${o.fonte_frete ? ` (${esc(o.fonte_frete)})` : ''}`, `− ${brl(o.frete)}`, 'neg')}
+        ${lin('Embalagem', `− ${brl(o.embalagem)}`, 'neg')}
+        ${lin('Imposto', `− ${brl(o.imposto)}`, 'neg')}
+        ${lin('<b>Lucro líquido</b>', `<b>${brl(o.lucro)}</b>`, 'pos')}
+        ${lin('<b>Margem</b>', `<b>${pct(o.margem_pct)}</b>`, 'pos')}
+      </table>
+      ${o.anuncio_ref ? `<p class="meta">Anúncio de referência: ${esc(o.anuncio_ref)}</p>` : ''}
+      <div class="acoes-oport">
+        ${o.link ? `<a class="btn laranja" href="${esc(o.link)}" target="_blank" rel="noopener">🔗 Abrir anúncio no Mercado Livre</a>` : ''}
+        <button class="btn" data-muller>Ver produto na Müller</button>
+      </div>
+      <p class="meta">Para publicar, peça no chat: "proponha o anúncio desta oportunidade" — a proposta vai para Aprovações com a simulação.</p>`;
+    this.corpo.querySelector('[data-muller]').onclick = () => this.abrir('produto', { id: o.id_erp });
   }
 
   async renderProduto() {
