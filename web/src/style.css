@@ -74,11 +74,11 @@ body.sem-dados .dica { display: none; }
 .topo > * { pointer-events: auto; }
 .marca { font: 700 20px 'Space Grotesk', Inter, system-ui, sans-serif; background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px 16px; letter-spacing: -0.5px; line-height: 1; box-shadow: var(--sombra); }
 .marca span { display: block; font-size: 10px; color: var(--laranja); letter-spacing: 3px; margin-top: 3px; }
-.kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
+.kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: 1.75fr 1fr 1fr; gap: 10px; }
 .kgrupo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); backdrop-filter: blur(8px); overflow: hidden; position: relative; }
 .kgrupo::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; }
 .kgrupo.dinheiro::before { background: var(--verde); } .kgrupo.operacao::before { background: var(--laranja); } .kgrupo.gestao::before { background: #a78bfa; }
-.kgrupo.dinheiro { grid-template-columns: 1.05fr 1.05fr 1.2fr; }
+.kgrupo.dinheiro { grid-template-columns: 1fr 1fr 1.1fr; }
 .kpi { min-width: 0; padding: 9px 12px 9px 14px; border-left: 1px solid rgba(255,255,255,.06); transition: background .15s; display: flex; flex-direction: column; justify-content: center; }
 .kgrupo .kpi:first-child { border-left: 0; }
 .kpi.clic, .kpi-meta, .kpi-mp { cursor: pointer; } .kpi.clic:hover, .kpi-meta:hover, .kpi-mp:hover { background: rgba(255,255,255,.04); }
@@ -484,3 +484,6 @@ body.sem-dados .pop-fin [data-v] { filter: blur(7px); }
 .pop-fin .boleto span { flex: 1; } .pop-fin .boleto small { display: block; color: var(--sub); font-size: 11px; }
 .pop-fin .boleto.vencido small { color: #fca5a5; }
 body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
+
+.pop-fin .boleto input { width: auto; flex: none; margin: 0; accent-color: var(--verde); }
+.pop-fin .lm span { padding-right: 8px; } .pop-fin .lm b { white-space: nowrap; }

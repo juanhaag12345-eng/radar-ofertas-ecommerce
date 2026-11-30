@@ -169,7 +169,7 @@ function kpiMP() {
   const d = fin.dados;
   if (!d) return '<div class="kpi" id="kpi-mp"><small>Mercado Pago ▾</small><b>…</b><em>carregando</em></div>';
   const saldo = d.saldo_conta != null ? brl(d.saldo_conta) : 'ativar saldo';
-  return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Saldo Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `+ ${brl(d.a_receber)} a receber` : 'a receber · toque p/ saldo'}</em></div>`;
+  return `<div class="kpi kpi-mp" id="kpi-mp" title="Saldo, a receber e estoque"><small>Mercado Pago ▾</small><b data-v>${d.saldo_conta != null ? saldo : brl(d.a_receber)}</b><em data-v>${d.saldo_conta != null ? `+ ${brl(d.a_receber)} a liberar` : 'a receber · toque p/ saldo'}</em></div>`;
 }
 // ---------------- Situação geral: dinheiro + estoque − boletos ----------------
 const sit = { dados: null, em: 0 };
@@ -177,15 +177,15 @@ async function carregarSit(forcar) {
   if (!forcar && Date.now() - sit.em < 60000) return;
   try { sit.dados = await api(`/situacao${forcar ? '?forcar=1' : ''}`); sit.em = Date.now(); kpis(); if (document.querySelector('#sit-pop')) abrirSituacao(true); } catch { /* mantém */ }
 }
-const k = (n) => (Math.abs(n) >= 10000 ? `R$ ${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : brl(n));
+const k = (n) => (Math.abs(n) >= 10000 ? `R$ ${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k` : `R$ ${Math.round(n || 0).toLocaleString('pt-BR')}`);
 function kpiSituacao() {
   const d = sit.dados;
   if (!d) return '<div class="kpi kpi-sit" id="kpi-sit"><small>Situação geral ▾</small><b>…</b><em>carregando</em></div>';
   return `<div class="kpi kpi-sit" id="kpi-sit" title="Mercado Pago + a receber, estoque e boletos em aberto">
     <small>Situação geral ▾</small>
-    <div class="sit-l"><span>💰 MP + a receber</span><b data-v>${k(d.mp_total)}</b></div>
-    <div class="sit-l"><span>📦 Estoque${d.estoque_venda_estimada ? ` <i data-v>→ ${k(d.estoque_venda_estimada)}</i>` : ''}</span><b data-v>${k(d.estoque_custo)}</b></div>
-    <div class="sit-l ${d.boletos_vencidos ? 'neg' : ''}"><span>🧾 Boletos</span><b data-v>− ${k(d.boletos_abertos)}</b></div>
+    <div class="sit-l" title="Saldo Mercado Pago + a receber"><span>💰 Dinheiro</span><b data-v>${k(d.mp_total)}</b></div>
+    <div class="sit-l" title="Estoque a custo · vendido com a margem média ≈ ${d.estoque_venda_estimada ? brl(d.estoque_venda_estimada) : '—'}"><span>📦 Estoque${d.estoque_venda_estimada ? ` <i data-v>→${k(d.estoque_venda_estimada)}</i>` : ''}</span><b data-v>${k(d.estoque_custo)}</b></div>
+    <div class="sit-l ${d.boletos_vencidos ? 'neg' : ''}" title="Boletos em aberto das NFs"><span>🧾 Boletos</span><b data-v>− ${k(d.boletos_abertos)}</b></div>
   </div>`;
 }
 function abrirSituacao(reabrir) {
@@ -367,13 +367,13 @@ function kpis() {
       ${kpiSituacao()}
     </section>
     <section class="kgrupo operacao" aria-label="Operação">
-      ${m({ cls: 'clic', aba: 'pedidos' }, 'Aguardando envio', (ag.ml || 0) + (ag.radar || 0), `ML ${ag.ml || 0} · Radar ${ag.radar || 0}`)}
-      ${m({ cls: `clic ${ag.urgentes ? 'alerta' : ''}`, aba: 'pedidos' }, 'Urgentes', ag.urgentes || 0, 'despachar em &lt; 6 h')}
-      ${m({ cls: `clic ${nfAg ? 'alerta' : ''}`, aba: 'notas' }, 'NF p/ autorizar', nfAg, app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)} do limite` : 'entrada de mercadoria')}
+      ${m({ cls: 'clic', aba: 'pedidos' }, 'A enviar', (ag.ml || 0) + (ag.radar || 0), `ML ${ag.ml || 0} · Radar ${ag.radar || 0}`)}
+      ${m({ cls: `clic ${ag.urgentes ? 'alerta' : ''}`, aba: 'pedidos' }, 'Urgentes', ag.urgentes || 0, 'prazo &lt; 6 h')}
+      ${m({ cls: `clic ${nfAg ? 'alerta' : ''}`, aba: 'notas' }, 'NF p/ autorizar', nfAg, app.estado.fiscal ? `MEI ${pct(app.estado.fiscal.pct_limite)}` : 'entradas')}
     </section>
     <section class="kgrupo gestao" aria-label="Gestão">
-      ${m({ cls: 'clic', aba: 'aprovacoes' }, 'Para aprovar', r.propostas?.pendentes || 0, `${r.propostas?.executadas_7d || 0} feitas em 7 d`)}
-      ${m({ cls: 'clic', aba: 'muller' }, 'Catálogo Müller', r.muller?.com_preco || 0, `${r.muller?.precos_24h || 0} preços mudaram 24 h`)}
+      ${m({ cls: 'clic', aba: 'aprovacoes' }, 'Aprovar', r.propostas?.pendentes || 0, `${r.propostas?.executadas_7d || 0} feitas 7 d`)}
+      ${m({ cls: 'clic', aba: 'muller' }, 'Müller', r.muller?.com_preco || 0, `${r.muller?.precos_24h || 0} preços 24 h`)}
       <div class="kpi clic conexoes" data-aba="conexoes" title="Conexões"><small>Conexões</small><div>${dot('ml', 'Mercado Livre')}${dot('muller', 'Müller')}${dot('radar', 'Radar')}${dot('email', 'E-mail')}${dot('anthropic', 'IA')}</div><em>${app.estado.ia ? 'IA ligada' : 'IA desligada'}</em></div>
     </section>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
