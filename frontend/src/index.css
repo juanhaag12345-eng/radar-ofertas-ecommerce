@@ -923,6 +923,11 @@ footer li a:hover{color:var(--ro-yellow);}
 .destaque-popup-price{display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:20px;}
 .destaque-popup-price .old{color:#9FAEC6; font-size:14px; text-decoration:line-through;}
 .destaque-popup-price .new{color:var(--ro-yellow); font-family:'Montserrat'; font-weight:800; font-size:26px;}
+.destaque-popup-unitario{
+  display:inline-block; background:rgba(255,122,0,0.14); border:1px solid rgba(255,122,0,0.4);
+  color:#FFD9AE; font-size:13px; padding:6px 14px; border-radius:20px; margin-bottom:20px;
+}
+.destaque-popup-unitario strong{color:var(--ro-yellow); font-weight:800;}
 .destaque-popup-countdown{display:flex; justify-content:center; gap:8px; margin-bottom:22px;}
 .destaque-popup-countdown .box{background:rgba(255,255,255,0.08); border-radius:10px; padding:8px 4px; min-width:52px;}
 .destaque-popup-countdown .box strong{display:block; font-family:'Montserrat'; font-weight:800; font-size:19px;}

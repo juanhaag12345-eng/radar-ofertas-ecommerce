@@ -5,7 +5,6 @@ import {
   modoVendaPadrao,
   precoUnitarioBase,
   multiplicadorCaixa,
-  descontoPercentualModo,
   nomeExibidoProduto,
 } from '../utils/precoProduto';
 
@@ -83,8 +82,13 @@ export default function PopupDestaque() {
   const precoUnitFinal = precoUnitarioBase(destaque, modoEfetivo);
   const precoFinal = precoUnitFinal * multiplicador;
   const precoOriginalFinal = Number(destaque.preco_original) * multiplicador;
+  const precoUnitario = precoFinal / multiplicador;
   const temDesconto = destaque.preco_promocional != null || precoFinal < precoOriginalFinal - 0.001;
-  const percentual = descontoPercentualModo(destaque, modoEfetivo);
+  const precoFinalCents = Math.round(precoFinal * 100) / 100;
+  const precoOriginalCents = Math.round(precoOriginalFinal * 100) / 100;
+  const percentual = temDesconto && precoOriginalCents > 0
+    ? (1 - precoFinalCents / precoOriginalCents) * 100
+    : 0;
   const nome = nomeExibidoProduto(destaque, modoEfetivo);
 
   function verOferta() {
@@ -120,6 +124,12 @@ export default function PopupDestaque() {
           {temDesconto && <span className="old">R$ {formatPreco(precoOriginalFinal)}</span>}
           <span className="new">R$ {formatPreco(precoFinal)}</span>
         </div>
+
+        {multiplicador > 1 && (
+          <div className="destaque-popup-unitario">
+            R$ {formatPreco(precoUnitario)} <strong>a unidade</strong>
+          </div>
+        )}
 
         <div className="destaque-popup-countdown">
           {restante.dias > 0 && (
