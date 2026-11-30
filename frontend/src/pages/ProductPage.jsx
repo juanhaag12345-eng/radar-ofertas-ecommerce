@@ -138,7 +138,7 @@ showToast(`${produto.nome} adicionado ao carrinho`);
 
 async function compartilharProduto() {
 const url = `${window.location.origin}/produto/${produto.id}`;
-const texto = `Olha essa oferta no Radar de Ofertas: ${nomeExibido} 🔥`;
+const texto = `Olha essa promo no radar: ${nomeExibido} 🔥`;
 if (navigator.share) {
 try {
 await navigator.share({ title: nomeExibido, text: texto, url });
