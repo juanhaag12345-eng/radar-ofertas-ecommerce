@@ -104,7 +104,7 @@ export async function atualizarSaldo({ esperarMin = 6 } = {}) {
     const recente = (x) => { const t = Date.parse(x.date_created || x.generation_date || x.end_date || ''); return !t || Date.now() - t < 3 * 3600e3; };
     const lista0 = await mp('/v1/account/release_report/list').catch(() => []);
     // arquivo pedido no ciclo anterior que ficou pronto depois
-    let arq = lista0.filter((x) => pronto(x) && recente(x) && x.file_name !== cfg.mp_ultimo_arquivo && String(x.file_name).startsWith('sede-saldo'))
+    let arq = lista0.filter((x) => pronto(x) && recente(x) && x.file_name !== cfg.mp_ultimo_arquivo && String(x.file_name).includes('sede-saldo'))
       .sort((a, b) => String(b.date_created || b.file_name).localeCompare(String(a.date_created || a.file_name)))[0] || null;
     if (!arq) {
       const antes = new Set(lista0.map((x) => x.file_name || x.id));
