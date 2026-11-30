@@ -15,6 +15,8 @@ const adminCupons = require('./admin/cupons');
 const adminPedidos = require('./admin/pedidos');
 const adminDashboard = require('./admin/dashboard');
 const adminConfig = require('./admin/config');
+const adminDestaque = require('./admin/destaque');
+const destaque = require('./destaque');
 const analytics = require('./analytics');
 const adminAnalytics = require('./admin/analytics');
 
@@ -37,6 +39,8 @@ router.use('/admin/cupons', adminCupons);
 router.use('/admin/pedidos', adminPedidos);
 router.use('/admin/dashboard', adminDashboard);
 router.use('/admin/config', adminConfig);
+router.use('/admin/destaque', adminDestaque);
+router.use('/destaque', destaque);
 router.use('/analytics', analytics);
 router.use('/admin/analytics', adminAnalytics);
 

@@ -22,6 +22,7 @@ const ITENS_NAV = [
     itens: [
       { to: '/admin/pedidos', label: 'Pedidos' },
       { to: '/admin/cupons', label: 'Cupons' },
+      { to: '/admin/destaque', label: 'Destaque' },
     ],
   },
 ];

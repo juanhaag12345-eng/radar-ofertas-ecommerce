@@ -5,6 +5,7 @@ import { ToastProvider } from './context/ToastContext';
 import CartDrawer from './components/CartDrawer';
 import WhatsAppButton from './components/WhatsAppButton';
 import AnalyticsTracker from './components/AnalyticsTracker';
+import PopupDestaque from './components/PopupDestaque';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import ConfirmarEmail from './pages/ConfirmarEmail';
@@ -31,6 +32,7 @@ import AdminProdutos from './pages/admin/AdminProdutos';
 import AdminCategorias from './pages/admin/AdminCategorias';
 import AdminPedidos from './pages/admin/AdminPedidos';
 import AdminCupons from './pages/admin/AdminCupons';
+import AdminDestaque from './pages/admin/AdminDestaque';
 
 export default function App() {
   const location = useLocation();
@@ -67,6 +69,7 @@ export default function App() {
               <Route path="categorias" element={<AdminCategorias />} />
               <Route path="pedidos" element={<AdminPedidos />} />
               <Route path="cupons" element={<AdminCupons />} />
+              <Route path="destaque" element={<AdminDestaque />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />
@@ -74,6 +77,7 @@ export default function App() {
           {!ehAdmin && <CartDrawer />}
           {!ehAdmin && <WhatsAppButton />}
           {!ehAdmin && <AnalyticsTracker />}
+          {!ehAdmin && <PopupDestaque />}
         </ToastProvider>
       </CartProvider>
     </UserProvider>

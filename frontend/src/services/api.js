@@ -189,3 +189,7 @@ export function salvarUltimoCep(cep) {
     // ignora
   }
 }
+
+export function getDestaqueAtivo() {
+  return request('/destaque');
+}

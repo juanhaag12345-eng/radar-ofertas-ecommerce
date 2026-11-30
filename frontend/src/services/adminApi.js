@@ -158,3 +158,15 @@ export function excluirAdminPedido(id) {
   return del(`/admin/pedidos/${id}`);
 }
  
+
+export function getAdminDestaque() {
+  return request('/admin/destaque');
+}
+
+export function ativarAdminDestaque(dados) {
+  return post('/admin/destaque', dados);
+}
+
+export function desativarAdminDestaque() {
+  return put('/admin/destaque/desativar', {});
+}
