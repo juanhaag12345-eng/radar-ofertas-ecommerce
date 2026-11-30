@@ -16,6 +16,9 @@ export default function Hero({ produtos }) {
             Vasculhamos o mercado pra encontrar os melhores preços, cupons e promoções relâmpago —
             tudo em um só radar.
           </p>
+          <p className="hero-slogan">
+            De quem compra pra casa a quem compra pra revender: <strong>todo mundo economiza.</strong>
+          </p>
           <div className="hero-ctas">
             <Link className="btn-primary" to="/ofertas-do-dia">Ver ofertas do dia</Link>
           </div>

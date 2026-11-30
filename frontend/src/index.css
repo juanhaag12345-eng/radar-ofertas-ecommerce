@@ -83,6 +83,12 @@ nav.cats a:hover{color:var(--ro-yellow);}
 .hero h1{color:#fff; font-family:'Montserrat'; font-weight:800; font-size:40px; line-height:1.18; margin-bottom:16px;}
 .hero h1 span{color:var(--ro-yellow);}
 .hero p.sub{color:#AEBBD1; font-size:15.5px; line-height:1.6; max-width:480px; margin-bottom:28px;}
+.hero-slogan{
+  display:inline-block; max-width:480px; color:#E7ECF3; font-size:14px; line-height:1.5;
+  background:rgba(255,122,0,0.08); border-left:3px solid var(--ro-yellow);
+  padding:10px 16px; border-radius:0 8px 8px 0; margin-bottom:26px;
+}
+.hero-slogan strong{color:var(--ro-yellow); font-weight:800;}
 .hero-ctas{display:flex; gap:14px;}
 .btn-primary{background:var(--ro-yellow); color:var(--ro-black); font-weight:800; padding:14px 26px; border-radius:8px; font-size:14.5px; border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.25;}
 .btn-ghost{background:transparent; color:#fff; font-weight:700; padding:14px 26px; border-radius:8px; font-size:14.5px; border:2px solid rgba(255,255,255,0.25); cursor:pointer;}
