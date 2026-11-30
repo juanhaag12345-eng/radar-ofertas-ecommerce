@@ -149,7 +149,14 @@ nav.cats a:hover{color:var(--ro-yellow);}
 .section-head a.see-all{font-size:13px; font-weight:700; color:var(--ro-black); border-bottom:2px solid var(--ro-yellow);}
 
 /* ---------- FLASH DEALS ---------- */
-.flash{background:var(--ro-black);}
+.flash{
+  background:
+    radial-gradient(ellipse 420px 240px at 6% 0%, rgba(255,122,0,0.14), transparent 70%),
+    radial-gradient(ellipse 480px 220px at 94% 100%, rgba(64,150,255,0.12), transparent 65%),
+    var(--ro-black);
+  position:relative;
+  overflow:hidden;
+}
 .flash .section-head h2{color:#fff;}
 .flash .section-head a.see-all{color:var(--ro-yellow); border-color:var(--ro-yellow);}
 .flash .empty-state{color:#8A93A6;}
