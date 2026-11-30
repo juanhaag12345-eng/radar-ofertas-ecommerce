@@ -71,6 +71,7 @@ function casca() {
     <header class="topo">
       <div class="kpis" id="kpis"></div>
     </header>
+    <div class="kpis-dots" id="kpis-dots"><i class="ativo"></i><i></i><i></i></div>
     <nav class="ferramentas">
       <div class="grupo-f"><small>Câmera</small>
         <button data-cam="geral" title="Visão geral">🏢</button><button data-cam="deposito" title="Depósito">📦</button><button data-cam="expedicao" title="Expedição">🚚</button><button data-cam="vendas" title="Outdoors de vendas e oportunidades">📊</button>
@@ -387,6 +388,14 @@ function kpis() {
     </section>`;
   document.querySelectorAll('.kpi.clic').forEach((k) => { k.onclick = () => app.paineis.abrir(k.dataset.aba); });
   document.querySelector('#kpi-meta').onclick = (e) => { e.stopPropagation(); abrirMeta(); };
+  const kc = document.querySelector('#kpis');
+  if (kc && !kc.dataset.dots) {
+    kc.dataset.dots = '1';
+    kc.addEventListener('scroll', () => {
+      const i = Math.round(kc.scrollLeft / Math.max(1, kc.clientWidth));
+      document.querySelectorAll('#kpis-dots i').forEach((d, k) => d.classList.toggle('ativo', k === i));
+    }, { passive: true });
+  }
   const kmp = document.querySelector('#kpi-mp'); if (kmp) kmp.onclick = (e) => { e.stopPropagation(); abrirMP(); };
   const ksit = document.querySelector('#kpi-sit'); if (ksit) ksit.onclick = (e) => { e.stopPropagation(); abrirSituacao(); };
   const pend = r.propostas?.pendentes || 0;

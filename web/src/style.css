@@ -300,16 +300,22 @@ body.longe .rotulo-estoque small, body.longe .rotulo-nf small { display: none; }
 
   .topo { top: 6px; left: 6px; right: 6px; gap: 6px; flex-wrap: nowrap; }
   .marca { display: none; }
-  .kpis { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
-  .kgrupo.dinheiro { grid-template-columns: 112px 112px 170px !important; }
-  .kgrupo { flex: none; grid-template-columns: repeat(3, 112px); scroll-snap-align: start; border-radius: 12px; }
-  .kpi { padding: 6px 9px 6px 11px; }
-  .kpi small { font-size: 9px; } .kpi b { font-size: 17px; } .kpi em { font-size: 10px; }
+  /* barra de números: um bloco por tela, desliza para o lado (Dinheiro → Operação → Gestão) */
+  .kpis { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x mandatory; scroll-padding: 0 6px; }
+  .kpis::-webkit-scrollbar { display: none; }
+  .kgrupo { flex: 0 0 calc(100vw - 20px); grid-template-columns: repeat(3, minmax(0, 1fr)); scroll-snap-align: start; border-radius: 12px; }
+  .kgrupo.dinheiro { grid-template-columns: 1fr 1fr 1.3fr; }
+  .kpi { padding: 7px 8px 7px 10px; min-height: 64px; }
+  .kpi small { font-size: 9px; letter-spacing: .4px; } .kpi b { font-size: 16px; } .kpi em { font-size: 10px; }
+  .kpi-sit .sit-l { font-size: 10.5px; } .kpi-sit .sit-l b { font-size: 11.5px; } .kpi-sit .sit-l span i { display: none; }
+  .kpis-dots { display: flex; }
 
-
-  .ferramentas { top: 74px; left: 6px; transform: none; flex-direction: row; gap: 6px; }
-  .grupo-f { flex-direction: row; padding: 4px; } .grupo-f small { display: none; }
-  .grupo-f button { width: 36px; height: 36px; font-size: 16px; }
+  /* ferramentas: uma linha só, logo abaixo dos números */
+  .ferramentas { top: 80px; left: 6px; right: 6px; transform: none; flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .ferramentas::-webkit-scrollbar { display: none; }
+  .grupo-f { flex-direction: row; align-items: center; padding: 3px; flex: none; } .grupo-f small { display: none; }
+  .grupo-f button { width: 34px; height: 34px; font-size: 16px; }
+  .ferramentas .usuario { flex-direction: row; padding: 3px 4px; } .ferramentas .usuario .avatar { width: 28px; height: 28px; font-size: 13px; }
 
   .abas { top: auto; bottom: 0; left: 0; right: 0; transform: none; flex-direction: row; border-radius: 16px 16px 0 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto; justify-content: space-between; gap: 2px; }
   body.gaveta-aberta .abas { right: 0; opacity: 1; pointer-events: auto; }
@@ -498,3 +504,6 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .tab-custos td { padding: 7px 4px; border-top: 1px solid rgba(255,255,255,.06); } .tab-custos td:last-child { text-align: right; white-space: nowrap; }
 .tab-custos tr.neg td:last-child { color: #fca5a5; } .tab-custos tr.pos td { color: #86efac; }
 .acoes-oport { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; } .acoes-oport a.btn { text-decoration: none; }
+
+.kpis-dots { display: none; position: fixed; top: 74px; left: 50%; transform: translateX(-50%); gap: 5px; z-index: 11; pointer-events: none; }
+.kpis-dots i { width: 6px; height: 6px; border-radius: 50%; background: #475569; } .kpis-dots i.ativo { background: var(--laranja); }
