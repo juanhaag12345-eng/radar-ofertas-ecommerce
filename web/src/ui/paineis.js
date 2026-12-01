@@ -1,4 +1,5 @@
 import { bookmarkletColetor } from './coletor.js';
+import { calcularSimples, ANEXOS } from '../calc/simples.js';
 import { api, brl, pct, esc, md, tempoRelativo, dataHora, hora, prazoTexto } from '../api.js';
 
 const TIPOS = {
@@ -34,14 +35,14 @@ export class Paineis {
     this.render();
   }
   fechar() { this.el.classList.remove('aberta'); document.body.classList.remove('gaveta-aberta'); this.aba = null; document.querySelectorAll('.aba-btn').forEach((b) => b.classList.remove('ativo')); }
-  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque', 'conversas'].includes(this.aba)) this.render(); }
+  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque', 'conversas', 'simples', 'oportunidades'].includes(this.aba)) this.render(); }
 
   render() {
     const fn = {
       aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
       muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
       regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(), conversas: () => this.renderConversas(),
-      oportunidades: () => this.renderOportunidades(),
+      oportunidades: () => this.renderOportunidades(), simples: () => this.renderSimples(),
     }[this.aba];
     fn?.();
   }
@@ -213,6 +214,90 @@ export class Paineis {
       </div>
       <p class="meta">Para publicar, peça no chat: "proponha o anúncio desta oportunidade" — a proposta vai para Aprovações com a simulação.</p>`;
     this.corpo.querySelector('[data-muller]').onclick = () => this.abrir('produto', { id: o.id_erp });
+  }
+
+  // ---------------- Calculadora do Simples Nacional ----------------
+  async renderSimples() {
+    this.titulo.innerHTML = '🧮 Calculadora tributária · Simples Nacional';
+    this.corpo.innerHTML = '<div class="vazio">Carregando…</div>';
+    const p = await api('/simples');
+    const diretor = this.estado.usuario.papel === 'diretor';
+    const moeda = (v) => (v == null || Number.isNaN(v) ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const lerMoeda = (t) => { const s = String(t || '').replace(/[R$\s]/g, ''); if (!s) return null; const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); return Number.isFinite(n) ? n : null; };
+    const pctf = (v, d = 2) => `${(v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
+    const st = { anexo: p.anexo || 'I', modo: 'anual', rbt: p.rbt12_sede > 0 ? p.rbt12_sede : 720000, media: null, mensal: null, contab: p.contabilidade_mensal, desp: p.despesas_pct };
+    this.corpo.innerHTML = `<div class="simples">
+      <div class="sim-entrada">
+        <label>Anexo<select name="anexo">${Object.entries(ANEXOS).map(([k, a]) => `<option value="${k}" ${k === st.anexo ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>
+        <div class="modo"><button type="button" data-modo="anual" class="chip ativo">Faturamento 12 meses</button><button type="button" data-modo="media" class="chip">Média mensal × 12</button></div>
+        <label class="campo-rbt">Faturamento bruto acumulado dos últimos 12 meses (RBT12)<div class="moeda"><span>R$</span><input name="rbt" inputmode="decimal" value="${moeda(st.rbt)}"/></div></label>
+        <label class="campo-media" hidden>Faturamento médio mensal<div class="moeda"><span>R$</span><input name="media" inputmode="decimal" placeholder="ex.: 60.000,00"/></div></label>
+        <label>Faturamento do mês considerado <small>(vazio = RBT12 ÷ 12)</small><div class="moeda"><span>R$</span><input name="mensal" inputmode="decimal" placeholder="automático"/></div></label>
+        <div class="atalhos">${p.rbt12_sede > 0 ? `<button type="button" class="btn mini" data-real>Usar faturamento real da Sede (12 meses fechados): ${brl(p.rbt12_sede)}</button>` : ''}
+          ${p.faturamento_mes_atual > 0 ? `<button type="button" class="btn mini" data-mesatual>Mês atual até agora: ${brl(p.faturamento_mes_atual)}</button>` : ''}</div>
+        ${p.dados_desde ? `<small class="meta">Os pedidos na Sede começam em ${new Date(p.dados_desde).toLocaleDateString('pt-BR')} — se for menos de 12 meses, o RBT12 real fica subestimado; informe o valor do extrato/contador.</small>` : ''}
+      </div>
+      <div class="sim-saida"></div>
+      ${diretor ? `<details class="sim-param"><summary>⚙️ Parâmetros (Diretoria)</summary>
+        <div class="grade2"><label>Contabilidade (R$ por mês)<input name="contab" inputmode="decimal" value="${moeda(st.contab)}"/></label>
+        <label>Despesas operacionais (% do faturamento)<input name="desp" inputmode="decimal" value="${String(st.desp).replace('.', ',')}"/></label></div>
+        <button type="button" class="btn mini laranja" data-salvar>Salvar como padrão</button></details>` : ''}
+      <p class="meta">Fonte de verdade: <b>PLANILHA_SIMPLES_NACIONAL</b> da empresa (tabelas, faixas, parcelas a deduzir, repartição e os mesmos arredondamentos). Conferido com a planilha em 60 cenários (5 anexos × 12 faturamentos): resultados idênticos.</p>
+    </div>`;
+    const c = this.corpo; const saida = c.querySelector('.sim-saida');
+    const linha = (a, b, cls = '') => `<div class="lm ${cls}"><span>${a}</span><b>${b}</b></div>`;
+    const calc = () => {
+      const rbt = st.modo === 'media' ? (lerMoeda(c.querySelector('[name=media]').value) || 0) * 12 : lerMoeda(c.querySelector('[name=rbt]').value);
+      const mensal = lerMoeda(c.querySelector('[name=mensal]').value);
+      const r = calcularSimples({ anexo: st.anexo, rbt12: rbt, faturamentoMensal: mensal, contabilidadeMensal: st.contab, despesasPct: st.desp });
+      if (r.erro) { saida.innerHTML = `<div class="aviso-erro">${esc(r.erro)}</div>`; return; }
+      this._simples = r;
+      saida.innerHTML = `
+        <div class="destaques">
+          <div class="destaque"><small>Alíquota efetiva de impostos</small><b>${pctf(r.aliquota_efetiva)}</b><em>${brl(r.custo_tributario)} por mês</em></div>
+          <div class="destaque total"><small>Custo total tributário e operacional</small><b>${r.custo_total_pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}%</b><em>${brl(r.custo_total)} por mês</em></div>
+        </div>
+        <div class="resumo-meta">
+          ${linha('Faturamento mensal considerado', brl(r.faturamento_mensal))}
+          ${linha('Faturamento acumulado 12 meses (RBT12)', brl(r.rbt12))}
+          ${linha('Anexo utilizado', esc(r.anexo_nome))}
+          ${linha('Faixa de faturamento', `${r.faixa}ª · ${brl(r.faixa_de)} a ${brl(r.faixa_ate)}`)}
+          ${linha('Alíquota nominal', pctf(r.aliquota_nominal))}
+          ${linha('Parcela a deduzir', brl(r.parcela_deduzir))}
+          ${linha('<b>Alíquota efetiva do Simples</b>', `${pctf(r.aliquota_efetiva)} · ${brl(r.custo_tributario)}`)}
+          ${linha(`Despesas operacionais (${String(r.despesas_pct).replace('.', ',')}%)`, brl(r.despesas_operacionais))}
+          ${linha('Contabilidade (fixo mensal)', `${brl(r.contabilidade)} · ${pctf(r.faturamento_mensal ? r.contabilidade / r.faturamento_mensal : 0)}`)}
+          ${linha('<b>Custo total mensal</b>', brl(r.custo_total), 'neg')}
+          ${linha('<b>% total sobre o faturamento</b>', `${r.custo_total_pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}%`, 'neg')}
+        </div>
+        <details class="composicao"><summary>VER COMPOSIÇÃO DOS IMPOSTOS</summary>
+          <table class="tab-custos"><tr><td><b>Tributo</b></td><td><b>% da efetiva</b></td><td><b>Alíquota</b></td><td><b>R$ / mês</b></td></tr>
+          ${r.composicao.map((t) => `<tr><td>${esc(t.tributo)}</td><td>${(t.pct_da_efetiva * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</td><td>${pctf(t.aliquota)}</td><td>${brl(t.valor_mensal)}</td></tr>`).join('')}
+          <tr class="pos"><td><b>Total</b></td><td>100%</td><td><b>${pctf(r.soma_composicao)}</b></td><td><b>${brl(r.composicao.reduce((a, t) => a + t.valor_mensal, 0))}</b></td></tr></table>
+          ${r.confere ? '<small class="meta">✓ A soma dos tributos fecha com a alíquota efetiva.</small>' : '<small class="neg">A soma não fechou — validar com o contador.</small>'}
+        </details>
+        ${r.avisos.length ? `<div class="meta">${r.avisos.map((a) => `• ${esc(a)}`).join('<br>')}</div>` : ''}
+        ${diretor ? `<div class="aplicar"><button type="button" class="btn mini" data-aplicar>Usar ${pctf(r.aliquota_efetiva)} como imposto nas contas de margem</button><small class="meta">Hoje as simulações usam ${String(p.imposto_pct_atual).replace('.', ',')}%.</small></div>` : ''}`;
+      const ap = saida.querySelector('[data-aplicar]');
+      if (ap) ap.onclick = async () => {
+        if (!confirm(`Passar a descontar ${pctf(r.aliquota_efetiva)} de imposto em todas as simulações de margem, radar e propostas?`)) return;
+        await api('/simples', { method: 'PUT', body: { aplicar_imposto_pct: Math.round(r.aliquota_efetiva * 10000) / 100 } });
+        p.imposto_pct_atual = Math.round(r.aliquota_efetiva * 10000) / 100; this.app.toast('Imposto atualizado nas contas de margem.'); calc();
+      };
+    };
+    c.querySelector('[name=anexo]').onchange = (e) => { st.anexo = e.target.value; calc(); };
+    c.querySelectorAll('[data-modo]').forEach((b) => { b.onclick = () => {
+      st.modo = b.dataset.modo; c.querySelectorAll('[data-modo]').forEach((x) => x.classList.toggle('ativo', x === b));
+      c.querySelector('.campo-rbt').hidden = st.modo === 'media'; c.querySelector('.campo-media').hidden = st.modo !== 'media'; calc();
+    }; });
+    c.querySelectorAll('input[name=rbt], input[name=media], input[name=mensal]').forEach((i) => { i.oninput = calc; i.onblur = () => { const v = lerMoeda(i.value); if (v != null) i.value = moeda(v); }; });
+    const real = c.querySelector('[data-real]'); if (real) real.onclick = () => { c.querySelector('[data-modo=anual]').click(); c.querySelector('[name=rbt]').value = moeda(p.rbt12_sede); calc(); };
+    const ma = c.querySelector('[data-mesatual]'); if (ma) ma.onclick = () => { c.querySelector('[name=mensal]').value = moeda(p.faturamento_mes_atual); calc(); };
+    if (diretor) {
+      c.querySelectorAll('[name=contab], [name=desp]').forEach((i) => { i.oninput = () => { st.contab = lerMoeda(c.querySelector('[name=contab]').value) || 0; st.desp = lerMoeda(c.querySelector('[name=desp]').value) || 0; calc(); }; });
+      c.querySelector('[data-salvar]').onclick = async () => { await api('/simples', { method: 'PUT', body: { anexo: st.anexo, contabilidade_mensal: st.contab, despesas_pct: st.desp } }); this.app.toast('Parâmetros salvos.'); };
+    }
+    calc();
   }
 
   async renderProduto() {

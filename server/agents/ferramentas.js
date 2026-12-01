@@ -63,6 +63,10 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  calcular_simples: {
+    description: 'Calculadora do SIMPLES NACIONAL da empresa (planilha oficial da Diretoria, Anexos I a V): com o faturamento dos últimos 12 meses (RBT12) devolve faixa, alíquota nominal, parcela a deduzir, ALÍQUOTA EFETIVA, composição (IRPJ, CSLL, COFINS, PIS, CPP, ICMS/ISS/IPI) em % e R$, despesas operacionais, contabilidade e CUSTO TOTAL % sobre o faturamento. Sem rbt12, usa o faturamento real dos últimos 12 meses da Sede. Use para "quanto pagaríamos no Simples", "qual a alíquota", planejamento de saída do MEI e precificação.',
+    input_schema: S({ rbt12: { type: 'number' }, faturamento_mensal: { type: 'number' }, anexo: { type: 'string', enum: ['I', 'II', 'III', 'IV', 'V'] } }),
+  },
   radar_oportunidades: {
     description: 'Oportunidades que o RADAR (varredura contínua do Mercado Livre cruzada com o custo da Müller) já encontrou: produto, unidades do anúncio, preço para vender, custo do produto, tarifa ML, frete, embalagem, imposto, lucro, margem (sempre ≥ 10%), ranking no ML e link do anúncio/catálogo. Itens que sumiram da Müller (provável falta de estoque) saem sozinhos. Use ANTES de propor anúncios e quando perguntarem "quais oportunidades tem?". acao "varrer" pede uma nova rodada agora.',
     input_schema: S({ acao: { type: 'string', enum: ['listar', 'varrer'] }, limite: { type: 'integer' } }),
@@ -110,7 +114,7 @@ export const DEFINICOES = {
 export function ferramentasDoAgente(chave) {
   const nomes = chave === 'central'
     ? Object.keys(DEFINICOES)
-    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp', 'financeiro_mercado_pago', 'radar_oportunidades'])];
+    : [...new Set([...(AGENTES[chave]?.ferramentas || []), 'registrar_aprendizado', 'resumo_operacao', 'eventos_recentes', 'estoque_atual', 'vendas_por_fase', 'registrar_preco_negociado', 'garimpar_anuncios', 'resultado_garimpo', 'finalizar_garimpo', 'analisar_concorrencia_ml', 'concorrentes_coletados', 'gerar_documento', 'escrever_relatorio', 'lucro_vendas', 'relatorio_vendas_whatsapp', 'financeiro_mercado_pago', 'radar_oportunidades', 'calcular_simples'])];
   return nomes.filter((n) => DEFINICOES[n]).map((n) => ({ name: n, ...DEFINICOES[n] }));
 }
 
@@ -208,6 +212,18 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'reuniao': {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
+    }
+    case 'calcular_simples': {
+      const { calcularSimples } = await import('../../web/src/calc/simples.js');
+      let rbt = input.rbt12;
+      let origem = 'informado';
+      if (!rbt) {
+        const f = await one(`SELECT coalesce(sum(total),0)::numeric(14,2) v FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente')
+          AND emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') - interval '12 months' AND emitido_em < date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')`);
+        rbt = Number(f.v); origem = 'faturamento real dos 12 meses fechados (todas as contas + site, pelos pedidos na Sede)';
+      }
+      const r = calcularSimples({ anexo: input.anexo || cfg.simples_anexo || 'I', rbt12: rbt, faturamentoMensal: input.faturamento_mensal, contabilidadeMensal: cfg.simples_contabilidade_mensal, despesasPct: cfg.simples_despesas_pct });
+      return { origem_rbt12: origem, ...r, tela: 'Calculadora completa na aba 🧮 Tributos.' };
     }
     case 'radar_oportunidades': {
       const R = await import('./radarOportunidades.js');

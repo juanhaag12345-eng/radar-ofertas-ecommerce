@@ -84,6 +84,7 @@ function casca() {
       <button class="aba-btn" data-aba="chat">💬<span>Conversar</span></button>
       <button class="aba-btn" data-aba="conversas">🗣️<span>Reuniões</span></button>
       <button class="aba-btn" data-aba="notas">🧾<span>Notas/Fiscal</span><i id="badge-nf"></i></button>
+      <button class="aba-btn" data-aba="simples">🧮<span>Tributos</span></button>
       <button class="aba-btn" data-aba="estoque">🗃️<span>Estoque</span></button>
       <button class="aba-btn" data-aba="pedidos">📦<span>Expedição</span><i id="badge-ped"></i></button>
       <button class="aba-btn" data-aba="relatorios">📊<span>Relatórios</span></button>

@@ -701,6 +701,28 @@ app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
   const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);
   res.json({ instalado: !!cfg.coletor_visto_em, visto_em: cfg.coletor_visto_em || null, ultima: cfg.coletor_ultima || null, erro: cfg.coletor_erro || null, coletas_24h: n.n });
 }));
+// ---------------- Calculadora do Simples Nacional ----------------
+app.get('/api/simples', autenticar, wrap(async (req, res) => {
+  const cfg = await getConfig();
+  const fat = await one(`SELECT
+      coalesce(sum(total) FILTER (WHERE emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') - interval '12 months' AND emitido_em < date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')),0)::numeric(14,2) rbt12_todas,
+      coalesce(sum(total) FILTER (WHERE emitido_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')),0)::numeric(14,2) mes_atual,
+      min(emitido_em) primeira
+    FROM sede.pedidos WHERE status NOT IN ('cancelled','cancelado','pagamento_pendente')`);
+  res.json({ anexo: cfg.simples_anexo, contabilidade_mensal: Number(cfg.simples_contabilidade_mensal), despesas_pct: Number(cfg.simples_despesas_pct), imposto_pct_atual: Number(cfg.imposto_pct),
+    rbt12_sede: Number(fat.rbt12_todas), faturamento_mes_atual: Number(fat.mes_atual), dados_desde: fat.primeira });
+}));
+app.put('/api/simples', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria altera os parâmetros.' });
+  const b = req.body || {}; const patch = {};
+  if (b.anexo && ['I', 'II', 'III', 'IV', 'V'].includes(b.anexo)) patch.simples_anexo = b.anexo;
+  if (b.contabilidade_mensal != null && Number(b.contabilidade_mensal) >= 0) patch.simples_contabilidade_mensal = Number(b.contabilidade_mensal);
+  if (b.despesas_pct != null && Number(b.despesas_pct) >= 0 && Number(b.despesas_pct) <= 50) patch.simples_despesas_pct = Number(b.despesas_pct);
+  if (b.aplicar_imposto_pct != null && Number(b.aplicar_imposto_pct) >= 0 && Number(b.aplicar_imposto_pct) < 40) patch.imposto_pct = Number(b.aplicar_imposto_pct);
+  await setConfig(patch);
+  if (patch.imposto_pct != null) await evento('config', `${req.usuario.nome} passou a usar ${patch.imposto_pct}% de imposto (Simples Nacional) nas contas de margem`);
+  res.json({ ok: true });
+}));
 app.get('/api/oportunidades', autenticar, wrap(async (req, res) => res.json(await Radar.listarOportunidades({ limite: Number(req.query.limite) || 40 }))));
 app.get('/api/oportunidades/:id', autenticar, wrap(async (req, res) => { const o = await Radar.lerOportunidade(req.params.id); if (!o) return res.status(404).json({ erro: 'não encontrada' }); res.json(o); }));
 app.post('/api/oportunidades/varrer', autenticar, wrap(async (req, res) => { Radar.cicloRadar().catch((e) => console.error('[radar]', e.message)); res.json({ ok: true }); }));
