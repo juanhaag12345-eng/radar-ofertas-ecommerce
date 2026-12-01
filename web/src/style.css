@@ -530,3 +530,7 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .simples .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
 .simples .aviso-erro { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4); color: #fecaca; border-radius: 10px; padding: 10px; margin-top: 12px; }
 @media (max-width: 760px) { .simples .destaques { grid-template-columns: 1fr 1fr; } .simples .destaque b { font-size: 24px; } }
+
+.simples [hidden] { display: none !important; }
+@media (min-width: 761px) { .abas { max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: none; } .abas::-webkit-scrollbar { display: none; } }
+@media (min-width: 761px) and (max-height: 820px) { .aba-btn { height: 46px; } .aba-btn span { font-size: 9px; } }
