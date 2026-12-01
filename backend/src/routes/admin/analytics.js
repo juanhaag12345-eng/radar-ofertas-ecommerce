@@ -7,11 +7,31 @@ router.use(autenticarAdmin);
 
 const PERIODOS_DIAS = { hoje: 1, '7d': 7, '30d': 30, '90d': 90 };
 
+// O servidor (Node e Postgres) roda em UTC, mas o negocio e no horario de Brasilia
+// (America/Sao_Paulo, UTC-3 o ano todo -- o Brasil nao tem mais horario de verao desde 2019).
+// Sem isso, "hoje" vira 3h adiantado em relacao ao calendario real do Brasil: a virada de
+// dia acontece as 21h (horario de Brasilia) em vez de meia-noite, zerando o filtro "Hoje"
+// enquanto ainda e noite no Brasil.
+function dataBrasilHojeYMD() {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  return fmt.format(new Date()); // 'YYYY-MM-DD' no horario de Brasilia
+}
+
+function inicioDiaBrasil(dataYMD) {
+  // Meia-noite de `dataYMD` no horario de Brasilia, como instante UTC correto (meia-noite
+  // em Brasilia == 03:00 UTC, ja que Brasilia e sempre UTC-3).
+  const [ano, mes, dia] = dataYMD.split('-').map(Number);
+  return new Date(Date.UTC(ano, mes - 1, dia, 3, 0, 0, 0));
+}
+
 router.get('/', async (req, res) => {
   const periodoQuery = req.query.periodo && PERIODOS_DIAS[req.query.periodo] ? req.query.periodo : '30d';
   const dias = PERIODOS_DIAS[periodoQuery];
+  const hojeBrasil = dataBrasilHojeYMD();
   const dataInicioPeriodo = periodoQuery === 'hoje'
-    ? new Date(new Date().setHours(0, 0, 0, 0))
+    ? inicioDiaBrasil(hojeBrasil)
     : new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
 
   const totalContas = await pool.query('SELECT COUNT(*)::int AS total FROM usuarios');
@@ -23,10 +43,12 @@ router.get('/', async (req, res) => {
 
   const visitasPorDia = await pool.query(
     `SELECT dia::date AS dia, COUNT(DISTINCT eventos_analytics.sessao_id)::int AS visitas
-     FROM generate_series(CURRENT_DATE - (($1::int) - 1 || ' days')::interval, CURRENT_DATE, INTERVAL '1 day') AS dia
-     LEFT JOIN eventos_analytics ON eventos_analytics.criado_em::date = dia AND eventos_analytics.tipo = 'pageview'
+     FROM generate_series($2::date - (($1::int) - 1 || ' days')::interval, $2::date, INTERVAL '1 day') AS dia
+     LEFT JOIN eventos_analytics
+       ON (eventos_analytics.criado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::date = dia
+       AND eventos_analytics.tipo = 'pageview'
      GROUP BY dia ORDER BY dia`,
-    [dias]
+    [dias, hojeBrasil]
   );
 
   const visitasTotais = await pool.query(
