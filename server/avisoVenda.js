@@ -27,7 +27,13 @@ const unidadeTxt = (titulo, q) => {
 
 const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const tamanho = (t) => { const m = semAcento(t).replace(',', '.').match(/(\d+(?:\.\d+)?)\s*(ml|l|lt|litros?|g|gr|gramas|kg)\b/); if (!m) return null; let v = Number(m[1]); const u = m[2]; if (/^l|lt|litro/.test(u)) v *= 1000; if (u === 'kg') v *= 1000; return Math.round(v); };
-const unidadesKit = (t) => { const s0 = semAcento(t); const m = s0.match(/(?:^|\s)(\d{1,3})\s*(?:unid|unidades|un\b|und|x\s)/) || s0.match(/kit\s*(?:c\/|com)?\s*(\d{1,3})/); return m ? Number(m[1]) : 1; };
+const unidadesKit = (t) => {
+  const s0 = semAcento(t).replace(/\s+/g, ' ');
+  const cxs = s0.match(/(\d{1,3})\s*(?:cx|caixas?|displays?)\s*(?:c\/|com|de)\s*(\d{1,3})/); // "4 cx c/10" = 40
+  if (cxs) return Number(cxs[1]) * Number(cxs[2]);
+  const m = s0.match(/(?:^|[\s\/x(])(\d{1,3})\s*(?:unid|unidades|un\b|und|u\b)/) || s0.match(/(?:c\/|com)\s*(\d{1,3})\b/) || s0.match(/kit\s*(?:c\/|com|de)?\s*(\d{1,3})/);
+  return m ? Number(m[1]) : 1;
+};
 const PALAVRA_FRACA = new Set(['limpador', 'kit', 'caixa', 'unid', 'unidades', 'com', 'para', 'de', 'original', 'novo', 'promocao', 'atacado']);
 
 // Custo Müller pelo título do anúncio (só quando a combinação é confiável: mesma marca/tamanho e nome parecido)
@@ -99,6 +105,8 @@ export async function dadosVenda(p, cfg) {
   if (custo != null && frete != null && valor > 0) {
     margem = r2(valor - custo - tarifa - frete - EMBALAGEM_UN * qtd);
     pct = Math.round((margem / valor) * 1000) / 10;
+    // custo estimado pelo catálogo que dá margem absurda = combinação errada de unidades: melhor não mostrar
+    if (/müller/.test(cp.fonte || '') && (pct > 60 || pct < -60)) { margem = null; pct = null; }
   }
   const full = p.logistica === 'fulfillment';
   if (p.canal === 'ml' && !full && !p.prazo_despacho && p.raw?.shipping_id) {
