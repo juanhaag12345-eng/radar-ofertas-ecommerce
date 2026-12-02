@@ -5,6 +5,7 @@ import { getConfig, setConfig, evento } from './core.js';
 import { imagemVenda } from './cartaoVenda.js';
 import { enviarImagem, statusWhatsApp } from './connectors/whatsapp.js';
 import { mlApi } from './connectors/ml.js';
+import { similaridade } from './agents/ferramentas.js';
 
 const TZ = 'America/Sao_Paulo';
 const EMBALAGEM_UN = 0.35;
@@ -21,6 +22,55 @@ const unidadeTxt = (titulo, q) => {
   if (/\bkit\b/.test(t)) return `${q} ${q === 1 ? 'kit' : 'kits'}`;
   return `${q} ${q === 1 ? 'unidade' : 'unidades'}`;
 };
+
+const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const tamanho = (t) => { const m = semAcento(t).replace(',', '.').match(/(\d+(?:\.\d+)?)\s*(ml|l|lt|litros?|g|gr|gramas|kg)\b/); if (!m) return null; let v = Number(m[1]); const u = m[2]; if (/^l|lt|litro/.test(u)) v *= 1000; if (u === 'kg') v *= 1000; return Math.round(v); };
+const unidadesKit = (t) => { const s0 = semAcento(t); const m = s0.match(/(?:^|\s)(\d{1,3})\s*(?:unid|unidades|un\b|und|x\s)/) || s0.match(/kit\s*(?:c\/|com)?\s*(\d{1,3})/); return m ? Number(m[1]) : 1; };
+const PALAVRA_FRACA = new Set(['limpador', 'kit', 'caixa', 'unid', 'unidades', 'com', 'para', 'de', 'original', 'novo', 'promocao', 'atacado']);
+
+// Custo Müller pelo título do anúncio (só quando a combinação é confiável: mesma marca/tamanho e nome parecido)
+export async function custoMullerDoTitulo(titulo) {
+  const ws = semAcento(titulo).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !/^\d/.test(w) && !PALAVRA_FRACA.has(w));
+  if (!ws.length) return null;
+  const tam = tamanho(titulo);
+  const cands = await many(`SELECT id_erp, nome, preco_unitario, unidades_caixa FROM sede.muller_produtos
+    WHERE com_preco AND preco_unitario > 0 AND (${ws.slice(0, 4).map((_, i) => `unaccent_nome ILIKE $${i + 1}`).join(' OR ')}) LIMIT 300`.replace(/unaccent_nome/g, "translate(lower(nome),'áàâãéêíóôõúç','aaaaeeiooouc')"),
+    ws.slice(0, 4).map((w) => `%${w}%`)).catch(() => []);
+  let melhor = null;
+  for (const c of cands) {
+    if (tam && tamanho(c.nome) !== tam) continue; // tamanho precisa bater (500 ml ≠ 1 L)
+    const sim = similaridade(titulo.replace(/2\s*em\s*1/gi, '2em1'), c.nome.replace(/2\s*em\s*1/gi, '2em1'));
+    if (!melhor || sim > melhor.sim) melhor = { ...c, sim };
+  }
+  if (!melhor || melhor.sim < 0.6) return null;
+  const un = unidadesKit(titulo);
+  return { id_erp: melhor.id_erp, nome: melhor.nome, unidades: un, custo_un: Number(melhor.preco_unitario), custo: r2(Number(melhor.preco_unitario) * un), confianca: Math.round(melhor.sim * 100) };
+}
+
+// Custo dos produtos de um pedido: estoque da Sede → Painel de Vendas → catálogo Müller
+export async function custoDoPedido(p) {
+  const c = await one(`SELECT sum(-m.quantidade * pr.custo_unit)::numeric(14,2) custo, bool_and(pr.custo_unit > 0) ok, count(*)::int n
+    FROM sede.estoque_movimentos m JOIN sede.estoque_produtos pr ON pr.id=m.produto_id WHERE m.tipo='saida_venda' AND m.origem=$1`, [p.id]);
+  if (c?.n && c.ok) return { custo: Number(c.custo), fonte: 'estoque' };
+  const ids = (p.raw?.pedidos || []).map(String);
+  const painel = await one(`SELECT sum(coalesce(product_cost_snapshot, product_cost_manual_snapshot))::numeric(14,2) custo, bool_and(coalesce(product_cost_snapshot, product_cost_manual_snapshot) > 0) ok, count(*)::int n
+    FROM public.sales WHERE ml_order_id::text = ANY($1)`, [ids]).catch(() => null);
+  if (painel?.n && painel.ok) return { custo: Number(painel.custo), fonte: 'painel' };
+  let total = 0; const det = [];
+  for (const it of p.itens || []) {
+    const q0 = Number(it.quantidade || 1);
+    const pp = await one(`SELECT pr.product_cost, pr.is_kit, pr.kit_quantity FROM public.pending_sales ps JOIN public.products pr ON pr.id = ps.matched_product_id
+      WHERE ps.ml_order_id::text = ANY($1) AND ps.title_snapshot = $2 AND pr.product_cost > 0 LIMIT 1`, [ids, it.titulo]).catch(() => null);
+    if (pp) { total += Number(pp.product_cost) * q0; det.push('painel'); continue; }
+    const mp = await one(`SELECT si.reference_cost_price, m.units_per_sale FROM public.ad_title_mappings m JOIN public.stock_items si ON si.id = m.stock_item_id
+      WHERE lower(m.ad_title) = lower($1) AND si.reference_cost_price > 0 LIMIT 1`, [it.titulo]).catch(() => null);
+    if (mp) { total += Number(mp.reference_cost_price) * Number(mp.units_per_sale || 1) * q0; det.push('painel'); continue; }
+    const mu = await custoMullerDoTitulo(it.titulo);
+    if (mu) { total += mu.custo * q0; det.push(`müller: ${mu.unidades}× ${mu.nome} (${mu.confianca}%)`); continue; }
+    return { custo: null, fonte: null };
+  }
+  return { custo: r2(total), fonte: det.join(' · ') };
+}
 
 // monta os dados do cartão a partir do pedido gravado pela sincronização do ML
 export async function dadosVenda(p, cfg) {
@@ -40,23 +90,28 @@ export async function dadosVenda(p, cfg) {
     } catch { /* fica não disponível */ }
   }
   if (!p.raw?.shipping_id) frete = 0; // sem envio do ML (retirada/combinar)
-  // custo real dos produtos que saíram do estoque nesta venda (custo Müller)
-  const c = await one(`SELECT sum(-m.quantidade * p.custo_unit)::numeric(14,2) custo, bool_and(p.custo_unit > 0) ok, count(*)::int n
-    FROM sede.estoque_movimentos m JOIN sede.estoque_produtos p ON p.id=m.produto_id WHERE m.tipo='saida_venda' AND m.origem=$1`, [p.id]);
-  const custo = c?.n && c.ok ? Number(c.custo) : null;
+  // custo dos produtos (estoque da Sede → Painel de Vendas → catálogo Müller)
+  const cp = await custoDoPedido(p);
+  const custo = cp.custo;
   let margem = null; let pct = null;
   if (custo != null && frete != null && valor > 0) {
     margem = r2(valor - custo - tarifa - frete - EMBALAGEM_UN * qtd);
     pct = Math.round((margem / valor) * 1000) / 10;
   }
   const full = p.logistica === 'fulfillment';
+  if (!full && !p.prazo_despacho && p.raw?.shipping_id) {
+    try {
+      const sla = await mlApi(`/shipments/${p.raw.shipping_id}/sla`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined });
+      if (sla?.expected_date) { p.prazo_despacho = sla.expected_date; await q('UPDATE sede.pedidos SET prazo_despacho=$2 WHERE id=$1', [p.id, sla.expected_date]); }
+    } catch { /* fica não disponível */ }
+  }
   const prazo = p.prazo_despacho ? new Date(p.prazo_despacho).toLocaleDateString('pt-BR', { timeZone: TZ }) : null;
   return {
     conta: nomes[p.conta] || p.conta, pedido: p.numero, data: dataHora(p.raw?.pago_em || p.emitido_em),
     itens, valor, margem, margem_pct: pct, comprador: p.comprador || null,
     envio: ENVIO[p.logistica] || (p.logistica ? p.logistica : null),
     despachar: full ? 'Full — envio pelo Mercado Livre' : prazo,
-    detalhe: { custo, tarifa: r2(tarifa), frete, embalagem: r2(EMBALAGEM_UN * qtd) },
+    detalhe: { custo, fonte_custo: cp.fonte, tarifa: r2(tarifa), frete, embalagem: r2(EMBALAGEM_UN * qtd) },
   };
 }
 

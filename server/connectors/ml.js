@@ -219,8 +219,13 @@ async function sincronizarPedidosConta(conta) {
       titulo: it.item?.title, item_id: it.item?.id, sku: it.item?.seller_sku || it.item?.seller_custom_field,
       quantidade: it.quantity, preco_unitario: it.unit_price, tarifa: it.sale_fee, variacao: it.item?.variation_attributes?.map((v) => v.value_name).join(' / '),
     })));
-    const prazo = envio?.lead_time?.estimated_schedule_limit?.date || envio?.shipping_option?.estimated_handling_limit?.date
+    let prazo = envio?.lead_time?.estimated_schedule_limit?.date || envio?.shipping_option?.estimated_handling_limit?.date
       || envio?.lead_time?.estimated_handling_limit?.date || null;
+    // agência/coleta: o prazo de despacho vem do SLA do envio
+    if (!prazo && envio && pago && ENVIO_PENDENTE.has(st) && logistica !== 'fulfillment') {
+      const sla = await api(`/shipments/${o.shipping.id}/sla`).catch(() => null);
+      prazo = sla?.expected_date || null;
+    }
     const end = envio?.destination?.shipping_address || envio?.receiver_address;
     const destino = end ? `${end.city?.name || ''}/${(end.state?.id || '').replace('BR-', '')}` : null;
     const total = ords.reduce((a, x) => a + Number(x.total_amount || 0), 0);

@@ -756,6 +756,12 @@ app.get('/api/aviso-venda/previa.png', autenticar, wrap(async (req, res) => {
   const png = imagemVenda(await dadosVenda(p, await getConfig()));
   res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store'); res.send(png);
 }));
+app.get('/api/diag/custo', autenticar, wrap(async (req, res) => {
+  const { custoMullerDoTitulo, dadosVenda } = await import('./avisoVenda.js');
+  const out = { muller: await custoMullerDoTitulo(String(req.query.titulo || '')) };
+  if (req.query.numero) { const p = await one(`SELECT * FROM sede.pedidos WHERE numero=$1`, [String(req.query.numero)]); if (p) out.venda = await dadosVenda(p, await getConfig()); }
+  res.json(out);
+}));
 app.get('/api/diag/venda', autenticar, wrap(async (req, res) => {
   const { mlApi } = await import('./connectors/ml.js');
   const p = await one(`SELECT * FROM sede.pedidos WHERE numero=$1 OR id=$1 LIMIT 1`, [String(req.query.numero)]);
