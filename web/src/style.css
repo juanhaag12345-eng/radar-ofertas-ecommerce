@@ -214,7 +214,7 @@ table.tab tr.destaque td { background: rgba(34, 197, 94, .1); font-weight: 700; 
 .pedido header { display: flex; gap: 8px; align-items: center; } .pedido header .prazo { margin-left: auto; font-size: 11.5px; }
 .pedido ul { margin: 6px 0; padding-left: 18px; }
 .pedido.nivel-atrasado { border-color: rgba(239, 68, 68, .6); } .pedido.nivel-urgente { border-color: rgba(249, 115, 22, .6); }
-.canal-tag { font: 700 10.5px Inter; padding: 2px 7px; border-radius: 5px; } .canal-tag.ml { background: var(--amarelo); color: #2d3277; } .canal-tag.radar { background: var(--ciano); color: #083344; }
+.canal-tag { font: 700 10.5px Inter; padding: 2px 7px; border-radius: 5px; } .canal-tag.ml { background: var(--amarelo); color: #2d3277; } .canal-tag.radar { background: var(--ciano); color: #083344; } .canal-tag.shopee { background: #ee4d2d; color: #fff; }
 .prazo { font-weight: 600; } .nivel-atrasado { color: #fca5a5; } .nivel-urgente { color: #fdba74; } .nivel-hoje { color: #fde68a; } .nivel-ok { color: #86efac; }
 
 /* dica (hover) */

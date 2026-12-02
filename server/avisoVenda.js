@@ -84,14 +84,14 @@ export async function dadosVenda(p, cfg) {
   const tarifa = itens.reduce((a, i) => a + i.tarifa, 0);
   // frete pago pelo vendedor (busca na hora se a sincronização ainda não leu)
   let frete = p.frete_vendedor != null ? Number(p.frete_vendedor) : null;
-  if (frete == null && p.raw?.shipping_id) {
+  if (frete == null && p.canal === 'ml' && p.raw?.shipping_id) {
     try {
       const c = await mlApi(`/shipments/${p.raw.shipping_id}/costs`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined });
       const s = (c.senders || []).find((x) => String(x.user_id) === String(p.raw?.seller_id)) || (c.senders || [])[0];
       if (s) { frete = Number(s.cost || 0); await q('UPDATE sede.pedidos SET frete_vendedor=$2 WHERE id=$1', [p.id, frete]); }
     } catch { /* fica não disponível */ }
   }
-  if (!p.raw?.shipping_id) frete = 0; // sem envio do ML (retirada/combinar)
+  if (p.canal === 'ml' && !p.raw?.shipping_id) frete = 0; // sem envio do ML (retirada/combinar)
   // custo dos produtos (estoque da Sede → Painel de Vendas → catálogo Müller)
   const cp = await custoDoPedido(p);
   const custo = cp.custo;
@@ -101,7 +101,7 @@ export async function dadosVenda(p, cfg) {
     pct = Math.round((margem / valor) * 1000) / 10;
   }
   const full = p.logistica === 'fulfillment';
-  if (!full && !p.prazo_despacho && p.raw?.shipping_id) {
+  if (p.canal === 'ml' && !full && !p.prazo_despacho && p.raw?.shipping_id) {
     try {
       const sla = await mlApi(`/shipments/${p.raw.shipping_id}/sla`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined });
       if (sla?.expected_date) { p.prazo_despacho = sla.expected_date; await q('UPDATE sede.pedidos SET prazo_despacho=$2 WHERE id=$1', [p.id, sla.expected_date]); }
@@ -111,7 +111,7 @@ export async function dadosVenda(p, cfg) {
   return {
     conta: nomes[p.conta] || p.conta, pedido: p.numero, data: dataHora(p.raw?.pago_em || p.emitido_em),
     itens, valor, margem, margem_pct: pct, comprador: p.comprador || null,
-    envio: ENVIO[p.logistica] || (p.logistica ? p.logistica : null),
+    envio: p.canal === 'shopee' ? (p.raw?.transportadora ? `Shopee · ${p.raw.transportadora}` : 'Shopee') : (ENVIO[p.logistica] || (p.logistica ? p.logistica : null)),
     despachar: full ? 'Full — envio pelo Mercado Livre' : prazo,
     detalhe: { custo, fonte_custo: cp.fonte, tarifa: r2(tarifa), frete, embalagem: r2(EMBALAGEM_UN * qtd) },
   };
@@ -128,7 +128,7 @@ export async function verificarNovasVendas() {
     if (statusWhatsApp().status !== 'conectado') return;
     const excl = cfg.aviso_venda_contas_excluidas || [];
     const pend = await many(`SELECT p.* FROM sede.pedidos p LEFT JOIN sede.avisos_venda a ON a.pedido_id = p.id
-      WHERE p.canal='ml' AND p.status='paid' AND NOT (p.conta = ANY($1))
+      WHERE p.canal IN ('ml','shopee') AND p.status='paid' AND NOT (p.conta = ANY($1))
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) >= $2::timestamptz
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '24 hours'
         AND (a.pedido_id IS NULL OR (a.status='falhou' AND a.tentativas < 3 AND a.proxima_tentativa <= now()))

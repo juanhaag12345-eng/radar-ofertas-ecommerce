@@ -29,10 +29,10 @@ export async function calcularVendas({ de, ate, contas = 'principal', ateAgora =
   const porItem = new Map();
   for (const p of pedidos) {
     const itens = p.itens || [];
-    const receita = p.canal === 'ml' && itens.length ? itens.reduce((a, i) => a + Number(i.preco_unitario || 0) * Number(i.quantidade || 1), 0) : Number(p.total || 0);
-    const tarifa = p.canal === 'ml' ? itens.reduce((a, i) => a + Number(i.tarifa || 0) * Number(i.quantidade || 1), 0) : 0;
-    const frete = p.canal === 'ml' ? Number(p.frete_vendedor || 0) : 0;
-    if (p.canal === 'ml' && p.frete_vendedor == null) t.sem_frete++;
+    const receita = p.canal !== 'radar' && itens.length ? itens.reduce((a, i) => a + Number(i.preco_unitario || 0) * Number(i.quantidade || 1), 0) : Number(p.total || 0);
+    const tarifa = p.canal !== 'radar' ? itens.reduce((a, i) => a + Number(i.tarifa || 0) * Number(i.quantidade || 1), 0) : 0;
+    const frete = p.canal !== 'radar' ? Number(p.frete_vendedor || 0) : 0;
+    if (p.canal !== 'radar' && p.frete_vendedor == null) t.sem_frete++;
     const c = custos.get(p.id);
     t.pedidos++; t.receita += receita; t.tarifa += tarifa; t.frete += frete;
     t.itens += itens.reduce((a, i) => a + Number(i.quantidade || 1), 0);

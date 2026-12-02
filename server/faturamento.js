@@ -60,19 +60,19 @@ export async function filtroContas(contas = 'principal', inicio = 1) {
   const principal = cfg.ml_conta_principal || 'JD STORE';
   if (contas === 'todas') return { sql: 'true', params: [], rotulo: 'Todas as contas' };
   if (contas === 'site') return { sql: "canal = 'radar'", params: [], rotulo: 'Site Radar Ofertas' };
-  if (!contas || contas === 'principal') return { sql: `(canal <> 'ml' OR conta = $${inicio})`, params: [principal], rotulo: `${principal} + site` };
+  if (!contas || contas === 'principal') return { sql: `(canal = 'radar' OR (canal = 'ml' AND conta = $${inicio}))`, params: [principal], rotulo: `${principal} + site` };
   // seleção livre: lista separada por vírgula de contas do ML e/ou "site"
   const lista = String(contas).split(',').map((x) => x.trim()).filter(Boolean);
   const site = lista.includes('site'); const ml = lista.filter((x) => x !== 'site');
   const partes = []; const params = [];
   if (site) partes.push("canal = 'radar'");
-  if (ml.length) { params.push(ml); partes.push(`(canal = 'ml' AND conta = ANY($${inicio}))`); }
+  if (ml.length) { params.push(ml); partes.push(`(canal <> 'radar' AND conta = ANY($${inicio}))`); }
   return { sql: partes.length ? `(${partes.join(' OR ')})` : 'false', params, rotulo: [...ml, ...(site ? ['site'] : [])].join(' + ') || 'nenhuma conta' };
 }
 
 export async function contasDisponiveis() {
   const cfg = await getConfig();
-  const ml = (await many(`SELECT DISTINCT conta FROM sede.pedidos WHERE canal='ml' AND conta IS NOT NULL ORDER BY 1`)).map((r) => r.conta);
+  const ml = (await many(`SELECT DISTINCT conta FROM sede.pedidos WHERE canal<>'radar' AND conta IS NOT NULL ORDER BY 1`)).map((r) => r.conta);
   return { principal: cfg.ml_conta_principal || 'JD STORE', ml };
 }
 

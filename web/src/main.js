@@ -518,7 +518,7 @@ function htmlDica(h) {
   if (h.tipo === 'outdoor') return '<b>Outdoor de vendas</b><br>Atualiza sozinho a cada venda e a cada minuto.<br><small>Clique para ver faturamento × meta e mudar o período.</small>';
   if (h.tipo === 'pedido') {
     const p = h.pedido; const pz = prazoTexto(p.prazo_despacho);
-    return `<header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? `ML · ${esc(p.conta || '')}` : 'Radar Ofertas'}</span><b>#${esc(p.numero)}</b></header>
+    return `<header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? `ML · ${esc(p.conta || '')}` : p.canal === 'shopee' ? 'Shopee' : 'Radar Ofertas'}</span><b>#${esc(p.numero)}</b></header>
       <div class="prazo nivel-${pz.nivel}">${pz.txt}</div>
       <ul>${(p.itens || []).map((i) => `<li><b>${i.quantidade}×</b> ${esc(i.titulo)}${i.variacao ? ` <small>(${esc(i.variacao)})</small>` : ''}</li>`).join('') || '<li>itens carregando…</li>'}</ul>
       <table data-v><tr><td>Total</td><td>${brl(p.total)}</td></tr><tr><td>Emitido</td><td>${dataHora(p.emitido_em)} <small>(${tempoRelativo(p.emitido_em)})</small></td></tr>

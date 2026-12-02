@@ -6,10 +6,10 @@ const SEDE = '__SEDE__';
 const CHAVE = '__CHAVE__';
 const POR_RODADA = 4;
 
-const agendar = () => chrome.alarms.create('coletar', { periodInMinutes: 5 });
-chrome.runtime.onInstalled.addListener(() => { agendar(); coletar(); });
-chrome.runtime.onStartup.addListener(() => { agendar(); coletar(); });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'coletar') coletar(); });
+const agendar = () => { chrome.alarms.create('coletar', { periodInMinutes: 5 }); chrome.alarms.create('shopee', { periodInMinutes: 3 }); };
+chrome.runtime.onInstalled.addListener(() => { agendar(); coletar(); shopee(); });
+chrome.runtime.onStartup.addListener(() => { agendar(); coletar(); shopee(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'coletar') coletar(); if (a.name === 'shopee') shopee(); });
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 let rodando = false;
@@ -43,4 +43,74 @@ async function coletar() {
 }
 async function avisar(corpo) {
   await fetch(`${SEDE}/api/coletor/precos`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify(corpo) }).catch(() => {});
+}
+
+// ---------------- Shopee: pedidos da Central do Vendedor ----------------
+// Lê os pedidos recentes (lista, detalhe e receita: comissão, taxa de serviço, frete) usando a sua sessão
+// já logada em seller.shopee.com.br e manda só o necessário para a Sede (sem endereço, CPF ou telefone).
+// Não altera nada na Shopee.
+async function lerPedidosShopee(jaVistos) {
+  const api = async (caminho, corpo) => {
+    const r = await fetch(`https://seller.shopee.com.br${caminho}`, corpo
+      ? { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }
+      : { credentials: 'include' });
+    const t = await r.text();
+    let j; try { j = JSON.parse(t); } catch { throw new Error(`resposta inválida (${r.status})`); }
+    if (j.code !== 0 && j.error) throw new Error(`erro ${j.error}${j.error_msg ? ' ' + j.error_msg : ''}`);
+    return j.data;
+  };
+  const ix = await api('/api/v3/order/search_order_list_index', { order_list_tab: 100, entity_type: 1, pagination: { from_page_number: 1, page_number: 1, page_size: 40 }, filter: { fulfillment_type: 0, is_drop_off: 0, fulfillment_source: 0, action_filter: 0 }, sort: { sort_type: 3, ascending: false } });
+  if (!ix || !Array.isArray(ix.index_list)) throw new Error('sessão da Shopee expirada — entre em seller.shopee.com.br');
+  const pedidos = [];
+  for (const o of ix.index_list) {
+    const d = await api(`/api/v3/order/get_one_order?order_id=${o.order_id}`);
+    if (!d) continue;
+    const chave = `${d.order_sn}:${d.status}:${d.logistics_status}`;
+    if (jaVistos[d.order_sn] === chave) continue; // nada mudou desde a última leitura
+    let receita = null; let pagoEm = null;
+    try {
+      const inc = await api('/api/v4/accounting/pc/seller_income/income_detail/get_order_income_components', { order_id: o.order_id, components: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] });
+      const campos = {};
+      const varre = (lista) => (lista || []).forEach((x) => { campos[x.field_name] = Number(x.amount) / 1e5; varre(x.sub_breakdown); });
+      varre(inc?.seller_income_breakdown?.breakdown);
+      receita = campos;
+      const pg = (inc?.tracking_info_list || []).filter((t) => t.new_status === 2).map((t) => t.ctime).sort()[0];
+      pagoEm = pg || null;
+    } catch { /* receita fica para a próxima leitura */ }
+    pedidos.push({
+      order_id: String(o.order_id), order_sn: d.order_sn, status: d.status, logistics_status: d.logistics_status,
+      status_texto: d.status_info?.status || null, criado_em: d.create_time, pago_em: pagoEm, despachar_ate: d.ship_by_date || null,
+      transportadora: d.fulfillment_carrier_name || d.actual_carrier || null, total_pago: Number(d.total_price || 0),
+      comprador: d.buyer_user?.user_name || null, chave,
+      itens: (d.order_items || []).map((i) => ({ titulo: i.product?.name || '', item_id: String(i.item_id || i.product?.item_id || ''), variacao: i.item_model?.name || null, sku: i.item_model?.sku || i.product?.sku || null, quantidade: Number(i.amount || 1), preco_unitario: Number(i.order_price || 0) })),
+      receita,
+    });
+    await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
+  }
+  return pedidos;
+}
+
+let shopeeRodando = false;
+async function shopee() {
+  if (shopeeRodando) return; shopeeRodando = true;
+  try {
+    const { vistos = {} } = await chrome.storage.local.get('vistos').catch(() => ({}));
+    let pedidos; let modo = 'extensao';
+    try { pedidos = await lerPedidosShopee(vistos); } catch (e1) {
+      // plano B: roda a leitura dentro de uma aba da Central do Vendedor já aberta
+      const [aba] = await chrome.tabs.query({ url: 'https://seller.shopee.com.br/*' });
+      if (!aba) { await avisarShopee({ erro: `Não consegui ler a Shopee (${e1.message}). Abra seller.shopee.com.br no Chrome e entre na sua conta.` }); return; }
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, world: 'MAIN', func: lerPedidosShopee, args: [vistos] });
+      pedidos = res?.result; modo = 'aba';
+      if (!Array.isArray(pedidos)) { await avisarShopee({ erro: 'Não consegui ler os pedidos da Shopee — entre de novo em seller.shopee.com.br.' }); return; }
+    }
+    const r = await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify({ pedidos, modo }) });
+    if (r.ok) {
+      for (const p of pedidos) if (p.receita) vistos[p.order_sn] = p.chave;
+      await chrome.storage.local.set({ vistos });
+    }
+  } catch (e) { await avisarShopee({ erro: String(e.message || e).slice(0, 150) }); } finally { shopeeRodando = false; }
+}
+async function avisarShopee(corpo) {
+  await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify(corpo) }).catch(() => {});
 }

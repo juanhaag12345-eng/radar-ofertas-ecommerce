@@ -130,7 +130,7 @@ export async function baixarVendas() {
     for (const [produtoId, x] of porProduto) {
       if (!cancelado) {
         const r = await one(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, origem, descricao, criado_em)
-          VALUES ($1,'saida_venda',$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [produtoId, -x.un, p.id, `Venda ${p.canal === 'ml' ? 'ML' : 'Radar'} #${p.numero}: ${x.desc.join('; ')}`, p.emitido_em]);
+          VALUES ($1,'saida_venda',$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [produtoId, -x.un, p.id, `Venda ${p.canal === 'ml' ? 'ML' : p.canal === 'shopee' ? 'Shopee' : 'Radar'} #${p.numero}: ${x.desc.join('; ')}`, p.emitido_em]);
         if (r) baixas++;
       } else {
         const saiu = await one(`SELECT quantidade FROM sede.estoque_movimentos WHERE origem=$1 AND produto_id=$2 AND tipo='saida_venda'`, [p.id, produtoId]);

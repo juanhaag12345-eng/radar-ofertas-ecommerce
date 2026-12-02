@@ -6,7 +6,7 @@ const geoCaixa = new THREE.BoxGeometry(1.15, 0.85, 1.15);
 const geoPalete = new THREE.BoxGeometry(2.6, 0.18, 2.6);
 
 function materialCaixa(canal, nivel) {
-  const fita = canal === 'ml' ? '#ffe600' : '#22d3ee';
+  const fita = canal === 'ml' ? '#ffe600' : canal === 'shopee' ? '#ee4d2d' : '#22d3ee';
   const etiqueta = { atrasado: '#ef4444', urgente: '#f97316', hoje: '#facc15', ok: '#22c55e' }[nivel] || '#22c55e';
   const lado = textura(128, 128, (g, w, h) => {
     g.fillStyle = '#c9a06c'; g.fillRect(0, 0, w, h);

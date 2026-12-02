@@ -399,8 +399,8 @@ export class Paineis {
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
       <section class="conexao" id="wpp-box"><header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st">…</span></header><p class="meta">Carregando…</p></section>
-      <section class="conexao" id="coletor-box"><header><b>🤖 Coletor automático de preços (Chrome)</b><span class="st">…</span></header>
-        <p class="meta">O Mercado Livre não libera o preço dos concorrentes para o app. Esta extensão roda no seu Chrome e, a cada 5 minutos, lê o <b>preço do anúncio ganhador e das outras ofertas</b> dos produtos que o radar encontrou — sozinha, sem você abrir nada. Ela só lê; não compra nem altera nada.</p>
+      <section class="conexao" id="coletor-box"><header><b>🤖 Coletor automático (Chrome) · preços ML + pedidos Shopee</b><span class="st">…</span></header>
+        <p class="meta">O Mercado Livre não libera o preço dos concorrentes para o app. Esta extensão roda no seu Chrome e, a cada 5 minutos, lê o <b>preço do anúncio ganhador e das outras ofertas</b> dos produtos que o radar encontrou, e a cada 3 minutos lê os <b>pedidos da sua Central do Vendedor Shopee</b> (com comissão, taxa e frete) — sozinha, sem você abrir nada. Ela só lê; não compra nem altera nada.</p>
         <ol class="meta"><li><a class="btn mini laranja" href="/api/coletor/extensao.zip">Baixar o coletor (.zip)</a> e descompactar numa pasta.</li>
           <li>No Chrome, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
           <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>sede-coletor</b>. Pronto — funciona enquanto o Chrome estiver aberto.</li></ol>
@@ -440,7 +440,8 @@ export class Paineis {
       const box = this.corpo.querySelector('#coletor-box'); if (!box) return;
       const ativo = st.visto_em && Date.now() - new Date(st.visto_em).getTime() < 15 * 60000;
       box.querySelector('.st').className = `st st-${ativo ? 'conectado' : 'desconectado'}`; box.querySelector('.st').textContent = ativo ? 'Funcionando' : st.instalado ? 'Parado (Chrome fechado?)' : 'Não instalado';
-      box.querySelector('.coletor-status').innerHTML = `${st.coletas_24h} preços lidos em 24 h${st.ultima ? ` · último ${tempoRelativo(st.ultima)}` : ''}${st.erro ? ` · <span class="neg">${esc(st.erro.msg)}</span>` : ''}`;
+      box.querySelector('.coletor-status').innerHTML = `${st.coletas_24h} preços lidos em 24 h${st.ultima ? ` · último ${tempoRelativo(st.ultima)}` : ''}${st.erro ? ` · <span class="neg">${esc(st.erro.msg)}</span>` : ''}`
+        + `<br/><b>Shopee</b>: ${st.shopee?.visto_em ? `${st.shopee.pedidos} pedidos na Sede · lido ${tempoRelativo(st.shopee.visto_em)}` : 'ainda não leu (entre em seller.shopee.com.br no Chrome)'}${st.shopee?.erro && (!st.shopee.visto_em || st.shopee.erro.em > st.shopee.visto_em) ? ` · <span class="neg">${esc(st.shopee.erro.msg)}</span>` : ''}`;
     }).catch(() => {});
     this.corpo.querySelectorAll('form[data-con]').forEach((f) => {
       f.onsubmit = async (e) => {
@@ -706,7 +707,7 @@ export class Paineis {
       const [ft, fc] = FASE[fase] || [fase, '#94a3b8'];
       const pz = prazoTexto(p.prazo_despacho);
       const aberto = ['pendente', 'atrasada'].includes(fase);
-      return `<div class="pedido ${aberto ? `nivel-${pz.nivel}` : ''} fase-${fase}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : 'Radar'}</span><b>#${esc(p.numero)}</b>
+      return `<div class="pedido ${aberto ? `nivel-${pz.nivel}` : ''} fase-${fase}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : p.canal === 'shopee' ? 'Shopee' : 'Radar'}</span><b>#${esc(p.numero)}</b>
         <span class="tag" style="--c:${fc}">${ft}</span>${aberto ? `<span class="prazo">${pz.txt}</span>` : ''}</header>
         <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
         <small data-v>${brl(p.total)} · venda ${dataHora(p.emitido_em)}${p.despachado_em ? ` · despachada ${dataHora(p.despachado_em)}` : ''}${p.entregue_em ? ` · entregue ${dataHora(p.entregue_em)}` : ''} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;

@@ -17,6 +17,7 @@ import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
+import { receberPedidosShopee } from './connectors/shopee.js';
 import { imagemVenda } from './cartaoVenda.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
@@ -118,7 +119,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     many('SELECT id, nome, papel, ultimo_acesso FROM sede.usuarios ORDER BY id'),
     many(`SELECT to_char(date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo'), 'DD/MM') dia, canal, count(*)::int pedidos, sum(total)::numeric(12,2) total
           FROM sede.pedidos WHERE emitido_em > now() - interval '7 days' AND status NOT IN ('cancelled','cancelado','pagamento_pendente')
-            AND (canal <> 'ml' OR conta = coalesce((SELECT valor #>> '{}' FROM sede.config WHERE chave='ml_conta_principal'), 'JD STORE'))
+            AND (canal = 'radar' OR canal = 'ml' AND conta = coalesce((SELECT valor #>> '{}' FROM sede.config WHERE chave='ml_conta_principal'), 'JD STORE'))
           GROUP BY 1, 2, date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo') ORDER BY date_trunc('day', emitido_em AT TIME ZONE 'America/Sao_Paulo')`),
     many(`SELECT id_erp, nome, preco_unitario, imagem, ranking_vendas FROM sede.muller_produtos WHERE com_preco AND ranking_vendas IS NOT NULL ORDER BY ranking_vendas LIMIT 8`),
     many('SELECT id, agente, titulo, criado_em FROM sede.relatorios ORDER BY id DESC LIMIT 20'),
@@ -699,10 +700,25 @@ app.post('/api/coletor/precos', autColetor, wrap(async (req, res) => {
   await setConfig({ coletor_erro: null, coletor_ultima: new Date().toISOString() });
   res.json({ ok: true, ...(await Radar.reavaliarCatalogo(cat)) });
 }));
+app.post('/api/coletor/shopee', autColetor, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.erro) {
+    const cfg = await getConfig();
+    const ultimo = cfg.shopee_erro?.msg === String(b.erro).slice(0, 200) && Date.now() - new Date(cfg.shopee_erro.em) < 6 * 3600e3;
+    await setConfig({ shopee_erro: { em: new Date().toISOString(), msg: String(b.erro).slice(0, 200) } });
+    if (!ultimo) await evento('alerta', `Shopee: ${String(b.erro).slice(0, 160)}`);
+    return res.json({ ok: true });
+  }
+  const r = await receberPedidosShopee(Array.isArray(b.pedidos) ? b.pedidos : []);
+  if (r.novos || r.atualizados) await baixarVendas().catch(() => {});
+  res.json({ ok: true, ...r });
+}));
 app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);
-  res.json({ instalado: !!cfg.coletor_visto_em, visto_em: cfg.coletor_visto_em || null, ultima: cfg.coletor_ultima || null, erro: cfg.coletor_erro || null, coletas_24h: n.n });
+  const sh = await one(`SELECT count(*)::int n, max(emitido_em) ultimo FROM sede.pedidos WHERE canal='shopee'`);
+  res.json({ instalado: !!cfg.coletor_visto_em, visto_em: cfg.coletor_visto_em || null, ultima: cfg.coletor_ultima || null, erro: cfg.coletor_erro || null, coletas_24h: n.n,
+    shopee: { visto_em: cfg.shopee_visto_em || null, erro: cfg.shopee_erro || null, pedidos: sh.n, ultimo_pedido: sh.ultimo } });
 }));
 // ---------------- Calculadora do Simples Nacional ----------------
 app.get('/api/simples', autenticar, wrap(async (req, res) => {
@@ -751,7 +767,7 @@ app.post('/api/financeiro/ativar-saldo', autenticar, wrap(async (req, res) => {
 }));
 app.get('/api/painel-vendas', autenticar, wrap(async (req, res) => res.json(await painelVendas({ forcar: !!req.query.forcar }))));
 app.get('/api/aviso-venda/previa.png', autenticar, wrap(async (req, res) => {
-  const p = await one(`SELECT * FROM sede.pedidos WHERE canal='ml' AND status='paid' ${req.query.pedido ? 'AND numero=$1' : ''} ORDER BY emitido_em DESC LIMIT 1`, req.query.pedido ? [String(req.query.pedido)] : []);
+  const p = await one(`SELECT * FROM sede.pedidos WHERE canal IN ('ml','shopee') AND status='paid' ${req.query.pedido ? 'AND numero=$1' : ''} ORDER BY emitido_em DESC LIMIT 1`, req.query.pedido ? [String(req.query.pedido)] : []);
   if (!p) return res.status(404).send('sem pedido');
   const png = imagemVenda(await dadosVenda(p, await getConfig()));
   res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store'); res.send(png);
