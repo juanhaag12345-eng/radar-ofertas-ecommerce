@@ -17,6 +17,8 @@ const dataHora = (d) => {
 const ENVIO = { fulfillment: 'Full', self_service: 'Flex', cross_docking: 'Coleta', xd_drop_off: 'Agência', drop_off: 'Agência' };
 const unidadeTxt = (titulo, q) => {
   const t = String(titulo || '').toLowerCase();
+  const k = unidadesKit(titulo);
+  if (k > 1) return `${q} ${q === 1 ? 'kit' : 'kits'} (${q * k} un)`;
   if (/\bcaixa|\bcx\b/.test(t)) return `${q} ${q === 1 ? 'caixa' : 'caixas'}`;
   if (/display/.test(t)) return `${q} ${q === 1 ? 'display' : 'displays'}`;
   if (/\bkit\b/.test(t)) return `${q} ${q === 1 ? 'kit' : 'kits'}`;
