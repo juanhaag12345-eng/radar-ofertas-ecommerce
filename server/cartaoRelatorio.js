@@ -105,6 +105,24 @@ export function svgRelatorio(d) {
   }
   y += hMes + 34;
 
+  // Outras contas (bloco próprio por conta)
+  for (const e of d.extras || []) {
+    const linhas = [...(e.ontem ? [['Ontem', e.ontem]] : []), [manha ? 'Hoje até agora' : `Hoje até as ${d.hora}h`, e.hoje], [`${d.mes_rotulo} até hoje`, e.mes]];
+    const h = 104 + linhas.length * 92;
+    partes.push(caixa(M, y, L, h, '#14243F'));
+    partes.push(`<rect x="${M + 30}" y="${y + 30}" width="8" height="34" rx="4" fill="${C.amarelo}"/>`);
+    partes.push(txt(M + 52, y + 58, e.nome.toUpperCase(), { tam: 28, peso: 800, cor: C.amarelo, esp: 1.5 }));
+    linhas.forEach(([rot, v], i) => {
+      const yy = y + 120 + i * 92;
+      partes.push(txt(M + 30, yy, rot, { tam: 24, peso: 600, cor: C.suave }));
+      if (!v.pedidos) { partes.push(txt(W - M - 30, yy + 18, 'nenhuma venda', { tam: 28, peso: 600, cor: C.suave, ancora: 'end' })); return; }
+      partes.push(txt(M + 30, yy + 38, `${brl(v.faturamento)}  ·  ${v.pedidos} ${v.pedidos === 1 ? 'pedido' : 'pedidos'}`, { tam: 30, peso: 800 }));
+      const cor = v.margem_pct == null ? C.suave : v.margem_pct >= 10 ? C.verde : v.margem_pct >= 0 ? C.amarelo : C.vermelho;
+      partes.push(txt(W - M - 30, yy + 38, `lucro ${brl(v.lucro_liquido)} · ${pct(v.margem_pct)}`, { tam: 28, peso: 800, cor, ancora: 'end' }));
+    });
+    y += h + 44;
+  }
+
   // Rodapé
   const nota = v.pedidos_sem_custo ? `Lucro e margem calculados só nos pedidos com custo do produto no estoque (${v.pedidos_com_lucro_calculado} de ${v.pedidos}).` : 'Lucro líquido = venda − tarifa ML − frete pago pelo vendedor − embalagem − custo do produto.';
   partes.push(txt(M, y, nota, { tam: 20, cor: C.suave }));

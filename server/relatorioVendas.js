@@ -77,6 +77,7 @@ function bloco(titulo, v, { top = true } = {}) {
 
 // Texto pronto para o WhatsApp. De manhã (antes das 12h) traz o dia anterior fechado + o começo de hoje.
 export async function textoRelatorioVendas({ contas = 'principal', agora = new Date() } = {}) {
+  const cfg0 = await getConfig();
   const hoje = hojeSP();
   const hora = Number(agora.toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', hour12: false })) % 24;
   const dataTxt = agora.toLocaleDateString('pt-BR', { timeZone: TZ, weekday: 'long', day: '2-digit', month: '2-digit' });
@@ -102,6 +103,20 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
     const restam = fim.getUTCDate() - Number(hoje.slice(8, 10)) + 1;
     dados.restam = restam;
     partes.push(`Faltam ${brl0(meta - vMes.faturamento)} → ${brl0((meta - vMes.faturamento) / restam)}/dia nos ${restam} dias que restam`);
+  }
+  // Contas com bloco próprio (ex.: Vendas no Radar)
+  dados.extras = [];
+  const nomes = cfg0.aviso_venda_nomes_contas || {};
+  for (const conta of cfg0.whatsapp_relatorio_contas_extras || []) {
+    const e = { conta, nome: nomes[conta] || conta };
+    e.hoje = await calcularVendas({ de: hoje, ate: hoje, contas: conta, ateAgora: true });
+    e.mes = await calcularVendas({ de: mes.de, ate: mes.ate, contas: conta });
+    if (hora < 12) { const o = resolverPeriodo('ontem'); e.ontem = await calcularVendas({ de: o.de, ate: o.ate, contas: conta }); }
+    dados.extras.push(e);
+    const lin = (v) => (v.pedidos ? `${v.pedidos} ${v.pedidos === 1 ? 'pedido' : 'pedidos'} · ${brl(v.faturamento)} · lucro ${brl(v.lucro_liquido)} · margem ${pct(v.margem_pct)}` : 'nenhuma venda');
+    partes.push('', `🏪 *${e.nome}*`);
+    if (e.ontem) partes.push(`Ontem: ${lin(e.ontem)}`);
+    partes.push(`Hoje: ${lin(e.hoje)}`, `${mes.rotulo}: ${lin(e.mes)}`);
   }
   partes.push('', '_Sede dos Agentes_ 🤖');
   return { texto: partes.join('\n'), hoje: vHoje, mes: vMes, dados };
