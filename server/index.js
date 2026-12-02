@@ -713,6 +713,13 @@ app.post('/api/coletor/shopee', autColetor, wrap(async (req, res) => {
   if (r.novos || r.atualizados) await baixarVendas().catch(() => {});
   res.json({ ok: true, ...r });
 }));
+// Importação manual (Diretoria logada) — mesmo formato da extensão
+app.post('/api/shopee/importar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  const r = await receberPedidosShopee(Array.isArray(req.body?.pedidos) ? req.body.pedidos : []);
+  await baixarVendas().catch(() => {});
+  res.json({ ok: true, ...r });
+}));
 app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);
