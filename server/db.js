@@ -362,5 +362,8 @@ export async function migrate() {
   // Chat da Central passa a usar o modelo mais capaz (uma vez; depois vale o que a Diretoria escolher em Configurações)
   await pool.query(`WITH f AS (INSERT INTO sede.config (chave, valor) VALUES ('upgrade_modelo_chat_v1', 'true') ON CONFLICT (chave) DO NOTHING RETURNING 1)
     UPDATE sede.config SET valor = '"claude-opus-5-5"'::jsonb, atualizado_em = now() WHERE chave = 'modelo_chat' AND EXISTS (SELECT 1 FROM f)`);
+  // Conta "Vendas no Radar" (vendedor 3873524821) ganha nome em todo o projeto (Painel de Vendas e Sede)
+  await pool.query(`UPDATE public.mercadolivre_credentials SET nickname='VENDAS NO RADAR' WHERE ml_user_id::text='3873524821' AND (nickname IS NULL OR nickname='')`).catch(() => {});
+  for (const t of ['sede.pedidos', 'sede.ml_anuncios']) await pool.query(`UPDATE ${t} SET conta='VENDAS NO RADAR' WHERE conta='VO20261125165833403'`).catch(() => {});
   console.log('[db] schema sede pronto');
 }

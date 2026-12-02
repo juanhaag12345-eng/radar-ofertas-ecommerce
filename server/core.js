@@ -92,7 +92,7 @@ export const CONFIG_PADRAO = {
   coletor_chave: '', coletor_visto_em: null, coletor_ultima: null, coletor_erro: null,           // relatório de liberações do Mercado Pago (saldo da conta)
   aviso_venda_ativo: true, aviso_venda_desde: null,           // aviso de cada venda paga no grupo do WhatsApp
   aviso_venda_contas_excluidas: ['Ofertas dia a dia'],
-  aviso_venda_nomes_contas: { VO20261125165833403: 'Varejo em Movimento', 'RADAR OFERTAS': 'Radar Ofertas', 'JD STORE': 'JD Store' },
+  aviso_venda_nomes_contas: { 'VENDAS NO RADAR': 'Vendas no Radar', VO20261125165833403: 'Vendas no Radar', 'RADAR OFERTAS': 'Radar Ofertas', 'JD STORE': 'JD Store' },
   whatsapp_relatorio_ativo: false,  // envio automático do relatório de vendas no grupo
   whatsapp_grupo_id: '',
   whatsapp_grupo_nome: '',
