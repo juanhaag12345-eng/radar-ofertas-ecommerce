@@ -75,6 +75,15 @@ export async function migrarEstoque() {
     await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, custo_unit, origem, descricao) VALUES ($1,'inicial',$2,5.42,'inicial',$3)
              ON CONFLICT DO NOTHING`, [r.id, p.qtd, `Estoque inicial: ${p.desc}`]);
   }
+  // Kinder Bueno: custo negociado à parte com o fornecedor = R$ 5,32/un (Juan, 02/12/2026)
+  const feito = await one(`SELECT 1 FROM sede.config WHERE chave='custo_bueno_532'`);
+  if (!feito) {
+    await q(`UPDATE sede.estoque_produtos SET custo_unit=5.32 WHERE nome ILIKE '%kinder bueno%'`);
+    await q(`UPDATE sede.estoque_movimentos m SET custo_unit=5.32 FROM sede.estoque_produtos p WHERE p.id=m.produto_id AND p.nome ILIKE '%kinder bueno%' AND m.tipo IN ('inicial','entrada_nf')`);
+    await q(`INSERT INTO sede.precos_negociados (id_erp, descricao, preco_unitario, origem, observacao, autor)
+      SELECT id_erp, nome, 5.32, 'chat', 'Negociação à parte com o fornecedor', 'Juan' FROM sede.muller_produtos WHERE nome ILIKE '%kinder bueno%'`);
+    await q(`INSERT INTO sede.config (chave, valor) VALUES ('custo_bueno_532', 'true') ON CONFLICT DO NOTHING`);
+  }
 }
 
 async function inicioControle() {

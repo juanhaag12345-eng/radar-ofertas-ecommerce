@@ -52,6 +52,9 @@ export async function custoMullerDoTitulo(titulo) {
   }
   if (!melhor || melhor.sim < 0.6) return null;
   const un = unidadesKit(titulo);
+  // preço negociado à parte vale mais que o do site
+  const neg = await one(`SELECT preco_unitario FROM sede.precos_negociados WHERE id_erp=$1 AND (validade IS NULL OR validade >= current_date) ORDER BY criado_em DESC LIMIT 1`, [melhor.id_erp]).catch(() => null);
+  if (neg) melhor.preco_unitario = neg.preco_unitario;
   return { id_erp: melhor.id_erp, nome: melhor.nome, unidades: un, custo_un: Number(melhor.preco_unitario), custo: r2(Number(melhor.preco_unitario) * un), confianca: Math.round(melhor.sim * 100) };
 }
 
