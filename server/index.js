@@ -756,6 +756,23 @@ app.get('/api/aviso-venda/previa.png', autenticar, wrap(async (req, res) => {
   const png = imagemVenda(await dadosVenda(p, await getConfig()));
   res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store'); res.send(png);
 }));
+app.get('/api/diag/venda', autenticar, wrap(async (req, res) => {
+  const { mlApi } = await import('./connectors/ml.js');
+  const p = await one(`SELECT * FROM sede.pedidos WHERE numero=$1 OR id=$1 LIMIT 1`, [String(req.query.numero)]);
+  const out = { pedido: p };
+  out.tabelas_public = (await many(`SELECT table_name, string_agg(column_name, ',') cols FROM information_schema.columns WHERE table_schema='public' GROUP BY 1`)).map((r) => `${r.table_name}: ${r.cols}`);
+  const ids = p?.raw?.pedidos || [];
+  out.sales = await many(`SELECT * FROM public.sales WHERE ml_order_id::text = ANY($1)`, [ids.map(String)]).catch((e) => e.message);
+  out.movs = await many(`SELECT * FROM sede.estoque_movimentos WHERE origem=$1`, [p?.id]).catch((e) => e.message);
+  if (p?.raw?.shipping_id) {
+    const conta = p.raw.seller_id ? String(p.raw.seller_id) : undefined;
+    for (const [k, u] of [['sla', `/shipments/${p.raw.shipping_id}/sla`], ['lead', `/shipments/${p.raw.shipping_id}/lead_time`], ['ship', `/shipments/${p.raw.shipping_id}`], ['costs', `/shipments/${p.raw.shipping_id}/costs`]]) {
+      out[k] = await mlApi(u, { conta, ...(k === 'ship' ? { headers: { 'x-format-new': 'true' } } : {}) }).catch((e) => e.message);
+    }
+    if (out.ship && typeof out.ship === 'object') out.ship = { status: out.ship.status, substatus: out.ship.substatus, logistic: out.ship.logistic, lead_time: out.ship.lead_time, shipping_option: out.ship.shipping_option };
+  }
+  res.json(out);
+}));
 app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
   res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
 }));
