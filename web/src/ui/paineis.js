@@ -478,8 +478,10 @@ export class Paineis {
           <label>Grupo<select name="grupo" ${diretor ? '' : 'disabled'}><option value="">${c.grupo_id ? esc(c.grupo_nome || c.grupo_id) : 'Carregando grupos…'}</option></select></label>
           <label>Horários (separados por vírgula)<input name="horarios" value="${esc(c.horarios.join(', '))}" ${diretor ? '' : 'disabled'}/></label>
           <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Enviar automaticamente todos os dias</label>
+          <label class="check"><input type="checkbox" name="aviso_venda" ${c.aviso_venda ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Avisar cada <b>nova venda</b> no grupo (imagem por pedido pago)</label>
           ${diretor ? '<button class="btn laranja">Salvar</button>' : ''}
           <button type="button" class="btn" data-wpp="previa">Ver prévia</button>
+          <button type="button" class="btn" data-wpp="previa-venda">Prévia do aviso de venda</button>
           <button type="button" class="btn" data-wpp="enviar">Enviar agora no grupo</button>
           ${diretor ? '<button type="button" class="btn" data-wpp="sair">Desconectar número</button>' : ''}
         </form>
@@ -518,7 +520,7 @@ export class Paineis {
       f.onsubmit = async (e) => {
         e.preventDefault();
         const sel = f.querySelector('select[name=grupo]');
-        const corpoReq = { horarios: f.horarios.value, ativo: f.ativo.checked };
+        const corpoReq = { horarios: f.horarios.value, ativo: f.ativo.checked, aviso_venda: f.aviso_venda.checked };
         if (sel.value) Object.assign(corpoReq, { grupo_id: sel.value, grupo_nome: sel.selectedOptions[0].textContent.replace(/ \(\d+\)$/, '') });
         try {
           const r = await api('/whatsapp/config', { method: 'PUT', body: corpoReq });
@@ -534,6 +536,7 @@ export class Paineis {
           if (acao === 'conectar') { b.textContent = 'Gerando QR…'; await api('/whatsapp/conectar', { method: 'POST' }); }
           if (acao === 'sair') { if (!confirm('Desconectar o número da Sede? O relatório automático para até conectar de novo.')) { b.disabled = false; return; } await api('/whatsapp/desconectar', { method: 'POST' }); }
           if (acao === 'previa') { const pre = box.querySelector('.wpp-previa'); pre.innerHTML = `<img src="/api/relatorio-vendas/imagem.png?t=${Date.now()}" alt="Prévia do relatório"/>`; pre.hidden = false; b.disabled = false; return; }
+          if (acao === 'previa-venda') { const pre = box.querySelector('.wpp-previa'); pre.innerHTML = `<img src="/api/aviso-venda/previa.png?t=${Date.now()}" alt="Prévia do aviso de venda"/>`; pre.hidden = false; b.disabled = false; return; }
           if (acao === 'enviar') { b.textContent = 'Enviando…'; await api('/whatsapp/enviar-agora', { method: 'POST' }); this.app.toast('Relatório enviado no grupo.'); }
         } catch (err) { this.app.toast(err.message, 'erro'); b.textContent = txt; b.disabled = false; return; }
         this.renderWhatsApp();

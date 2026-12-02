@@ -16,6 +16,8 @@ import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, im
 import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
+import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
+import { imagemVenda } from './cartaoVenda.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
@@ -616,7 +618,7 @@ async function painelWhatsApp() {
   const cfg = await getConfig();
   return {
     ...statusWhatsApp(),
-    config: { ativo: !!cfg.whatsapp_relatorio_ativo, grupo_id: cfg.whatsapp_grupo_id, grupo_nome: cfg.whatsapp_grupo_nome, horarios: normalizarHorarios(cfg.whatsapp_relatorio_horarios), contas: cfg.whatsapp_relatorio_contas },
+    config: { aviso_venda: !!cfg.aviso_venda_ativo, ativo: !!cfg.whatsapp_relatorio_ativo, grupo_id: cfg.whatsapp_grupo_id, grupo_nome: cfg.whatsapp_grupo_nome, horarios: normalizarHorarios(cfg.whatsapp_relatorio_horarios), contas: cfg.whatsapp_relatorio_contas },
     envios: await many(`SELECT id, tipo, slot, destino_nome, ok, erro, criado_em FROM sede.whatsapp_envios ORDER BY id DESC LIMIT 8`),
   };
 }
@@ -638,6 +640,7 @@ app.put('/api/whatsapp/config', autenticar, wrap(async (req, res) => {
   if (!soDiretor(req, res)) return;
   const b = req.body || {}; const patch = {};
   if ('ativo' in b) patch.whatsapp_relatorio_ativo = !!b.ativo;
+  if ('aviso_venda' in b) patch.aviso_venda_ativo = !!b.aviso_venda;
   if ('grupo_id' in b) { patch.whatsapp_grupo_id = String(b.grupo_id || ''); patch.whatsapp_grupo_nome = String(b.grupo_nome || ''); }
   if ('horarios' in b) {
     const h = normalizarHorarios(b.horarios);
@@ -747,6 +750,15 @@ app.post('/api/financeiro/ativar-saldo', autenticar, wrap(async (req, res) => {
   res.json(await MPago.resumoFinanceiro());
 }));
 app.get('/api/painel-vendas', autenticar, wrap(async (req, res) => res.json(await painelVendas({ forcar: !!req.query.forcar }))));
+app.get('/api/aviso-venda/previa.png', autenticar, wrap(async (req, res) => {
+  const p = await one(`SELECT * FROM sede.pedidos WHERE canal='ml' AND status='paid' ${req.query.pedido ? 'AND numero=$1' : ''} ORDER BY emitido_em DESC LIMIT 1`, req.query.pedido ? [String(req.query.pedido)] : []);
+  if (!p) return res.status(404).send('sem pedido');
+  const png = imagemVenda(await dadosVenda(p, await getConfig()));
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store'); res.send(png);
+}));
+app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
+  res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
+}));
 app.get('/api/relatorio-vendas/imagem.png', autenticar, wrap(async (req, res) => {
   const { png } = await imagemRelatorioAtual(req.query.contas);
   res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store');
@@ -865,6 +877,7 @@ async function iniciarRotinas() {
   agendar('pedidos-radar', async () => { if ((await getConexao('radar')).dados) { await sincronizarPedidosRadar(); await baixarVendas(); } }, cfg.intervalo_pedidos_min, 6000);
   agendar('email', sincronizarEmails, 5, 15000);
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
+  agendar('aviso-venda', verificarNovasVendas, 1, 60000);
   agendar('radar-oportunidades', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h < 6) return;

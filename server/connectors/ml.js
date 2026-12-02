@@ -232,7 +232,8 @@ async function sincronizarPedidosConta(conta) {
          logistica=$11, prazo_despacho=$12, raw=$14, atualizado_em=now()`,
       [id, conta.apelido, String(o.pack_id || o.id), status, st ? `${st}${sub ? ':' + sub : ''}` : null, aguardando,
         total, JSON.stringify(itens), o.buyer?.nickname || null, destino, logistica, prazo, o.date_created,
-        { pedidos: ords.map((x) => x.id), shipping_id: o.shipping?.id }]
+        { pedidos: ords.map((x) => x.id), shipping_id: o.shipping?.id, seller_id: conta.sellerId,
+          pago_em: ords.map((x) => (x.payments || []).map((pg) => pg.date_approved).filter(Boolean).sort()[0] || x.date_closed).filter(Boolean).sort()[0] || null }]
     );
     const resumo = `#${o.pack_id || o.id} ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 110)}`;
     const fase = faseEnvio({ st, sub, logistica, pago, cancelado: status === 'cancelled' });

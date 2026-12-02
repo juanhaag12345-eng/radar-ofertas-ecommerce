@@ -155,6 +155,13 @@ CREATE TABLE IF NOT EXISTS sede.concorrencia_coletas (
   criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS concorrencia_catalogo_idx ON sede.concorrencia_coletas (catalogo, criado_em DESC);
+CREATE TABLE IF NOT EXISTS sede.avisos_venda (
+  pedido_id text PRIMARY KEY,          -- id do pedido na Sede (um aviso por pedido, nunca repete)
+  numero text, status text NOT NULL,   -- enviando | enviado | falhou | erro
+  tentativas integer NOT NULL DEFAULT 0, erro text, dados jsonb,
+  proxima_tentativa timestamptz, criado_em timestamptz NOT NULL DEFAULT now(), enviado_em timestamptz
+);
+
 CREATE TABLE IF NOT EXISTS sede.oportunidades (
   id serial PRIMARY KEY,
   chave text UNIQUE NOT NULL,          -- id_erp|unidades do anúncio
