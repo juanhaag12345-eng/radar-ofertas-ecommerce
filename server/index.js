@@ -764,6 +764,12 @@ app.get('/api/diag/venda', autenticar, wrap(async (req, res) => {
   const ids = p?.raw?.pedidos || [];
   out.sales = await many(`SELECT * FROM public.sales WHERE ml_order_id::text = ANY($1)`, [ids.map(String)]).catch((e) => e.message);
   out.movs = await many(`SELECT * FROM sede.estoque_movimentos WHERE origem=$1`, [p?.id]).catch((e) => e.message);
+  out.pending = await many(`SELECT id, status, matched_product_id, product_cost_manual, title_snapshot, ml_order_id FROM public.pending_sales WHERE ml_order_id::text = ANY($1)`, [ids.map(String)]).catch((e) => e.message);
+  out.products_cols = (await many(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='products'`)).map((r) => r.column_name).join(',');
+  out.products = await many(`SELECT * FROM public.products LIMIT 40`).catch((e) => e.message);
+  const t1 = String(p?.itens?.[0]?.titulo || '');
+  out.muller = await many(`SELECT id_erp, nome, preco_caixa, preco_unitario, unidades_caixa, com_preco FROM sede.muller_produtos WHERE nome ILIKE $1 OR nome ILIKE $2 LIMIT 15`, [`%${t1.split(' ').find((w) => w.length > 4 && !/unid/i.test(w)) || t1}%`, '%YPE%MULTIUSO%']).catch((e) => e.message);
+  out.anuncio = await one(`SELECT * FROM sede.ml_anuncios WHERE id=$1`, [p?.itens?.[0]?.item_id]).catch((e) => e.message);
   if (p?.raw?.shipping_id) {
     const conta = p.raw.seller_id ? String(p.raw.seller_id) : undefined;
     for (const [k, u] of [['sla', `/shipments/${p.raw.shipping_id}/sla`], ['lead', `/shipments/${p.raw.shipping_id}/lead_time`], ['ship', `/shipments/${p.raw.shipping_id}`], ['costs', `/shipments/${p.raw.shipping_id}/costs`]]) {
