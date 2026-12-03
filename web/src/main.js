@@ -527,7 +527,7 @@ function htmlDica(h) {
   if (h.tipo === 'agente') {
     const a = app.estado.agentes.find((x) => x.chave === h.chave);
     const pend = app.estado.propostas.filter((p) => p.agente === h.chave && p.status === 'pendente').length;
-    return `<header><span class="avatar" style="--c:${a.cor}">${a.nome[0]}</span><b>${esc(a.nome)}</b><small>${esc(a.cargo)}</small></header><p>${esc(a.atividade || a.resumo)}</p>
+    return `<header><span class="avatar" style="--c:${a.cor}">${a.nome[0]}</span><b>${esc(a.nome)}</b><small>${a.apelido ? `🪪 ${esc(a.apelido)} · ` : ''}${esc(a.cargo)}</small></header><p>${esc(a.atividade || a.resumo)}</p>
       <small>${pend} proposta(s) pendente(s) · clique para conversar, ensinar ou mandar trabalhar</small>`;
   }
   if (h.tipo === 'estante') {

@@ -136,7 +136,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
   ]);
   const estoque = await resumoEstoque().catch(() => []);
   const agentes = Object.entries(AGENTES).map(([chave, a]) => ({
-    chave, nome: a.nome, cargo: a.cargo, cor: a.cor, sala: a.sala, icone: a.icone, resumo: a.resumo, responsabilidades: a.responsabilidades,
+    chave, nome: a.nome, apelido: a.apelido, cargo: a.cargo, cor: a.cor, sala: a.sala, icone: a.icone, resumo: a.resumo, responsabilidades: a.responsabilidades,
     ...(estados.find((e) => e.agente === chave) || { status: 'ocioso' }),
   }));
   res.json({
