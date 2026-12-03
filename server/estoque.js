@@ -183,6 +183,11 @@ export async function entradaPorNf(nfId) {
       const unitNf = Number(it.valor_total) / Number(it.quantidade || 1);
       if (Math.abs(unitNf / Number(muller.preco_caixa) - 1) < 0.25) porEmbalagem = muller.unidades_caixa;
     }
+    if (porEmbalagem === 1 && /^(UN|UND|UNID|PC)?$/.test(un)) { // "com 16 unidades" no nome e preço de caixa
+      const n = Number((String(it.descricao).match(/(?:com|c\/)\s*(\d{1,3})\s*(?:unidades|un\b|unid)/i) || [])[1]);
+      const unitNf = Number(it.valor_total) / Number(it.quantidade || 1);
+      if (n > 1 && unitNf > 40 && unitNf / n <= 40) porEmbalagem = n;
+    }
     const unidades = Math.round(Number(it.quantidade) * porEmbalagem);
     if (!unidades) continue;
     if (!prod) {
@@ -279,4 +284,19 @@ export async function corrigirCustoPorCaixa() {
     await evento('estoque_ajuste', `Correção: ${p.nome} entrou como caixa na NF — agora conta ${n} un por caixa (custo ${(Number(p.custo_unit) / n).toFixed(2)}/un)`, { agente: 'deposito' });
   }
   await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_un_caixa_v1', 'true') ON CONFLICT (chave) DO NOTHING`);
+}
+
+// v2: o nome diz "com N unidades" e o custo lançado é claramente o da caixa (ex.: Kinder Joy c/16 a R$ 123,66)
+export async function corrigirCustoPorCaixaNome() {
+  if (await one(`SELECT 1 FROM sede.config WHERE chave='fix_un_caixa_v2'`)) return;
+  const prods = await many(`SELECT * FROM sede.estoque_produtos WHERE unidades_por_caixa IS NULL AND custo_unit > 40`);
+  for (const p of prods) {
+    const n = Number((String(p.nome).match(/(?:com|c\/)\s*(\d{1,3})\s*(?:unidades|un\b|unid)/i) || [])[1]);
+    if (!(n > 1) || Number(p.custo_unit) / n > 40) continue;
+    await q(`UPDATE sede.estoque_movimentos SET quantidade = quantidade * $2, custo_unit = custo_unit / $2,
+        descricao = descricao || $3 WHERE produto_id=$1 AND tipo IN ('entrada_nf','inicial')`, [p.id, n, ` [corrigido: ${n} un por caixa]`]);
+    await q('UPDATE sede.estoque_produtos SET custo_unit = custo_unit / $2, unidades_por_caixa = $2 WHERE id=$1', [p.id, n]);
+    await evento('estoque_ajuste', `Correção: ${p.nome} entrou como caixa na NF — agora conta ${n} un por caixa (custo ${(Number(p.custo_unit) / n).toFixed(2)}/un)`, { agente: 'deposito' });
+  }
+  await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_un_caixa_v2', 'true') ON CONFLICT (chave) DO NOTHING`);
 }
