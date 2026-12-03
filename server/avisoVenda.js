@@ -109,7 +109,11 @@ export async function dadosVenda(p, cfg) {
     margem = r2(valor - custo - tarifa - frete - EMBALAGEM_UN * qtd);
     pct = Math.round((margem / valor) * 1000) / 10;
     // custo estimado pelo catálogo que dá margem absurda = combinação errada de unidades: melhor não mostrar
-    if (/müller/.test(cp.fonte || '') && (pct > 60 || pct < -60)) { margem = null; pct = null; }
+    // margem absurda = custo com unidade errada (caixa contada como unidade): não mostra número enganoso
+    if (pct > 70 || pct < -60) {
+      console.warn('[aviso-venda] margem fora do normal', p.numero, pct, cp.fonte);
+      margem = null; pct = null;
+    }
   }
   const full = p.logistica === 'fulfillment';
   if (p.canal === 'ml' && !full && !p.prazo_despacho && p.raw?.shipping_id) {

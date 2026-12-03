@@ -25,7 +25,7 @@ import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } f
 import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
 import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
-import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa } from './estoque.js';
+import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa, corrigirCustoPorCaixa } from './estoque.js';
 import { simularVendaML, compararFracoes } from './calc/simulacao.js';
 import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
@@ -988,6 +988,7 @@ const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
   .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
+  .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(async () => { const { marcarGarimposInterrompidos } = await import('./agents/garimpo.js'); await marcarGarimposInterrompidos().catch(() => {}); })
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));

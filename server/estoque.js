@@ -169,7 +169,7 @@ export async function entradaPorNf(nfId) {
   const linhas = [];
   for (const it of nf.itens || []) {
     // quantas unidades vieram: CX/DP → usa o catálogo Müller (mesmo EAN/DUN ou nome) para saber unidades por caixa
-    const muller = await one(`SELECT id_erp, nome, unidades_caixa, imagem, ean_unidade, dun FROM sede.muller_produtos
+    const muller = await one(`SELECT id_erp, nome, unidades_caixa, preco_caixa, preco_unitario, imagem, ean_unidade, dun FROM sede.muller_produtos
       WHERE (ean_unidade = $1 OR dun = $1 OR id_erp = $2) LIMIT 1`, [it.ean || '-', String(it.codigo || '-')]).catch(() => null);
     const un = String(it.unidade || '').toUpperCase();
     let prod = produtos.find((p) => (it.ean && p.ean === it.ean) || (muller && p.id_erp_muller === muller.id_erp)) || produtoDoTitulo(it.descricao, produtos);
@@ -178,6 +178,11 @@ export async function entradaPorNf(nfId) {
     if (noCodigo && noCodigo > 1) porEmbalagem = noCodigo;
     else if (/^(DP|DISP)/.test(un)) porEmbalagem = prod?.unidades_por_display || unidadesDoTitulo(it.descricao, {}, null) || 1;
     else if (/^(CX|CXA|FD|FDO|PCT|PC)/.test(un)) porEmbalagem = prod?.unidades_por_caixa || muller?.unidades_caixa || unidadesDoTitulo(it.descricao, {}, null) || 1;
+    // NF em "UN" mas o preço é de uma caixa inteira (ex.: Kinder Joy c/16, Ypê c/3): conta as unidades de dentro
+    if (porEmbalagem === 1 && muller?.unidades_caixa > 1 && Number(muller.preco_caixa) > 0) {
+      const unitNf = Number(it.valor_total) / Number(it.quantidade || 1);
+      if (Math.abs(unitNf / Number(muller.preco_caixa) - 1) < 0.25) porEmbalagem = muller.unidades_caixa;
+    }
     const unidades = Math.round(Number(it.quantidade) * porEmbalagem);
     if (!unidades) continue;
     if (!prod) {
@@ -257,4 +262,21 @@ export async function corrigirEntradasNfCaixa() {
     await evento('estoque_ajuste', `Correção da NF: ${m.descricao.split(':')[0]} — ${prod.nome} passa de ${m.quantidade} para ${certo} un (custo ${custoCerto?.toFixed(2)}/un)`, { agente: 'deposito' });
   }
   await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_nf_cx_unidades_v1', 'true') ON CONFLICT (chave) DO NOTHING`);
+}
+
+// Correção: produtos que entraram pela NF em "UN" quando cada unidade da NF era uma caixa (custo = preço da caixa Müller)
+export async function corrigirCustoPorCaixa() {
+  const feito = await one(`SELECT 1 FROM sede.config WHERE chave='fix_un_caixa_v1'`);
+  if (feito) return;
+  const prods = await many(`SELECT p.*, m.unidades_caixa, m.preco_caixa, m.preco_unitario FROM sede.estoque_produtos p
+    JOIN sede.muller_produtos m ON m.id_erp = p.id_erp_muller WHERE m.unidades_caixa > 1 AND m.preco_caixa > 0`);
+  for (const p of prods) {
+    const n = Number(p.unidades_caixa);
+    if (Math.abs(Number(p.custo_unit) / Number(p.preco_caixa) - 1) > 0.25) continue; // custo já é por unidade
+    await q(`UPDATE sede.estoque_movimentos SET quantidade = quantidade * $2, custo_unit = custo_unit / $2,
+        descricao = descricao || $3 WHERE produto_id=$1 AND tipo IN ('entrada_nf','inicial')`, [p.id, n, ` [corrigido: ${n} un por caixa]`]);
+    await q('UPDATE sede.estoque_produtos SET custo_unit = custo_unit / $2, unidades_por_caixa = coalesce(unidades_por_caixa, $2) WHERE id=$1', [p.id, n]);
+    await evento('estoque_ajuste', `Correção: ${p.nome} entrou como caixa na NF — agora conta ${n} un por caixa (custo ${(Number(p.custo_unit) / n).toFixed(2)}/un)`, { agente: 'deposito' });
+  }
+  await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_un_caixa_v1', 'true') ON CONFLICT (chave) DO NOTHING`);
 }
