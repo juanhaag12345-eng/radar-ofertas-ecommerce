@@ -110,8 +110,24 @@ export function criarPessoa(o) {
   }
   // crachá
   const cordao = malha(new THREE.TorusGeometry(0.075, 0.004, 4, 24, Math.PI), mat(o.corCracha || '#f97316', { r: 0.6 }), 0, 0.43, -0.07, { sombra: false }); cordao.rotation.set(Math.PI * 0.62, 0, Math.PI); tronco.add(cordao);
+  if (o.nomeCracha) {
+    // crachá com o nome pessoal escrito (maior, para dar para ler de perto)
+    tronco.add(malha(rbox(0.1, 0.12, 0.006, 0.008), branco, 0, 0.29, -0.124, { sombra: false }));
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 300;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 300);
+    g.fillStyle = o.corCracha || '#f97316'; g.fillRect(0, 0, 256, 70);
+    g.fillStyle = '#ffffff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SEDE', 128, 37);
+    g.fillStyle = '#111827'; let tam = 92; g.font = `900 ${tam}px sans-serif`;
+    while (g.measureText(o.nomeCracha).width > 230 && tam > 40) { tam -= 4; g.font = `900 ${tam}px sans-serif`; }
+    g.fillText(o.nomeCracha, 128, 185);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const etiqueta = malha(new THREE.PlaneGeometry(0.092, 0.108), new THREE.MeshBasicMaterial({ map: tex }), 0, 0.29, -0.1275, { sombra: false });
+    etiqueta.rotation.y = Math.PI; etiqueta.userData.manter = true; tronco.add(etiqueta);
+  } else {
   const cracha = malha(rbox(0.055, 0.075, 0.006, 0.006), branco, 0, 0.31, -0.122, { sombra: false }); tronco.add(cracha);
   tronco.add(malha(new THREE.PlaneGeometry(0.045, 0.012), mat(o.corCracha || '#f97316', { r: 0.6 }), 0, 0.335, -0.126, { sombra: false }));
+  }
 
   // pescoço e cabeça
   const pescoco = malha(new THREE.CylinderGeometry(0.048, 0.054, 0.1, 16), pele, 0, 0.54, 0); tronco.add(pescoco);

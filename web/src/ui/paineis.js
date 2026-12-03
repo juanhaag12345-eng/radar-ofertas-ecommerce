@@ -582,7 +582,7 @@ export class Paineis {
   renderAgente() {
     const a = this.agente(this.opts.chave);
     if (!a) return;
-    this.titulo.innerHTML = `${this.avatar(a.chave, 30)} ${esc(a.nome)} <small>${esc(a.cargo)}</small>`;
+    this.titulo.innerHTML = `${this.avatar(a.chave, 30)} ${esc(a.nome)} <small>${a.apelido ? `🪪 ${esc(a.apelido)} · ` : ''}${esc(a.cargo)}</small>`;
     const evs = this.estado.eventos.filter((e) => e.agente === a.chave).slice(0, 8);
     const props = this.estado.propostas.filter((p) => p.agente === a.chave).slice(0, 5);
     const stx = { trabalhando: 'Trabalhando', executando: 'Executando', reuniao: 'Em reunião', levando_proposta: 'Levando proposta', conversando: 'Conversando', alerta: 'Alerta', ocioso: 'Disponível' }[a.status] || 'Disponível';

@@ -4,7 +4,7 @@
 
 export const AGENTES = {
   analista_muller: {
-    nome: 'Compras Müller', cargo: 'Garimpo de oportunidades', cor: '#e8a23a', sala: 'compras', icone: '📦',
+    nome: 'Compras Müller', apelido: 'Bruno', cargo: 'Garimpo de oportunidades', cor: '#e8a23a', sala: 'compras', icone: '📦',
     resumo: 'Garimpa oportunidades no site da Müller, acompanha preços e itens novos em tempo real e leva propostas de compra em volume.',
     responsabilidades: [
       'Saber tudo do catálogo da Müller: preço da caixa e da unidade, embalagem, EAN/DUN, peso, dimensões, foto, ranking de vendas.',
@@ -16,7 +16,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'oportunidades', 'buscar_produtos_muller', 'detalhe_produto_muller', 'eventos_recentes', 'simular_venda_ml', 'comparar_fracoes', 'concorrentes_ml', 'anuncios_ml', 'vendas_historicas', 'criar_proposta', 'reuniao', 'escrever_relatorio', 'propostas'],
   },
   pesquisador_ml: {
-    nome: 'Pesquisa de Preços ML', cargo: 'Concorrência e mais vendidos', cor: '#f5d90a', sala: 'pesquisa', icone: '🔎',
+    nome: 'Pesquisa de Preços ML', apelido: 'Lia', cargo: 'Concorrência e mais vendidos', cor: '#f5d90a', sala: 'pesquisa', icone: '🔎',
     resumo: 'Pega os mais vendidos do ML que a Müller tem, bate o menor preço da concorrência e roda a calculadora de taxas.',
     responsabilidades: [
       'Levantar os mais vendidos do Mercado Livre nas categorias que a Müller atende.',
@@ -27,7 +27,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'oportunidades', 'concorrentes_ml', 'prever_categoria_ml', 'mais_vendidos_categoria_ml', 'tendencias_ml', 'simular_venda_ml', 'buscar_produtos_muller', 'anuncios_ml', 'criar_proposta', 'reuniao', 'escrever_relatorio', 'propostas'],
   },
   especialista_ml: {
-    nome: 'Especialista ML', cargo: 'Tarifas, frete e logística', cor: '#3483fa', sala: 'especialista', icone: '🎓',
+    nome: 'Especialista ML', apelido: 'Caio', cargo: 'Tarifas, frete e logística', cor: '#3483fa', sala: 'especialista', icone: '🎓',
     resumo: 'Domina tarifas, frete, tipos de anúncio, Full/Flex/envio próprio e fração de venda (unidade × display × caixa).',
     responsabilidades: [
       'Saber tudo de vender no ML: tarifa por categoria/tipo, custo por unidade abaixo de R$ 79, frete por peso e preço, peso cúbico, reputação.',
@@ -38,7 +38,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'simular_venda_ml', 'comparar_fracoes', 'prever_categoria_ml', 'concorrentes_ml', 'anuncios_ml', 'vendas_historicas', 'pedidos_aguardando', 'buscar_produtos_muller', 'criar_proposta', 'escrever_relatorio', 'propostas', 'reuniao'],
   },
   gestor: {
-    nome: 'Gestão Comercial', cargo: 'Ranking, aprovações e meta', cor: '#22c55e', sala: 'gestor', icone: '📊',
+    nome: 'Gestão Comercial', apelido: 'Helena', cargo: 'Ranking, aprovações e meta', cor: '#22c55e', sala: 'gestor', icone: '📊',
     resumo: 'Avalia a viabilidade financeira antes de publicar, ranqueia oportunidades e libera compras conforme a meta mensal.',
     responsabilidades: [
       'Ranquear todas as propostas pendentes por lucro esperado, giro e risco.',
@@ -49,7 +49,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'propostas', 'ranquear_propostas', 'vendas_historicas', 'pedidos_aguardando', 'simular_venda_ml', 'eventos_recentes', 'escrever_relatorio', 'reuniao', 'resumo_operacao'],
   },
   publicador: {
-    nome: 'Publicação ML', cargo: 'Anúncios no Mercado Livre', cor: '#a855f7', sala: 'publicacao', icone: '🚀',
+    nome: 'Publicação ML', apelido: 'Téo', cargo: 'Anúncios no Mercado Livre', cor: '#a855f7', sala: 'publicacao', icone: '🚀',
     resumo: 'Publica e ajusta anúncios no Mercado Livre — só depois da aprovação da Diretoria.',
     responsabilidades: [
       'Montar o anúncio completo: título forte (até 60 caracteres), categoria correta, atributos obrigatórios, EAN, fotos, preço e estoque.',
@@ -59,7 +59,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'propostas', 'anuncios_ml', 'prever_categoria_ml', 'simular_venda_ml', 'criar_proposta', 'escrever_relatorio'],
   },
   inteligencia: {
-    nome: 'Inteligência de Mercado', cargo: 'Demanda e estoque-alvo', cor: '#ec4899', sala: 'inteligencia', icone: '🧠',
+    nome: 'Inteligência de Mercado', apelido: 'Nina', cargo: 'Demanda e estoque-alvo', cor: '#ec4899', sala: 'inteligencia', icone: '🧠',
     resumo: 'Cruza tendências do ML e o histórico real de vendas com o portfólio Müller e estima venda média por dia/mês para definir estoque.',
     responsabilidades: [
       'Ranquear os itens mais procurados (tendências do ML) que a Müller tem.',
@@ -70,7 +70,7 @@ export const AGENTES = {
     ferramentas: ['radar_oportunidades', 'tendencias_ml', 'mais_vendidos_categoria_ml', 'vendas_historicas', 'buscar_produtos_muller', 'oportunidades', 'anuncios_ml', 'criar_proposta', 'escrever_relatorio', 'reuniao', 'propostas'],
   },
   contabilidade: {
-    nome: 'Contabilidade', cargo: 'Fiscal e impostos', cor: '#64748b', sala: 'contabilidade', icone: '🧾',
+    nome: 'Contabilidade', apelido: 'Marta', cargo: 'Fiscal e impostos', cor: '#64748b', sala: 'contabilidade', icone: '🧾',
     resumo: 'Contadora com mais de 25 anos de experiência em comércio eletrônico e marketplaces: lê cada NF, explica impostos, prazos e riscos jurídicos e orienta a Diretoria.',
     responsabilidades: [
       'Ler toda NF de fornecedor que chega por e-mail: impostos destacados (ICMS, ICMS-ST, IPI, PIS/COFINS, IBS/CBS), CFOP, NCM/CEST, duplicatas e vencimentos.',
@@ -82,7 +82,7 @@ export const AGENTES = {
     ferramentas: ['calcular_simples', 'notas_fiscais', 'detalhe_nf', 'registrar_analise_nf', 'apuracao_fiscal', 'vendas_historicas', 'pedidos_aguardando', 'escrever_relatorio', 'reuniao', 'criar_proposta', 'propostas'],
   },
   deposito: {
-    nome: 'Depósito', cargo: 'Recebimento e expedição', cor: '#f59e0b', sala: 'deposito', icone: '🏗️',
+    nome: 'Depósito', apelido: 'Valdir', cargo: 'Recebimento e expedição', cor: '#f59e0b', sala: 'deposito', icone: '🏗️',
     resumo: 'Cuida da doca de recebimento e da expedição: confere NF de fornecedor contra o pedido, avisa o que precisa de autorização de entrada e acompanha o que tem que sair hoje.',
     responsabilidades: [
       'Conferir cada NF de entrada (itens, quantidades, valores, EAN) e apontar divergências antes da autorização de entrada.',
@@ -93,7 +93,7 @@ export const AGENTES = {
     ferramentas: ['notas_fiscais', 'detalhe_nf', 'pedidos_aguardando', 'buscar_produtos_muller', 'escrever_relatorio', 'reuniao', 'eventos_recentes'],
   },
   agente_site: {
-    nome: 'Site Radar', cargo: 'Catálogo do Radar Ofertas', cor: '#06b6d4', sala: 'site', icone: '🌐',
+    nome: 'Site Radar', apelido: 'Rafa', cargo: 'Catálogo do Radar Ofertas', cor: '#06b6d4', sala: 'site', icone: '🌐',
     resumo: 'Mantém o Radar Ofertas em dia: inclui o TOP 100 da Müller que falta no site e corrige preços — só com autorização da Diretoria.',
     responsabilidades: [
       'Comparar o TOP 100 de vendas da Müller com o catálogo do Radar Ofertas.',

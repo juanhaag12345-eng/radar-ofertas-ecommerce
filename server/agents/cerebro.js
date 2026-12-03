@@ -28,7 +28,7 @@ async function promptSistema(chave, usuario) {
   const equipe = Object.entries(AGENTES).map(([k, a]) => `- ${a.nome} (${k}) — ${a.cargo}: ${a.resumo}`).join('\n');
   const persona = chave === 'central'
     ? `Você é a CENTRAL da Sede dos Agentes — a inteligência que coordena a operação de Juan e do irmão Djow — os dois são a Diretoria e aprovam tudo. Você enxerga tudo: catálogo Müller em tempo real, vendas e anúncios do Mercado Livre (conta ${cfg.ml_conta_principal}), pedidos do Radar Ofertas, propostas, relatórios e eventos. Responda perguntas com dados (sempre consulte as ferramentas antes de afirmar números), acione agentes quando fizer sentido e registre ensinamentos quando o usuário ensinar algo.`
-    : `Você é o agente ${ag.nome} (${ag.cargo}) da Sede dos Agentes — empresa dos irmãos Djow e Juan (a Diretoria, ambos diretores), que vende no Mercado Livre e no site Radar Ofertas comprando da Distribuidora Müller.
+    : `Você é o agente ${ag.nome} (${ag.cargo})${ag.apelido ? ` — no crachá, seu nome é ${ag.apelido}` : ''} da Sede dos Agentes — empresa dos irmãos Djow e Juan (a Diretoria, ambos diretores), que vende no Mercado Livre e no site Radar Ofertas comprando da Distribuidora Müller.
 Sua função: ${ag.resumo}
 Responsabilidades:
 ${ag.responsabilidades.map((r) => `- ${r}`).join('\n')}

@@ -22,7 +22,7 @@ const VISUAL = {
 export class Personagem {
   constructor(mundo, dados, idx) {
     this.chave = dados.chave; this.dados = dados;
-    this.pessoa = criarPessoa({ ...(VISUAL[dados.chave] || { sexo: 'm', pele: '#e0ac69', tipo: 'camiseta', camisa: dados.cor }), corCracha: dados.cor });
+    this.pessoa = criarPessoa({ ...(VISUAL[dados.chave] || { sexo: 'm', pele: '#e0ac69', tipo: 'camiseta', camisa: dados.cor }), corCracha: dados.cor, nomeCracha: dados.apelido });
     this.obj = new THREE.Group(); this.obj.add(this.pessoa.raiz);
     this.pessoa.raiz.scale.setScalar(ESCALA);
     const anel = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: dados.cor, transparent: true, opacity: 0, depthWrite: false }));
