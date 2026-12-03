@@ -116,7 +116,7 @@ export async function listarContas() {
 // Pendente de envio = o que o ML mostra como "para despachar": envio em
 // preparação/pronto para enviar e ainda NÃO entregue à transportadora/agência.
 const ENVIO_PENDENTE = new Set(['pending', 'handling', 'ready_to_ship']); // pending:buffered = etiqueta liberada só amanhã (o ML mostra como 'para amanhã')
-const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list_for_shipment', 'cost_exceeded', 'under_review']);
+const JA_ENTREGUE_AO_ML = new Set(['dropped_off', 'picked_up', 'in_hub', 'in_warehouse', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'authorized_by_carrier', 'in_packing_list', 'in_packing_list_for_shipment', 'cost_exceeded', 'under_review']);
 
 // Ciclo de vida da venda (igual ao painel do ML): pendente → despachada (entregue ao ML) → em trânsito → finalizada
 export function faseEnvio({ st, sub, logistica, pago, cancelado }) {
@@ -205,6 +205,7 @@ async function sincronizarPedidosConta(conta) {
     grupos.get(chave).push(o);
   }
   const vistos = new Set(); const contagem = {};
+  const manuais = new Set((await many(`SELECT id FROM sede.pedidos WHERE canal='ml' AND raw ? 'despacho_manual'`)).map((r) => r.id));
   let novosAguardando = 0;
   await emLotes([...grupos.entries()], 6, async ([id, ords]) => {
     vistos.add(id);
@@ -234,14 +235,16 @@ async function sincronizarPedidosConta(conta) {
       `INSERT INTO sede.pedidos (id, canal, conta, numero, status, status_envio, aguardando_envio, total, itens, comprador, destino, logistica, prazo_despacho, emitido_em, raw, atualizado_em)
        VALUES ($1,'ml',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())
        ON CONFLICT (id) DO UPDATE SET status=$4, status_envio=$5, aguardando_envio=$6, total=$7, itens=$8, comprador=$9, destino=$10,
-         logistica=$11, prazo_despacho=$12, raw=$14, atualizado_em=now()`,
+         logistica=$11, prazo_despacho=$12, raw=$14::jsonb || CASE WHEN sede.pedidos.raw ? 'despacho_manual' THEN jsonb_build_object('despacho_manual', sede.pedidos.raw->'despacho_manual') ELSE '{}'::jsonb END, atualizado_em=now()`,
       [id, conta.apelido, String(o.pack_id || o.id), status, st ? `${st}${sub ? ':' + sub : ''}` : null, aguardando,
         total, JSON.stringify(itens), o.buyer?.nickname || null, destino, logistica, prazo, o.date_created,
         { pedidos: ords.map((x) => x.id), shipping_id: o.shipping?.id, seller_id: conta.sellerId,
           pago_em: ords.map((x) => (x.payments || []).map((pg) => pg.date_approved).filter(Boolean).sort()[0] || x.date_closed).filter(Boolean).sort()[0] || null }]
     );
     const resumo = `#${o.pack_id || o.id} ${itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 110)}`;
-    const fase = faseEnvio({ st, sub, logistica, pago, cancelado: status === 'cancelled' });
+    let fase = faseEnvio({ st, sub, logistica, pago, cancelado: status === 'cancelled' });
+    // "Já despachei" marcado na Sede: vale até o ML confirmar (a agência às vezes demora horas para bipar)
+    if (fase === 'pendente' && manuais.has(id)) { fase = 'despachada'; await q('UPDATE sede.pedidos SET aguardando_envio=false WHERE id=$1', [id]); }
     await registrarFase(id, fase, fasesAntigas.get(id), envio, resumo);
     if (aguardando && !conhecidosAguardando.has(id) && conhecidosAguardando.size) {
       novosAguardando++;
@@ -260,6 +263,7 @@ async function sincronizarPedidosConta(conta) {
     if (envio) {
       const logistica = envio.logistic?.type || envio.logistic_type || null;
       fase = faseEnvio({ st: envio.status, sub: envio.substatus, logistica, pago: true });
+      if (fase === 'pendente' && p.raw?.despacho_manual) fase = 'despachada';
       await q(`UPDATE sede.pedidos SET status_envio=$2, aguardando_envio=$3, atualizado_em=now() WHERE id=$1`,
         [p.id, `${envio.status}${envio.substatus ? ':' + envio.substatus : ''}`, fase === 'pendente']);
     } else {

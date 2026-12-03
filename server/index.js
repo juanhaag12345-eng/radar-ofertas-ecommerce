@@ -720,6 +720,17 @@ app.post('/api/shopee/importar', autenticar, wrap(async (req, res) => {
   await baixarVendas().catch(() => {});
   res.json({ ok: true, ...r });
 }));
+// "Já despachei": tira da expedição na hora, sem esperar a agência/ML confirmar
+app.post('/api/pedidos/:id/despachado', autenticar, wrap(async (req, res) => {
+  const desfazer = !!req.body?.desfazer;
+  const p = await one(`UPDATE sede.pedidos SET aguardando_envio=${desfazer ? 'true' : 'false'},
+      fase=${desfazer ? "'pendente'" : "'despachada'"}, fase_em=now(), despachado_em=${desfazer ? 'NULL' : 'coalesce(despachado_em, now())'},
+      raw = ${desfazer ? "raw - 'despacho_manual'" : "coalesce(raw,'{}'::jsonb) || jsonb_build_object('despacho_manual', now(), 'despacho_por', $2::text)"}, atualizado_em=now()
+    WHERE id=$1 RETURNING id, numero, itens`, desfazer ? [req.params.id] : [req.params.id, req.usuario.nome]);
+  if (!p) return res.status(404).json({ erro: 'venda não encontrada' });
+  await evento('envio_despachado', `${desfazer ? 'Desfeito o despacho de' : `${req.usuario.nome} marcou como despachada`} #${p.numero} — ${(p.itens || []).map((i) => `${i.quantidade}× ${i.titulo}`).join(', ').slice(0, 100)}`, { agente: 'deposito', detalhe: { id: p.id } });
+  res.json({ ok: true });
+}));
 app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);

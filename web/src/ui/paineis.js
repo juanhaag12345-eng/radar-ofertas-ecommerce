@@ -710,6 +710,7 @@ export class Paineis {
       return `<div class="pedido ${aberto ? `nivel-${pz.nivel}` : ''} fase-${fase}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : p.canal === 'shopee' ? 'Shopee' : 'Radar'}</span><b>#${esc(p.numero)}</b>
         <span class="tag" style="--c:${fc}">${ft}</span>${aberto ? `<span class="prazo">${pz.txt}</span>` : ''}</header>
         <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
+        ${aberto && p.canal !== 'radar' ? `<button class="btn mini" data-despachei="${esc(p.id)}">✅ Já despachei</button>` : ''}
         <small data-v>${brl(p.total)} · venda ${dataHora(p.emitido_em)}${p.despachado_em ? ` · despachada ${dataHora(p.despachado_em)}` : ''}${p.entregue_em ? ` · entregue ${dataHora(p.entregue_em)}` : ''} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
     };
     const pintar = (lista, extra = '') => {
@@ -717,13 +718,17 @@ export class Paineis {
       this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
       this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this._fotoV = Date.now(); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
       this.corpo.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { this.filtroVendas = b.dataset.f; this.renderPedidos(); }; });
+      this.corpo.querySelectorAll('[data-despachei]').forEach((b) => { b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Marcando…';
+        try { await api(`/pedidos/${encodeURIComponent(b.dataset.despachei)}/despachado`, { method: 'POST', body: {} }); this.app.toast('Marcada como despachada.'); this._contFases = null; await this.app.recarregar(); } catch (e) { this.app.toast(e.message); b.disabled = false; }
+      }; });
       const busca = this.corpo.querySelector('.busca-vendas');
       if (busca) busca.onchange = () => { this._buscaVendas = busca.value.trim(); this.renderPedidos(); };
     };
     if (filtro === 'pendente') {
       const ord = [...pendentes].sort((a, b) => new Date(a.prazo_despacho || 8e15) - new Date(b.prazo_despacho || 8e15));
       pintar(ord);
-      if (!this._contFases) this.carregarFases();
+      if (!this._contFases || Date.now() - (this._contFasesEm || 0) > 45000) this.carregarFases();
       return;
     }
     pintar([], '<div class="vazio">Carregando…</div>');
@@ -740,6 +745,7 @@ export class Paineis {
 
   guardarContagem(c) {
     const n = (k) => c[k]?.n || 0;
+    this._contFasesEm = Date.now();
     this._contFases = { pendente: n('pendente') + n('atrasada'), atrasada: n('atrasada'), transito: n('despachada') + n('em_transito'), finalizada: n('finalizada'), problema: n('cancelada') + n('nao_entregue') };
   }
 
