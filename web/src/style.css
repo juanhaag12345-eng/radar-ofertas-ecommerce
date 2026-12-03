@@ -534,3 +534,6 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .simples [hidden] { display: none !important; }
 @media (min-width: 761px) { .abas { max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: none; } .abas::-webkit-scrollbar { display: none; } }
 @media (min-width: 761px) and (max-height: 820px) { .aba-btn { height: 46px; } .aba-btn span { font-size: 9px; } }
+
+.barra-sync { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--suave, #94a3b8); margin:6px 0 10px; }
+.situacao-ml { font-size:12px; font-weight:600; color:var(--c); margin:2px 0 4px; }

@@ -27,7 +27,7 @@ export async function vendasPorFase({ fase, dias = 30, busca, limite = 200 } = {
   const vendas = await many(`SELECT id, canal, conta, numero, status, status_envio, ${FASE_SQL} AS fase, total, itens, comprador, destino, logistica,
       prazo_despacho, emitido_em, despachado_em, entregue_em, fase_em
     FROM sede.pedidos WHERE emitido_em > now() - ($1 || ' days')::interval ${filtro}
-    ORDER BY CASE WHEN aguardando_envio THEN 0 ELSE 1 END, CASE WHEN aguardando_envio THEN prazo_despacho END NULLS LAST, emitido_em DESC
+    ORDER BY emitido_em DESC
     LIMIT $${params.length}`, params);
   return { dias, fase: fase || 'todas', contagem: Object.fromEntries(contagem.map((c) => [c.fase, { n: c.n, total: Number(c.total) }])), vendas };
 }

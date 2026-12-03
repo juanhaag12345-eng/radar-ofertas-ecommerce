@@ -165,6 +165,7 @@ async function emLotes(lista, n, fn) {
 
 const ultimaJanelaLonga = new Map();
 // Todas as contas do ML conectadas no Painel entram no faturamento e na expedição (JD STORE, Ofertas dia a dia, Radar Ofertas…)
+export let ultimaSyncML = null;
 export async function sincronizarPedidosML() {
   const contas = await listarContas();
   const res = []; const erros = [];
@@ -175,6 +176,7 @@ export async function sincronizarPedidosML() {
   if (!res.length) throw new Error(erros.join(' · ') || 'Nenhuma conta do ML conectada.');
   const total = (await one(`SELECT count(*)::int n FROM sede.pedidos WHERE canal='ml' AND aguardando_envio`)).n;
   await statusConexao('ml', 'conectado', `${res.map((r) => `${r.conta}: ${r.pedidos} pedidos`).join(' · ')} · ${total} envios para despachar${erros.length ? ` · ⚠️ ${erros.join(' · ')}` : ''}`);
+  ultimaSyncML = new Date();
   return { contas: res, erros, aguardando: total, pedidos: res.reduce((a, r) => a + r.pedidos, 0), novosAguardando: res.reduce((a, r) => a + (r.novosAguardando || 0), 0) };
 }
 

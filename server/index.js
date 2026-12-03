@@ -22,6 +22,7 @@ import { imagemVenda } from './cartaoVenda.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
+import * as MLsync from './connectors/ml.js';
 import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
 import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
@@ -107,7 +108,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
   const [estados, pedidos, propostas, eventos, resumo, conexoes, usuarios, quadroVendas, quadroSugestoes, relatorios, cfg] = await Promise.all([
     many('SELECT * FROM sede.agentes_estado'),
     many(`SELECT id, canal, conta, numero, status, status_envio, total, itens, comprador, destino, logistica, prazo_despacho, emitido_em
-          FROM sede.pedidos WHERE aguardando_envio ORDER BY prazo_despacho NULLS LAST, emitido_em LIMIT 120`),
+          , raw->>'despacho_manual' AS despacho_manual FROM sede.pedidos WHERE aguardando_envio ORDER BY prazo_despacho NULLS LAST, emitido_em LIMIT 150`),
     many(`SELECT p.id, p.agente, p.tipo, p.titulo, p.resumo, p.pontuacao, p.status, p.criado_em, p.decidido_em, p.motivo, p.resultado,
                  p.dados - 'produto_radar' - 'simulacao' AS dados, p.dados->'simulacao' AS simulacao, p.dados->'produto_radar' AS produto_radar, u.nome AS decidido_por
           FROM sede.propostas p LEFT JOIN sede.usuarios u ON u.id=p.decidido_por
@@ -142,6 +143,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     usuario: req.usuario, agentes, central: CENTRAL, pedidos, nfes, emails, fiscal, estoque, propostas, eventos, resumo, conexoes, usuarios,
     quadro: { vendas: quadroVendas, sugestoes: quadroSugestoes }, relatorios, ia: await iaDisponivel(),
     config: { margem_minima_pct: cfg.margem_minima_pct, meta_mensal: cfg.meta_mensal, ml_conta_principal: cfg.ml_conta_principal },
+    sync_ml_em: MLsync.ultimaSyncML, sync_shopee_em: cfg.shopee_visto_em || null,
   });
 }));
 
@@ -448,6 +450,13 @@ app.post('/api/sync/:qual', autenticar, wrap(async (req, res) => {
   const fn = { muller: () => sincronizarMuller({ motivo: 'manual' }), ml: async () => ({ ...(await sincronizarPedidosML()), ...(await sincronizarAnunciosML().catch((e) => ({ anuncios_erro: e.message }))) }), radar: sincronizarPedidosRadar, email: sincronizarEmails }[req.params.qual];
   if (!fn) return res.status(404).json({ erro: 'nada para sincronizar' });
   try { res.json(await fn()); } catch (e) { res.status(500).json({ erro: e.message }); }
+}));
+// Expedição: força a leitura do ML agora (botão "Atualizar agora")
+let syncAgora = null;
+app.post('/api/expedicao/atualizar', autenticar, wrap(async (req, res) => {
+  syncAgora = syncAgora || sincronizarPedidosML().then(() => baixarVendas()).finally(() => { syncAgora = null; });
+  await syncAgora;
+  res.json({ ok: true, em: MLsync.ultimaSyncML });
 }));
 app.get('/api/muller/produtos', autenticar, wrap(async (req, res) => {
   res.json(await buscarProdutosMuller({ termo: req.query.termo || '', limite: req.query.limite || 60, ordenar: req.query.ordenar, somenteComPreco: req.query.todos !== '1' }));
@@ -949,7 +958,7 @@ async function iniciarRotinas() {
   agendar('pedidos-ml', async () => {
     try { await sincronizarPedidosML(); } catch (e) { await statusConexao('ml', 'erro', e.message); throw e; }
     await baixarVendas();
-  }, cfg.intervalo_pedidos_min, 4000);
+  }, Math.min(1, Number(cfg.intervalo_pedidos_min) || 1), 4000);
   agendar('anuncios-ml', async () => {
     try { const r = await sincronizarAnunciosML(); await statusConexao('ml_anuncios', 'conectado', `${r.anuncios} anúncios lidos`); }
     catch (e) {

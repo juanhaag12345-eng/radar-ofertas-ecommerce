@@ -705,6 +705,15 @@ export class Paineis {
       <div><b>Nicolle</b><small>Embalagem · Expedição</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
     const chips = `<div class="chips-fase">${FILTROS.map(([k, t]) => `<button class="chip ${k === filtro ? 'ativo' : ''}" data-f="${k}">${t}${this._contFases && this._contFases[k] != null ? ` <b>${this._contFases[k]}</b>` : k === 'pendente' ? ` <b>${pendentes.length}</b>` : k === 'atrasada' && nAtras ? ` <b>${nAtras}</b>` : ''}</button>`).join('')}</div>
       ${filtro !== 'pendente' ? `<input class="busca-vendas" placeholder="Buscar nº do pedido, comprador ou produto" value="${esc(this._buscaVendas || '')}"/>` : ''}`;
+    const SITUACAO = (s) => {
+      const st = String(s || '');
+      if (/buffered/.test(st)) return ['Etiqueta ainda não liberada pelo ML', '#a78bfa'];
+      if (/invoice_pending/.test(st)) return ['Aguardando nota fiscal', '#fb923c'];
+      if (/ready_to_print/.test(st)) return ['Pronta — imprimir etiqueta', '#22c55e'];
+      if (/printed/.test(st)) return ['Etiqueta impressa — levar à agência', '#38bdf8'];
+      if (/handling|ready_to_ship/.test(st)) return ['Pronta para despachar', '#22c55e'];
+      return null;
+    };
     const card = (p) => {
       const fase = p.fase || (p.prazo_despacho && new Date(p.prazo_despacho) < new Date() ? 'atrasada' : 'pendente');
       const [ft, fc] = FASE[fase] || [fase, '#94a3b8'];
@@ -712,12 +721,17 @@ export class Paineis {
       const aberto = ['pendente', 'atrasada'].includes(fase);
       return `<div class="pedido ${aberto ? `nivel-${pz.nivel}` : ''} fase-${fase}"><header><span class="canal-tag ${p.canal}">${p.canal === 'ml' ? 'ML' : p.canal === 'shopee' ? 'Shopee' : 'Radar'}</span><b>#${esc(p.numero)}</b>
         <span class="tag" style="--c:${fc}">${ft}</span>${aberto ? `<span class="prazo">${pz.txt}</span>` : ''}</header>
+        ${aberto && SITUACAO(p.status_envio) ? `<div class="situacao-ml" style="--c:${SITUACAO(p.status_envio)[1]}">ML: ${SITUACAO(p.status_envio)[0]}</div>` : ''}
         <ul>${(p.itens || []).map((i) => `<li>${i.quantidade}× ${esc(i.titulo)}</li>`).join('')}</ul>
         ${aberto && p.canal !== 'radar' ? `<button class="btn mini" data-despachei="${esc(p.id)}">✅ Já despachei</button>` : ''}
         <small data-v>${brl(p.total)} · venda ${dataHora(p.emitido_em)}${p.despachado_em ? ` · despachada ${dataHora(p.despachado_em)}` : ''}${p.entregue_em ? ` · entregue ${dataHora(p.entregue_em)}` : ''} · ${esc(p.destino || '')} · ${esc(p.comprador || '')}</small></div>`;
     };
+    const sync = this.estado.sync_ml_em;
+    const barraSync = `<div class="barra-sync"><span>🔄 Mercado Livre lido ${sync ? tempoRelativo(sync) : '—'}${this.estado.sync_shopee_em ? ` · Shopee ${tempoRelativo(this.estado.sync_shopee_em)}` : ''} · atualiza sozinho a cada minuto</span><button class="btn mini" data-sync>Atualizar agora</button></div>`;
     const pintar = (lista, extra = '') => {
+      const rolagem = this.corpo.scrollTop;
       this.corpo.innerHTML = cardNicolle + chips + extra + (lista.length ? lista.map(card).join('') : `<div class="vazio">${filtro === 'pendente' ? 'Nenhuma venda aguardando envio. 🎉' : filtro === 'atrasada' ? 'Nenhuma venda atrasada. 👏' : 'Nenhuma venda nessa fase nos últimos 30 dias.'}</div>`);
+      this.corpo.scrollTop = rolagem;
       this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
       this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this._fotoV = Date.now(); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
       this.corpo.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { this.filtroVendas = b.dataset.f; this.renderPedidos(); }; });
@@ -725,12 +739,14 @@ export class Paineis {
         b.disabled = true; b.textContent = 'Marcando…';
         try { await api(`/pedidos/${encodeURIComponent(b.dataset.despachei)}/despachado`, { method: 'POST', body: {} }); this.app.toast('Marcada como despachada.'); this._contFases = null; await this.app.recarregar(); } catch (e) { this.app.toast(e.message); b.disabled = false; }
       }; });
+      const bs = this.corpo.querySelector('[data-sync]');
+      if (bs) bs.onclick = async () => { bs.disabled = true; bs.textContent = 'Lendo o ML…'; try { await api('/expedicao/atualizar', { method: 'POST', body: {} }); this._contFases = null; await this.app.recarregar(); this.app.toast('Expedição atualizada com o Mercado Livre.'); } catch (e) { this.app.toast(e.message); bs.disabled = false; bs.textContent = 'Atualizar agora'; } };
       const busca = this.corpo.querySelector('.busca-vendas');
       if (busca) busca.onchange = () => { this._buscaVendas = busca.value.trim(); this.renderPedidos(); };
     };
     if (filtro === 'pendente') {
-      const ord = [...pendentes].sort((a, b) => new Date(a.prazo_despacho || 8e15) - new Date(b.prazo_despacho || 8e15));
-      pintar(ord);
+      const ord = [...pendentes].sort((a, b) => new Date(b.emitido_em) - new Date(a.emitido_em));
+      pintar(ord, barraSync);
       if (!this._contFases || Date.now() - (this._contFasesEm || 0) > 45000) this.carregarFases();
       return;
     }
@@ -742,7 +758,8 @@ export class Paineis {
       let lista = r.vendas;
       if (filtro === 'problema') lista = lista.filter((v) => ['cancelada', 'nao_entregue'].includes(v.fase));
       const tot = lista.reduce((a, v) => a + Number(v.total || 0), 0);
-      pintar(lista, `<p class="meta">${lista.length} venda${lista.length === 1 ? '' : 's'} · ${brl(tot)} · últimos 30 dias</p>`);
+      lista = [...lista].sort((a, b) => new Date(b.emitido_em) - new Date(a.emitido_em));
+      pintar(lista, barraSync + `<p class="meta">${lista.length} venda${lista.length === 1 ? '' : 's'} · ${brl(tot)} · últimos 30 dias</p>`);
     }).catch((e) => pintar([], `<div class="vazio neg">${esc(e.message)}</div>`));
   }
 

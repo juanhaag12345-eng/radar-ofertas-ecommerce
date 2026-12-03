@@ -814,6 +814,8 @@ async function iniciar() {
   conectarStream();
   atualizarOutdoors(); setInterval(() => atualizarOutdoors(), 60000);
   setInterval(() => app.recarregar().catch(() => {}), 30000);
+  // Expedição aberta: atualiza a cada 15 s
+  setInterval(() => { if (app.paineis?.aba === 'pedidos' && document.visibilityState === 'visible') app.recarregar().catch(() => {}); }, 15000);
   setInterval(() => estantes().catch(() => {}), 120000);
   document.querySelector('#carregando').classList.add('sai');
   setTimeout(() => document.querySelector('#carregando')?.remove(), 600);
