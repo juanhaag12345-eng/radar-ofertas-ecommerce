@@ -31,6 +31,7 @@ import { simularVendaML, compararFracoes } from './calc/simulacao.js';
 import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
 import { decidir, executar } from './agents/executor.js';
+import { rotasMcp } from './mcp.js';
 import { resumoOperacao, apuracaoFiscal } from './agents/ferramentas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -180,6 +181,9 @@ app.post('/api/propostas/:id/reexecutar', autenticar, wrap(async (req, res) => {
   const r = await executar(Number(req.params.id)).catch((e) => ({ erro: e.message }));
   res.json(r);
 }));
+
+// Conector para o Claude (desligado sem SEDE_MCP_CHAVE e SEDE_MCP_EMAIL)
+rotasMcp(app, { one, many, decidir });
 
 // ---------------- Notas fiscais de entrada e e-mails ----------------
 app.get('/api/nfes/:id', autenticar, wrap(async (req, res) => {

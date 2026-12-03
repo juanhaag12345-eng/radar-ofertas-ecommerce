@@ -14,6 +14,7 @@ com 7 agentes de IA (Claude) que monitoram, simulam margem, propõem e executam 
 | `SEDE_SECRET` | cifra senhas salvas e sessões |
 | `SEDE_CODIGO_CONVITE` | código para criar contas além da primeira |
 | `ANTHROPIC_API_KEY` | opcional — também pode ser salva pela tela Conexões |
+| `SEDE_MCP_CHAVE` / `SEDE_MCP_EMAIL` | opcionais — ligam o conector do Claude em `/mcp/<chave>` (chave com 32+ caracteres, e-mail de um Diretor). O endereço completo é um segredo: quem o tiver pode aprovar propostas. Para revogar, troque a chave |
 
 ## Rodar local
 ```
