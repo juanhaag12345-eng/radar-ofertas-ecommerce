@@ -828,6 +828,18 @@ app.post('/api/despachos-dia/enviar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
   res.json(await enviarDespachos({ usuarioId: req.usuario.id }));
 }));
+app.post('/api/aviso-venda/reenviar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  const cfg = await getConfig();
+  const p = await one(`SELECT * FROM sede.pedidos WHERE numero=$1 LIMIT 1`, [String(req.body?.pedido || '')]);
+  if (!p) return res.status(404).json({ erro: 'pedido não encontrado' });
+  if (!cfg.whatsapp_grupo_id) return res.status(400).json({ erro: 'grupo do WhatsApp não configurado' });
+  const d = await dadosVenda(p, cfg);
+  const { enviarImagem } = await import('./connectors/whatsapp.js');
+  await enviarImagem(cfg.whatsapp_grupo_id, imagemVenda(d), String(req.body?.legenda || `Nova venda — pedido nº ${p.numero}`).slice(0, 600));
+  await evento('whatsapp', `Aviso da venda ${p.numero} reenviado no grupo`, { agente: 'gestor' });
+  res.json({ ok: true, margem: d.margem, margem_pct: d.margem_pct });
+}));
 app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
   res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
 }));
