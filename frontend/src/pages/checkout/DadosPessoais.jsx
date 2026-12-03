@@ -4,6 +4,7 @@ import { useCart } from '../../context/CartContext';
 import { useUser } from '../../context/UserContext';
 import { criarContaConvidado } from '../../services/api';
 import CheckoutHeader from '../../components/CheckoutHeader';
+import { apenasDigitos, formatarCPF } from '../../utils/mascaras';
 
 const VAZIO = {
   email: '',
@@ -41,6 +42,11 @@ export default function CheckoutDadosPessoais() {
     if (!form.email.trim()) faltando.push('E-mail');
     if (!form.primeiroNome.trim()) faltando.push('Primeiro nome');
     if (!form.ultimoNome.trim()) faltando.push('Último nome');
+    if (!form.cpf.trim()) {
+      faltando.push('CPF');
+    } else if (apenasDigitos(form.cpf).length !== 11) {
+      faltando.push('CPF (número inválido)');
+    }
     if (form.pessoaJuridica) {
       if (!form.razaoSocial.trim()) faltando.push('Razão social');
       if (!form.cnpj.trim()) faltando.push('CNPJ');
@@ -65,7 +71,7 @@ export default function CheckoutDadosPessoais() {
         nome: form.primeiroNome,
         sobrenome: form.ultimoNome,
         email: form.email,
-        cpf: form.cpf,
+        cpf: apenasDigitos(form.cpf),
         telefone: form.telefone,
         razaoSocial: form.pessoaJuridica ? form.razaoSocial : undefined,
         cnpj: form.pessoaJuridica ? form.cnpj : undefined,
@@ -160,12 +166,15 @@ export default function CheckoutDadosPessoais() {
 
               <div className="field-row">
                 <div className="field">
-                  <label>CPF (opcional)</label>
+                  <label>CPF</label>
                   <input
                     type="text"
                     placeholder="000.000.000-00"
                     value={form.cpf}
-                    onChange={(e) => setForm({ ...form, cpf: e.target.value })}
+                    onChange={(e) => setForm({ ...form, cpf: formatarCPF(e.target.value) })}
+                    inputMode="numeric"
+                    maxLength={14}
+                    required
                   />
                 </div>
                 <div className="field">

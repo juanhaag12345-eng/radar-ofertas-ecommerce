@@ -6,6 +6,7 @@ import { getMe, pagarPix, pagarCartao, pagarBoleto, confirmarPedidoCombinar, sta
 import CheckoutHeader from '../../components/CheckoutHeader';
 import CheckoutSteps from '../../components/CheckoutSteps';
 import { EMPRESA } from '../../constants/empresa';
+import { formatarCPF, formatarNumeroCartao, formatarValidade, formatarCVV } from '../../utils/mascaras';
 
 function formatPreco(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -138,7 +139,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
       navigate('/checkout/endereco');
       return;
     }
-    getMe().then(setUsuario);
+    getMe().then((u) => {
+      setUsuario(u);
+      if (u?.cpf) setCpf((atual) => (atual ? atual : formatarCPF(u.cpf)));
+    });
   }, []);
 
   useEffect(() => {
@@ -428,7 +432,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                     type="text"
                     placeholder="000.000.000-00"
                     value={cpf}
-                    onChange={(e) => setCpf(e.target.value)}
+                    onChange={(e) => setCpf(formatarCPF(e.target.value))}
+                    inputMode="numeric"
+                    maxLength={14}
+                    required
                   />
                 </div>
 
@@ -481,7 +488,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                         type="text"
                         placeholder="0000 0000 0000 0000"
                         value={cartao.numero}
-                        onChange={(e) => setCartao({ ...cartao, numero: e.target.value })}
+                        onChange={(e) => setCartao({ ...cartao, numero: formatarNumeroCartao(e.target.value) })}
+                        inputMode="numeric"
+                        maxLength={23}
+                        autoComplete="cc-number"
                         required
                       />
                     </div>
@@ -492,6 +502,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                         placeholder="Como está no cartão"
                         value={cartao.nome}
                         onChange={(e) => setCartao({ ...cartao, nome: e.target.value })}
+                        autoComplete="cc-name"
                         required
                       />
                     </div>
@@ -502,7 +513,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                           type="text"
                           placeholder="MM/AA"
                           value={cartao.validade}
-                          onChange={(e) => setCartao({ ...cartao, validade: e.target.value })}
+                          onChange={(e) => setCartao({ ...cartao, validade: formatarValidade(e.target.value) })}
+                          inputMode="numeric"
+                          maxLength={5}
+                          autoComplete="cc-exp"
                           required
                         />
                       </div>
@@ -512,7 +526,10 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
                           type="text"
                           placeholder="000"
                           value={cartao.cvv}
-                          onChange={(e) => setCartao({ ...cartao, cvv: e.target.value })}
+                          onChange={(e) => setCartao({ ...cartao, cvv: formatarCVV(e.target.value) })}
+                          inputMode="numeric"
+                          maxLength={4}
+                          autoComplete="cc-csc"
                           required
                         />
                       </div>
