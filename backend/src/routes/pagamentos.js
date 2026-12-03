@@ -13,6 +13,15 @@ function nomeSobrenome(nome) {
   return { first_name: partes[0] || nome, last_name: partes.slice(1).join(' ') || '-' };
 }
 
+// Repassa o Device ID gerado pelo SDK do Mercado Pago no navegador do cliente (window.MP_DEVICE_SESSION_ID)
+// como o header X-meli-session-id na criacao do pagamento. O Mercado Pago usa esse identificador no seu
+// motor de prevencao a fraude -- sem ele, a integracao perde pontos na "Qualidade da integracao" (item
+// obrigatorio "Identificador do dispositivo") e tende a ter o parcelamento e a aprovacao de pagamentos
+// mais restritos, independente do cartao do cliente.
+function headersDispositivo(deviceId) {
+  return deviceId ? { headers: { 'X-meli-session-id': String(deviceId) } } : {};
+}
+
 function mensagemErroPedido(err) {
   if (err.code === '23505') {
     return 'Não foi possível gerar seu pedido agora. Tente novamente em instantes.';
@@ -24,7 +33,7 @@ function mensagemErroPedido(err) {
 }
 
 router.post('/pix', async (req, res) => {
-  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf } = req.body;
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, deviceId } = req.body;
 
   let pedido;
   try {
@@ -39,13 +48,14 @@ router.post('/pix', async (req, res) => {
         transaction_amount: Number(pedido.valor_total),
         description: `Pedido ${pedido.numero} — Radar Ofertas`,
         payment_method_id: 'pix',
+        external_reference: pedido.id,
         payer: {
           email,
           ...nomeSobrenome(nome),
           identification: { type: 'CPF', number: cpf.replace(/\D/g, '') },
         },
       },
-      requestOptions: { idempotencyKey: crypto.randomUUID() },
+      requestOptions: { idempotencyKey: crypto.randomUUID(), ...headersDispositivo(deviceId) },
     });
 
     await atualizarPedidoComPagamento(pedido.id, resultado);
@@ -79,7 +89,7 @@ router.post('/combinar', async (req, res) => {
 });
 
 router.post('/cartao', async (req, res) => {
-  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId, issuerId } = req.body;
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, token, installments, paymentMethodId, issuerId, deviceId } = req.body;
 
   let pedido;
   try {
@@ -97,13 +107,14 @@ router.post('/cartao', async (req, res) => {
         ...(issuerId ? { issuer_id: Number(issuerId) } : {}),
         description: `Pedido ${pedido.numero} — Radar Ofertas`,
         installments: Number(installments) || 1,
+        external_reference: pedido.id,
         payer: {
           email,
           ...nomeSobrenome(nome),
           identification: { type: 'CPF', number: cpf.replace(/\D/g, '') },
         },
       },
-      requestOptions: { idempotencyKey: crypto.randomUUID() },
+      requestOptions: { idempotencyKey: crypto.randomUUID(), ...headersDispositivo(deviceId) },
     });
 
     await atualizarPedidoComPagamento(pedido.id, resultado);
@@ -122,7 +133,7 @@ router.post('/cartao', async (req, res) => {
 });
 
 router.post('/boleto', async (req, res) => {
-  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, endereco } = req.body;
+  const { itens, enderecoId, frete, cupomCodigo, nome, email, cpf, endereco, deviceId } = req.body;
 
   let pedido;
   try {
@@ -137,6 +148,7 @@ router.post('/boleto', async (req, res) => {
         transaction_amount: Number(pedido.valor_total),
         description: `Pedido ${pedido.numero} — Radar Ofertas`,
         payment_method_id: 'bolbradesco',
+        external_reference: pedido.id,
         payer: {
           email,
           ...nomeSobrenome(nome),
@@ -151,7 +163,7 @@ router.post('/boleto', async (req, res) => {
           },
         },
       },
-      requestOptions: { idempotencyKey: crypto.randomUUID() },
+      requestOptions: { idempotencyKey: crypto.randomUUID(), ...headersDispositivo(deviceId) },
     });
 
     await atualizarPedidoComPagamento(pedido.id, resultado);

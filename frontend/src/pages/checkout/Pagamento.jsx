@@ -93,6 +93,15 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
     return mpRef.current;
   }
 
+  // Inicializa o SDK do Mercado Pago assim que a pagina de pagamento abre, independente da forma de
+  // pagamento escolhida -- isso faz o SDK comecar a coletar o Device ID (window.MP_DEVICE_SESSION_ID),
+  // usado no antifraude do Mercado Pago. Sem enviar esse identificador, o Mercado Pago tende a liberar
+  // menos opcoes de parcelamento e aprovar menos pagamentos (item "Identificador do dispositivo" na
+  // Qualidade da integracao do app no painel do Mercado Pago).
+  useEffect(() => {
+    getMp();
+  }, []);
+
   useEffect(() => {
     if (cartaoBin.length < 6) {
       setInstallmentOptions([]);
@@ -158,6 +167,7 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
       nome: usuario.nome,
       email: usuario.email,
       cpf: apenasNumeros(cpf),
+      deviceId: typeof window !== 'undefined' ? window.MP_DEVICE_SESSION_ID : undefined,
     };
   }
 
