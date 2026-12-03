@@ -12,7 +12,7 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
-import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual } from './envioRelatorio.js';
+import { enviarRelatorioVendas, verificarAgendaRelatorio, normalizarHorarios, imagemRelatorioAtual, verificarAgendaDespachos, enviarDespachos, imagemDespachosAtual } from './envioRelatorio.js';
 import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
@@ -619,7 +619,7 @@ async function painelWhatsApp() {
   const cfg = await getConfig();
   return {
     ...statusWhatsApp(),
-    config: { aviso_venda: !!cfg.aviso_venda_ativo, ativo: !!cfg.whatsapp_relatorio_ativo, grupo_id: cfg.whatsapp_grupo_id, grupo_nome: cfg.whatsapp_grupo_nome, horarios: normalizarHorarios(cfg.whatsapp_relatorio_horarios), contas: cfg.whatsapp_relatorio_contas },
+    config: { despachos: !!cfg.whatsapp_despachos_ativo, despachos_horario: cfg.whatsapp_despachos_horario || '07:00', aviso_venda: !!cfg.aviso_venda_ativo, ativo: !!cfg.whatsapp_relatorio_ativo, grupo_id: cfg.whatsapp_grupo_id, grupo_nome: cfg.whatsapp_grupo_nome, horarios: normalizarHorarios(cfg.whatsapp_relatorio_horarios), contas: cfg.whatsapp_relatorio_contas },
     envios: await many(`SELECT id, tipo, slot, destino_nome, ok, erro, criado_em FROM sede.whatsapp_envios ORDER BY id DESC LIMIT 8`),
   };
 }
@@ -642,6 +642,7 @@ app.put('/api/whatsapp/config', autenticar, wrap(async (req, res) => {
   const b = req.body || {}; const patch = {};
   if ('ativo' in b) patch.whatsapp_relatorio_ativo = !!b.ativo;
   if ('aviso_venda' in b) patch.aviso_venda_ativo = !!b.aviso_venda;
+  if ('despachos' in b) patch.whatsapp_despachos_ativo = !!b.despachos;
   if ('grupo_id' in b) { patch.whatsapp_grupo_id = String(b.grupo_id || ''); patch.whatsapp_grupo_nome = String(b.grupo_nome || ''); }
   if ('horarios' in b) {
     const h = normalizarHorarios(b.horarios);
@@ -819,6 +820,14 @@ app.get('/api/diag/venda', autenticar, wrap(async (req, res) => {
   }
   res.json(out);
 }));
+app.get('/api/despachos-dia/imagem.png', autenticar, wrap(async (req, res) => {
+  const { png } = await imagemDespachosAtual();
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'no-store'); res.send(png);
+}));
+app.post('/api/despachos-dia/enviar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  res.json(await enviarDespachos({ usuarioId: req.usuario.id }));
+}));
 app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
   res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
 }));
@@ -941,6 +950,7 @@ async function iniciarRotinas() {
   agendar('email', sincronizarEmails, 5, 15000);
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('aviso-venda', verificarNovasVendas, 1, 60000);
+  agendar('whatsapp-despachos', verificarAgendaDespachos, 1, 50000);
   agendar('radar-oportunidades', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h < 6) return;

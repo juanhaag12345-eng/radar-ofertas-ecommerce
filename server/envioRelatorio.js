@@ -4,6 +4,8 @@ import { getConfig, setConfig, evento } from './core.js';
 import { textoRelatorioVendas } from './relatorioVendas.js';
 import { enviarImagem, statusWhatsApp, listarGrupos, quandoConectar } from './connectors/whatsapp.js';
 import { imagemRelatorio } from './cartaoRelatorio.js';
+import { dadosDespachos } from './despachosDia.js';
+import { imagemDespachos } from './cartaoDespachos.js';
 
 export const GRUPO_PADRAO = 'Mercado Livre';
 // Ao conectar o número: se ainda não há grupo escolhido, usa o grupo "Mercado Livre" e liga o envio automático
@@ -74,4 +76,44 @@ export async function verificarAgendaRelatorio() {
       if (avisouFalha !== slot) { avisouFalha = slot; await evento('alerta', `Falha ao enviar o relatório das ${h} no WhatsApp: ${e.message}`, { agente: 'gestor' }); }
     });
   }
+}
+
+// ---------- Despachos do dia (7h): pendentes, prazo e o que falta no estoque ----------
+export async function imagemDespachosAtual() {
+  const d = await dadosDespachos();
+  return { png: imagemDespachos(d), dados: d };
+}
+export async function enviarDespachos({ slot = null, usuarioId = null } = {}) {
+  const cfg = await getConfig();
+  const jid = cfg.whatsapp_grupo_id;
+  if (!jid) throw new Error('Escolha o grupo do WhatsApp em Conexões → WhatsApp.');
+  const { png, dados } = await imagemDespachosAtual();
+  const texto = `Despachos do dia: ${dados.hoje.length} para hoje, ${dados.atrasadas.length} atrasadas, ${dados.faltas.length} faltas no estoque`;
+  try {
+    await enviarImagem(jid, png);
+    await q(`INSERT INTO sede.whatsapp_envios (tipo, slot, destino, destino_nome, texto, ok, usuario_id) VALUES ('despachos_dia',$1,$2,$3,$4,true,$5)`, [slot, jid, cfg.whatsapp_grupo_nome || null, texto, usuarioId]);
+    await evento('whatsapp', `Despachos do dia enviados no grupo ${cfg.whatsapp_grupo_nome || ''}`.trim(), { agente: 'deposito' });
+    return { ok: true, texto };
+  } catch (e) {
+    await q(`INSERT INTO sede.whatsapp_envios (tipo, slot, destino, destino_nome, texto, ok, erro, usuario_id) VALUES ('despachos_dia',NULL,$1,$2,$3,false,$4,$5)`, [jid, cfg.whatsapp_grupo_nome || null, texto, e.message, usuarioId]);
+    throw e;
+  }
+}
+let avisouDesp = '';
+export async function verificarAgendaDespachos() {
+  const cfg = await getConfig();
+  if (!cfg.whatsapp_despachos_ativo || !cfg.whatsapp_grupo_id) return;
+  const { data, min } = agoraSP();
+  const h = normalizarHorarios(cfg.whatsapp_despachos_horario || '07:00')[0] || '07:00';
+  const alvo = paraMin(h);
+  if (min < alvo || min > alvo + 120) return; // tolerância de 2 h (servidor reiniciando)
+  const slot = `${data} despachos ${h}`;
+  if (await one(`SELECT 1 FROM sede.whatsapp_envios WHERE slot=$1 AND ok`, [slot])) return;
+  if (statusWhatsApp().status !== 'conectado') {
+    if (avisouDesp !== slot) { avisouDesp = slot; await evento('alerta', `Despachos do dia (${h}) não foram para o WhatsApp: WhatsApp da Sede desconectado.`, { agente: 'deposito' }); }
+    return;
+  }
+  await enviarDespachos({ slot }).catch(async (e) => {
+    if (avisouDesp !== slot) { avisouDesp = slot; await evento('alerta', `Falha ao enviar os despachos do dia: ${e.message}`, { agente: 'deposito' }); }
+  });
 }
