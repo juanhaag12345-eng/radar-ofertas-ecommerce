@@ -1,8 +1,9 @@
 // Shopee (Central do Vendedor): pedidos lidos pela extensão coletora no Chrome da Diretoria.
 // Cada pedido vira uma venda na Sede (canal 'shopee', conta 'SHOPEE'), com comissão, taxa de serviço
 // e frete descontados exatamente como a Shopee mostra em "Renda do pedido".
-import { one, q } from '../db.js';
-import { evento, setConfig } from '../core.js';
+import { one, q, many } from '../db.js';
+import { produtoDoTitulo } from '../estoque.js';
+import { evento, setConfig, getConfig } from '../core.js';
 
 export const CONTA_SHOPEE = 'SHOPEE';
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -19,8 +20,23 @@ function situacao(p) {
   return { status: 'paid', fase: 'finalizada', aguardando: false };
 }
 
+// variação de kit (ex.: Kinder Bueno White: caixa 30 ou kit 10 no mesmo anúncio) → chave própria no estoque
+async function aplicarKits(itens, kits) {
+  for (const i of itens) {
+    const regras = kits[String(i.item_id || '').split(':')[0]] || [];
+    const r = regras.find((k) => Number(i.preco_lista) <= Number(k.ate_preco));
+    if (!r) continue;
+    const base = String(i.item_id).split(':')[0];
+    i.item_id = `${base}:kit${r.unidades}`; i.variacao = r.nome || `Kit ${r.unidades} un`;
+    const vb = await one('SELECT produto_id FROM sede.estoque_vinculos WHERE chave=$1', [base]).catch(() => null);
+    const prod = vb?.produto_id || produtoDoTitulo(i.titulo, await many('SELECT * FROM sede.estoque_produtos WHERE ativo'))?.id;
+    if (prod) await q(`INSERT INTO sede.estoque_vinculos (chave, produto_id, unidades) VALUES ($1,$2,$3) ON CONFLICT (chave) DO NOTHING`, [i.item_id, prod, r.unidades]);
+  }
+}
+
 export async function receberPedidosShopee(pedidos = []) {
   let novos = 0; let atualizados = 0;
+  const kits = (await getConfig()).shopee_kits || {};
   for (const p of pedidos.slice(0, 60)) {
     const sn = String(p.order_sn || '').replace(/[^A-Z0-9]/gi, '');
     if (!sn) continue;
@@ -28,6 +44,7 @@ export async function receberPedidosShopee(pedidos = []) {
     const s = situacao(p);
     const rec = p.receita || null;
     const itens0 = (p.itens || []).map((i) => ({ titulo: String(i.titulo || '').slice(0, 200), item_id: i.item_id || null, variacao: i.variacao || null, sku: i.sku || null, quantidade: Number(i.quantidade || 1), preco_lista: Number(i.preco_unitario || 0) }));
+    await aplicarKits(itens0, kits);
     const bruto = itens0.reduce((a, i) => a + i.preco_lista * i.quantidade, 0) || 1;
     // Valor da venda = subtotal dos produtos (o que a Shopee repassa como venda, já com descontos do vendedor)
     const venda = rec?.MERCHANDISE_SUBTOTAL != null ? Number(rec.MERCHANDISE_SUBTOTAL) : Number(p.total_pago || bruto);

@@ -90,7 +90,9 @@ export const CONFIG_PADRAO = {
   mp_saldo_ativo: false,
   mp_ultimo_arquivo: '', mp_ultimo_pedido_saldo: null,
   coletor_chave: '', coletor_visto_em: null, coletor_ultima: null, coletor_erro: null,           // relatório de liberações do Mercado Pago (saldo da conta)
-  shopee_visto_em: null, shopee_erro: null,                   // pedidos da Shopee (extensão coletora)
+  shopee_visto_em: null, shopee_erro: null,
+  // anúncio Shopee com variação de kit menor (mesmo item): preço até X = N unidades
+  shopee_kits: { '58222048892': [{ ate_preco: 150, unidades: 10, nome: 'Kit 10 un' }] },                   // pedidos da Shopee (extensão coletora)
   aviso_venda_ativo: true, aviso_venda_desde: null,           // aviso de cada venda paga no grupo do WhatsApp
   aviso_venda_contas_excluidas: ['Ofertas dia a dia'],
   aviso_venda_nomes_contas: { 'VENDAS NO RADAR': 'Vendas no Radar', VO20261125165833403: 'Vendas no Radar', 'RADAR OFERTAS': 'Radar Ofertas', 'JD STORE': 'JD Store', SHOPEE: 'Shopee' },

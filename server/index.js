@@ -26,7 +26,7 @@ import * as MLsync from './connectors/ml.js';
 import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
 import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
-import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa, corrigirCustoPorCaixa, corrigirCustoPorCaixaNome } from './estoque.js';
+import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa, corrigirCustoPorCaixa, corrigirCustoPorCaixaNome, corrigirKitsShopee } from './estoque.js';
 import { simularVendaML, compararFracoes } from './calc/simulacao.js';
 import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
@@ -1011,6 +1011,7 @@ migrate()
   .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
   .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(() => corrigirCustoPorCaixaNome().catch((e) => console.error('[fix un caixa 2]', e.message)))
+  .then(() => corrigirKitsShopee().catch((e) => console.error('[fix shopee kit]', e.message)))
   .then(async () => { const { marcarGarimposInterrompidos } = await import('./agents/garimpo.js'); await marcarGarimposInterrompidos().catch(() => {}); })
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));

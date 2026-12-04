@@ -300,3 +300,20 @@ export async function corrigirCustoPorCaixaNome() {
   }
   await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_un_caixa_v2', 'true') ON CONFLICT (chave) DO NOTHING`);
 }
+
+// Shopee: pedidos de Kinder Bueno White que eram kit 10 (lançados como caixa 30)
+export async function corrigirKitsShopee() {
+  if (await one(`SELECT 1 FROM sede.config WHERE chave='fix_shopee_kit10_v1'`)) return;
+  const peds = await many(`SELECT id, itens FROM sede.pedidos WHERE canal='shopee' AND itens::text ILIKE '%58222048892%'`);
+  for (const p of peds) {
+    const itens = p.itens || [];
+    let mudou = false;
+    for (const i of itens) if (String(i.item_id) === '58222048892' && Number(i.preco_lista || i.preco_unitario) <= 150) { i.item_id = '58222048892:kit10'; i.variacao = 'Kit 10 un'; mudou = true; }
+    if (!mudou) continue;
+    await q('UPDATE sede.pedidos SET itens=$2 WHERE id=$1', [p.id, JSON.stringify(itens)]);
+    await q(`UPDATE sede.estoque_movimentos SET quantidade = -10, descricao = descricao || ' [kit 10 un]' WHERE origem=$1 AND tipo='saida_venda' AND quantidade = -30`, [p.id]);
+  }
+  const vb = await one(`SELECT produto_id FROM sede.estoque_movimentos WHERE origem LIKE 'shopee:%' AND tipo='saida_venda' LIMIT 1`);
+  if (vb) await q(`INSERT INTO sede.estoque_vinculos (chave, produto_id, unidades) VALUES ('58222048892:kit10',$1,10) ON CONFLICT (chave) DO UPDATE SET unidades=10`, [vb.produto_id]);
+  await q(`INSERT INTO sede.config (chave, valor) VALUES ('fix_shopee_kit10_v1', 'true') ON CONFLICT (chave) DO NOTHING`);
+}
