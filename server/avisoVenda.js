@@ -87,6 +87,7 @@ export async function custoDoPedido(p) {
 export async function dadosVenda(p, cfg) {
   const nomes = cfg.aviso_venda_nomes_contas || {};
   const itens = (p.itens || []).map((i) => ({ titulo: i.titulo, quantidade: Number(i.quantidade || 1), valor: r2(Number(i.preco_unitario || 0) * Number(i.quantidade || 1)), tarifa: Number(i.tarifa || 0) * Number(i.quantidade || 1) }));
+  (p.itens || []).forEach((orig, k) => { if (orig.variacao && /kit\s*\d+/i.test(orig.variacao)) itens[k].titulo = `${String(itens[k].titulo).replace(/\s*caixa\s*c\/\s*\d+\s*un/i, '')} — ${orig.variacao}`; });
   (p.itens || []).forEach((orig, k) => { const v = String(orig.variacao || ''); itens[k].qtdTxt = /kit\s*\d+/i.test(v) ? unidadeTxt(v, itens[k].quantidade) : unidadeTxt(itens[k].titulo, itens[k].quantidade); });
   const valor = r2(itens.reduce((a, i) => a + i.valor, 0));
   const qtd = itens.reduce((a, i) => a + i.quantidade, 0);
