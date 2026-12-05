@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sede dos Agentes · Coletor (ML + Shopee)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Busca o preço do anúncio ganhador do Mercado Livre e lê os pedidos da sua Central do Vendedor Shopee para a Sede dos Agentes.",
   "permissions": ["alarms", "scripting", "tabs", "storage"],
   "host_permissions": ["https://www.mercadolivre.com.br/*", "https://seller.shopee.com.br/*", "__SEDE__/*"],

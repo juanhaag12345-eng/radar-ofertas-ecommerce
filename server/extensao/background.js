@@ -51,9 +51,10 @@ async function avisar(corpo) {
 // Não altera nada na Shopee.
 async function lerPedidosShopee(jaVistos) {
   const api = async (caminho, corpo) => {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
     const r = await fetch(`https://seller.shopee.com.br${caminho}`, corpo
-      ? { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }
-      : { credentials: 'include' });
+      ? { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo), signal: ctl.signal }
+      : { credentials: 'include', signal: ctl.signal }).finally(() => clearTimeout(tm));
     const t = await r.text();
     let j; try { j = JSON.parse(t); } catch { throw new Error(`resposta inválida (${r.status})`); }
     if (j.code !== 0 && j.error) throw new Error(`erro ${j.error}${j.error_msg ? ' ' + j.error_msg : ''}`);
@@ -91,25 +92,36 @@ async function lerPedidosShopee(jaVistos) {
 }
 
 let shopeeRodando = false;
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+// Lê dentro de uma aba da Central do Vendedor (mesma sessão do site — o jeito que a Shopee aceita).
+// Se não houver aba aberta, abre uma em segundo plano e fecha no fim.
 async function shopee() {
   if (shopeeRodando) return; shopeeRodando = true;
+  let criada = null;
   try {
     const { vistos = {} } = await chrome.storage.local.get('vistos').catch(() => ({}));
-    let pedidos; let modo = 'extensao';
-    try { pedidos = await lerPedidosShopee(vistos); } catch (e1) {
-      // plano B: roda a leitura dentro de uma aba da Central do Vendedor já aberta
-      const [aba] = await chrome.tabs.query({ url: 'https://seller.shopee.com.br/*' });
-      if (!aba) { await avisarShopee({ erro: `Não consegui ler a Shopee (${e1.message}). Abra seller.shopee.com.br no Chrome e entre na sua conta.` }); return; }
-      const [res] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, world: 'MAIN', func: lerPedidosShopee, args: [vistos] });
-      pedidos = res?.result; modo = 'aba';
-      if (!Array.isArray(pedidos)) { await avisarShopee({ erro: 'Não consegui ler os pedidos da Shopee — entre de novo em seller.shopee.com.br.' }); return; }
+    let [aba] = await chrome.tabs.query({ url: 'https://seller.shopee.com.br/*' });
+    if (!aba) {
+      criada = await chrome.tabs.create({ url: 'https://seller.shopee.com.br/portal/sale/order', active: false, pinned: true });
+      aba = criada;
+      for (let k = 0; k < 40; k++) { await esperar(1000); const t = await chrome.tabs.get(aba.id).catch(() => null); if (t?.status === 'complete') break; }
+      await esperar(2500);
+      const t = await chrome.tabs.get(aba.id).catch(() => null);
+      if (!t || !/seller\.shopee\.com\.br\/portal/.test(t.url || '')) { await avisarShopee({ erro: 'A Central do Vendedor da Shopee pediu login — entre em seller.shopee.com.br no Chrome.' }); return; }
     }
-    const r = await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify({ pedidos, modo }) });
+    const exec = chrome.scripting.executeScript({ target: { tabId: aba.id }, world: 'MAIN', func: lerPedidosShopee, args: [vistos] });
+    const [res] = await Promise.race([exec, esperar(170000).then(() => { throw new Error('a leitura da Shopee demorou demais'); })]);
+    const pedidos = res?.result;
+    if (!Array.isArray(pedidos)) { await avisarShopee({ erro: 'Não consegui ler os pedidos — entre de novo em seller.shopee.com.br.' }); return; }
+    const r = await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify({ pedidos, modo: criada ? 'aba-auto' : 'aba' }) });
     if (r.ok) {
       for (const p of pedidos) if (p.receita) vistos[p.order_sn] = p.chave;
       await chrome.storage.local.set({ vistos });
     }
-  } catch (e) { await avisarShopee({ erro: String(e.message || e).slice(0, 150) }); } finally { shopeeRodando = false; }
+  } catch (e) { await avisarShopee({ erro: String(e.message || e).slice(0, 150) }); } finally {
+    if (criada) await chrome.tabs.remove(criada.id).catch(() => {});
+    shopeeRodando = false;
+  }
 }
 async function avisarShopee(corpo) {
   await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify(corpo) }).catch(() => {});
