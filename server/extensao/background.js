@@ -92,7 +92,6 @@ async function lerPedidosShopee(jaVistos) {
 }
 
 let shopeeRodando = false;
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 // Lê dentro de uma aba da Central do Vendedor (mesma sessão do site — o jeito que a Shopee aceita).
 // Se não houver aba aberta, abre uma em segundo plano e fecha no fim.
 async function shopee() {
