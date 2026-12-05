@@ -24,7 +24,9 @@ function situacao(p) {
 async function aplicarKits(itens, kits) {
   for (const i of itens) {
     const regras = kits[String(i.item_id || '').split(':')[0]] || [];
-    const r = regras.find((k) => Number(i.preco_lista) <= Number(k.ate_preco));
+    // a variação escolhida pelo comprador manda: "Kit C/10 Unidades" = 10 un
+    const nv = Number((String(i.variacao || '').match(/(\d{1,3})\s*(?:unid|un\b)/i) || String(i.variacao || '').match(/c\/\s*(\d{1,3})/i) || [])[1]);
+    const r = nv > 0 ? { unidades: nv, nome: i.variacao } : regras.find((k) => Number(i.preco_lista) <= Number(k.ate_preco));
     if (!r) continue;
     const base = String(i.item_id).split(':')[0];
     i.item_id = `${base}:kit${r.unidades}`; i.variacao = r.nome || `Kit ${r.unidades} un`;
@@ -43,7 +45,7 @@ export async function receberPedidosShopee(pedidos = []) {
     const id = `shopee:${sn}`;
     const s = situacao(p);
     const rec = p.receita || null;
-    const itens0 = (p.itens || []).map((i) => ({ titulo: String(i.titulo || '').slice(0, 200), item_id: i.item_id || null, variacao: i.variacao || null, sku: i.sku || null, quantidade: Number(i.quantidade || 1), preco_lista: Number(i.preco_unitario || 0) }));
+    const itens0 = (p.itens || []).map((i) => ({ titulo: String(i.titulo || '').slice(0, 200), item_id: i.item_id || null, variacao: i.variacao || null, model_id: i.model_id || null, sku: i.sku || null, quantidade: Number(i.quantidade || 1), preco_lista: Number(i.preco_unitario || 0) }));
     await aplicarKits(itens0, kits);
     const bruto = itens0.reduce((a, i) => a + i.preco_lista * i.quantidade, 0) || 1;
     // Valor da venda = subtotal dos produtos (o que a Shopee repassa como venda, já com descontos do vendedor)

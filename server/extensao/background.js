@@ -82,7 +82,7 @@ async function lerPedidosShopee(jaVistos) {
       status_texto: d.status_info?.status || null, criado_em: d.create_time, pago_em: pagoEm, despachar_ate: d.ship_by_date || null,
       transportadora: d.fulfillment_carrier_name || d.actual_carrier || null, total_pago: Number(d.total_price || 0),
       comprador: d.buyer_user?.user_name || null, chave,
-      itens: (d.order_items || []).map((i) => ({ titulo: i.product?.name || '', item_id: String(i.item_id || i.product?.item_id || ''), variacao: i.item_model?.name || null, sku: i.item_model?.sku || i.product?.sku || null, quantidade: Number(i.amount || 1), preco_unitario: Number(i.order_price || 0) })),
+      itens: (d.order_items || []).map((i) => ({ titulo: i.product?.name || '', item_id: String(i.item_id || i.product?.item_id || ''), variacao: i.item_model?.name || null, model_id: String(i.model_id || ''), sku: i.item_model?.sku || i.product?.sku || null, quantidade: Number(i.amount || 1), preco_unitario: Number(i.order_price || 0) })),
       receita,
     });
     await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
