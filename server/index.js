@@ -18,6 +18,7 @@ import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
+import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
 import { imagemVenda } from './cartaoVenda.js';
 import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
@@ -723,6 +724,19 @@ app.post('/api/coletor/shopee', autColetor, wrap(async (req, res) => {
   if (r.novos || r.atualizados) await baixarVendas().catch(() => {});
   res.json({ ok: true, ...r });
 }));
+// Shopee API oficial: autorizar a loja e receber o retorno
+app.get('/api/shopee/conectar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).send('Só a Diretoria');
+  if (!shopeeApiConfigurada()) return res.status(400).send('Faltam SHOPEE_PARTNER_ID e SHOPEE_PARTNER_KEY nas variáveis do Railway.');
+  res.redirect(linkAutorizacao(`https://${req.get('host')}/api/shopee/callback`));
+}));
+app.get('/api/shopee/callback', autenticar, wrap(async (req, res) => {
+  try {
+    await trocarCodigo(String(req.query.code || ''), String(req.query.shop_id || ''));
+    sincronizarShopeeApi().then(() => baixarVendas()).catch((e) => console.error('[shopee-api]', e.message));
+    res.redirect('/?shopee=conectada');
+  } catch (e) { res.status(400).send(`Não consegui conectar a Shopee: ${e.message}`); }
+}));
 // Importação manual (Diretoria logada) — mesmo formato da extensão
 app.post('/api/shopee/importar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
@@ -746,7 +760,8 @@ app.get('/api/coletor/status', autenticar, wrap(async (req, res) => {
   const n = await one(`SELECT count(*)::int n FROM sede.concorrencia_coletas WHERE criado_em > now() - interval '24 hours'`);
   const sh = await one(`SELECT count(*)::int n, max(emitido_em) ultimo FROM sede.pedidos WHERE canal='shopee'`);
   res.json({ instalado: !!cfg.coletor_visto_em, visto_em: cfg.coletor_visto_em || null, ultima: cfg.coletor_ultima || null, erro: cfg.coletor_erro || null, coletas_24h: n.n,
-    shopee: { visto_em: cfg.shopee_visto_em || null, erro: cfg.shopee_erro || null, pedidos: sh.n, ultimo_pedido: sh.ultimo } });
+    shopee: { visto_em: cfg.shopee_visto_em || null, erro: cfg.shopee_erro || null, pedidos: sh.n, ultimo_pedido: sh.ultimo,
+      api: { configurada: shopeeApiConfigurada(), conectada: !!cfg.shopee_api?.refresh_token, lido_em: cfg.shopee_api_lido_em || null, erro: cfg.shopee_api_erro || null } } });
 }));
 // ---------------- Calculadora do Simples Nacional ----------------
 app.get('/api/simples', autenticar, wrap(async (req, res) => {
@@ -972,6 +987,10 @@ async function iniciarRotinas() {
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('aviso-venda', verificarNovasVendas, 1, 60000);
   agendar('whatsapp-despachos', verificarAgendaDespachos, 1, 50000);
+  agendar('shopee-api', async () => {
+    try { const r = await sincronizarShopeeApi(); if (!r.pulado && (r.novos || r.atualizados)) await baixarVendas(); }
+    catch (e) { await setConfig({ shopee_api_erro: { em: new Date().toISOString(), msg: e.message.slice(0, 200) } }); throw e; }
+  }, 2, 70000);
   agendar('radar-oportunidades', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h < 6) return;

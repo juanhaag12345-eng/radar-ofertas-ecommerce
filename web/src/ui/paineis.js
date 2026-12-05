@@ -441,6 +441,7 @@ export class Paineis {
       const ativo = st.visto_em && Date.now() - new Date(st.visto_em).getTime() < 15 * 60000;
       box.querySelector('.st').className = `st st-${ativo ? 'conectado' : 'desconectado'}`; box.querySelector('.st').textContent = ativo ? 'Funcionando' : st.instalado ? 'Parado (Chrome fechado?)' : 'Não instalado';
       box.querySelector('.coletor-status').innerHTML = `${st.coletas_24h} preços lidos em 24 h${st.ultima ? ` · último ${tempoRelativo(st.ultima)}` : ''}${st.erro ? ` · <span class="neg">${esc(st.erro.msg)}</span>` : ''}`
+        + `<br/><b>Shopee · API oficial</b>: ${st.shopee?.api?.conectada ? `conectada · lida ${st.shopee.api.lido_em ? tempoRelativo(st.shopee.api.lido_em) : '—'}${st.shopee.api.erro ? ` · <span class="neg">${esc(st.shopee.api.erro.msg)}</span>` : ''}` : st.shopee?.api?.configurada ? '<a class="btn mini laranja" href="/api/shopee/conectar">Autorizar a loja na Shopee</a>' : 'aguardando aprovação do app na Shopee Open Platform'}`
         + `<br/><b>Shopee</b>: ${st.shopee?.visto_em ? `${st.shopee.pedidos} pedidos na Sede · lido ${tempoRelativo(st.shopee.visto_em)}` : 'ainda não leu (entre em seller.shopee.com.br no Chrome)'}${st.shopee?.erro && (!st.shopee.visto_em || st.shopee.erro.em > st.shopee.visto_em) ? ` · <span class="neg">${esc(st.shopee.erro.msg)}</span>` : ''}`;
     }).catch(() => {});
     this.corpo.querySelectorAll('form[data-con]').forEach((f) => {

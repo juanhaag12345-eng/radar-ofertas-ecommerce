@@ -91,6 +91,7 @@ export const CONFIG_PADRAO = {
   mp_ultimo_arquivo: '', mp_ultimo_pedido_saldo: null,
   coletor_chave: '', coletor_visto_em: null, coletor_ultima: null, coletor_erro: null,           // relatório de liberações do Mercado Pago (saldo da conta)
   shopee_visto_em: null, shopee_erro: null,
+  shopee_api: null, shopee_api_lido_em: null, shopee_api_erro: null, // API oficial (Open Platform)
   // anúncio Shopee com variação de kit menor (mesmo item): preço até X = N unidades
   shopee_kits: { '58222048892': [{ ate_preco: 150, unidades: 10, nome: 'Kit 10 un' }] },                   // pedidos da Shopee (extensão coletora)
   aviso_venda_ativo: true, aviso_venda_desde: null,           // aviso de cada venda paga no grupo do WhatsApp
