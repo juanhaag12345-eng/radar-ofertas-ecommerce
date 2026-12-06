@@ -474,7 +474,7 @@ export class Paineis {
     const precisa = d.plano.filter((p) => p.precisa);
     box.querySelector('.st').innerHTML = c.ativo ? '<span class="ok">ligado</span>' : '<span class="neg">desligado</span>';
     box.innerHTML = box.querySelector('header').outerHTML + `
-      <p class="meta">O Otávio calcula a venda média diária de cada produto, pede aprovação no grupo antes de acabar (a Müller leva ~72h), manda o pedido em PDF para a Michele e negocia 35 dias (ou 28). Para aprovar, responda no grupo: <b>ok, pode fazer o pedido</b>.</p>
+      <p class="meta">O Otávio calcula a venda média diária de cada produto, pede aprovação no grupo antes de acabar (a Müller leva ~72h), manda o pedido em PDF para a Michele e negocia 35 dias (ou 28). Para aprovar, responda no grupo: <b>ok, pode fazer o pedido</b>. Toda resposta para a Michele passa antes pelo grupo (<b>ok, pode mandar</b> ou <b>manda assim: …</b>).</p>
       <form class="compras-cfg">
         <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Agente de compras ligado</label>
         <label>WhatsApp da Michele (Müller)<input name="michele" value="${esc(c.michele)}" placeholder="47 9xxxx-xxxx" ${diretor ? '' : 'disabled'}/></label>

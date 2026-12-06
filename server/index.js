@@ -1012,7 +1012,11 @@ async function iniciarRotinas() {
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('aviso-venda', verificarNovasVendas, 1, 60000);
   agendar('whatsapp-despachos', verificarAgendaDespachos, 1, 50000);
-  migrarCompras().then(() => { iniciarComprador(); agendar('comprador', rotinaComprador, 5, 90000); }).catch((e) => console.error('[comprador]', e.message));
+  migrarCompras().then(async () => {
+    const c = await getConfig();
+    if (!c.compras_cfg_v1) await setConfig({ compras_cfg_v1: true, compras_ativo: true, compras_michele: '47992243591', compras_aprovadores: ['47991286191', '47991995904'],
+      compras_horarios: ['07:00'], compras_cobertura_dias: 7, compras_validar_mensagens: true });
+  }).then(() => { iniciarComprador(); agendar('comprador', rotinaComprador, 5, 90000); }).catch((e) => console.error('[comprador]', e.message));
   // 7h = dia anterior; 9h/16h/21h = o próprio dia (pedido do Juan, 06/12)
   getConfig().then(async (c) => {
     if (c.relatorio_7h_v1) return;

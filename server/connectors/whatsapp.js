@@ -260,6 +260,24 @@ export async function digitando(jid, ligado = true) {
 const aoConectar = new Set();
 export function quandoConectar(fn) { aoConectar.add(fn); }
 
+// número brasileiro → JID que existe no WhatsApp (com ou sem o 9 extra)
+const cacheJid = new Map();
+export async function jidDoNumero(num) {
+  let n = String(num || '').replace(/\D/g, ''); if (!n) throw new Error('número vazio');
+  if (!n.startsWith('55')) n = `55${n}`;
+  if (cacheJid.has(n)) return cacheJid.get(n);
+  const s = await pronto();
+  const cands = [n];
+  if (n.length === 13 && n[4] === '9') cands.push(n.slice(0, 4) + n.slice(5)); // sem o 9
+  if (n.length === 12) cands.push(`${n.slice(0, 4)}9${n.slice(4)}`); // com o 9
+  for (const c of cands) {
+    const r = await s.onWhatsApp(`${c}@s.whatsapp.net`).catch(() => []);
+    const ok = (r || []).find((x) => x.exists);
+    if (ok) { cacheJid.set(n, ok.jid); return ok.jid; }
+  }
+  throw new Error(`O número ${num} não está no WhatsApp`);
+}
+
 export async function enviarTexto(jid, texto) {
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');

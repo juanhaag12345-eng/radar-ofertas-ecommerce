@@ -8,7 +8,8 @@ import PDFDocument from 'pdfkit';
 import { q, one, many } from '../db.js';
 import { getConfig, setConfig, evento } from '../core.js';
 import { cliente } from './cerebro.js';
-import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp, meuNumero } from '../connectors/whatsapp.js';
+import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
+import { buscarProdutosMuller } from '../connectors/muller.js';
 import { limparPDF } from '../documentos.js';
 import { custoMullerDoTitulo } from '../avisoVenda.js';
 
@@ -20,7 +21,7 @@ const soNum = (t) => String(t || '').replace(/\D/g, '');
 const horaSP = () => Number(new Date().toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', hour12: false })) % 24;
 export const saudacao = () => { const h = horaSP(); return h >= 5 && h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-const jidDe = (num) => `${soNum(num).replace(/^(?!55)/, '55')}@s.whatsapp.net`;
+const mesmoNumero = (a, b) => { const x = soNum(a); const y = soNum(b); return !!x && !!y && x.slice(-8) === y.slice(-8); };
 
 export async function migrarCompras() {
   await q(`CREATE TABLE IF NOT EXISTS sede.compras (
@@ -32,12 +33,13 @@ export async function migrarCompras() {
     conversa jsonb NOT NULL DEFAULT '[]', observacao text,
     criado_em timestamptz NOT NULL DEFAULT now(), atualizado_em timestamptz NOT NULL DEFAULT now()
   )`);
+  await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS rascunho jsonb`);
 }
 
 // ---------------- Planejamento (números, sem IA) ----------------
 export async function planejarCompras() {
   const cfg = await getConfig();
-  const lead = Number(cfg.compras_lead_dias ?? 3); const seg = Number(cfg.compras_seguranca_dias ?? 3); const cob = Number(cfg.compras_cobertura_dias ?? 14);
+  const lead = Number(cfg.compras_lead_dias ?? 3); const seg = Number(cfg.compras_seguranca_dias ?? 3); const cob = Number(cfg.compras_cobertura_dias ?? 7);
   const prods = await many(`SELECT p.*, coalesce(sum(m.quantidade),0)::int saldo,
       coalesce(-sum(m.quantidade) FILTER (WHERE m.tipo='saida_venda' AND m.criado_em > now() - interval '7 days'),0)::int v7,
       coalesce(-sum(m.quantidade) FILTER (WHERE m.tipo='saida_venda' AND m.criado_em > now() - interval '21 days'),0)::int v21,
@@ -80,7 +82,7 @@ export async function planejarCompras() {
       custo_un: custoUn, preco_negociado: !!neg,
     };
     if (disponivel > ponto) { out.push({ ...item, precisa: false }); continue; }
-    const alvo = media * (lead + cob) - disponivel; // cobre a entrega + 14 dias
+    const alvo = media * (lead + cob) - disponivel; // cobre a entrega + os dias de cobertura (7)
     const caixas = Math.max(1, Math.ceil(alvo / emb));
     out.push({ ...item, precisa: true, caixas, unidades: caixas * emb, valor: r2(caixas * emb * item.custo_un), sem_muller: !p.id_erp_muller });
   }
@@ -88,6 +90,12 @@ export async function planejarCompras() {
 }
 
 // ---------------- Grupo: pedido de aprovação ----------------
+function mensagemAbertura(c) {
+  const alvos = (c.itens || []).filter((i) => i.preco_alvo);
+  return `${saudacao()}, Michele! Tudo bem? Segue nosso pedido (${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}, ${brl(c.total)}). Consegue fazer com prazo de 35 dias para pagamento?`
+    + (alvos.length ? ` E conseguiria ${alvos.map((i) => `${i.nome.split(' ').slice(0, 4).join(' ')} a ${brl(i.preco_alvo)}/un`).join(', ')}?` : '');
+}
+
 function textoAprovacao(c) {
   const linhas = [`🛒 *Pedido de compra Müller #C${c.id} — preciso da aprovação*`, ''];
   c.itens.forEach((it, i) => {
@@ -96,13 +104,15 @@ function textoAprovacao(c) {
     linhas.push(`Venda média: ${String(it.media_dia).replace('.', ',')} un/dia`);
     linhas.push(`Última compra: ${it.ultima_compra ? `${dataBR(it.ultima_compra.em)} · ${it.ultima_compra.unidades} un` : 'sem registro'}`);
     linhas.push(`Sugestão: *${it.caixas} ${it.embalagem > 1 ? `cx (c/${it.embalagem})` : 'un'} = ${it.unidades} un* · ${brl(it.custo_un)}/un · ${brl(it.valor)}`);
+    if (it.preco_alvo) linhas.push(`🎯 Negociar com a Michele: ${brl(it.preco_alvo)}/un`);
     linhas.push('');
   });
   const prev = new Date(Date.now() + 72 * 3600e3);
   linhas.push(`💰 *Valor final do pedido: ${brl(c.total)}*`);
   linhas.push(`🚚 Previsão de entrega: ${dataBR(prev)} (Müller leva ~72h)`);
   linhas.push(`📅 Vou pedir prazo de 35 dias (se não der, 28).`);
-  linhas.push('', 'Para aprovar, responda: *ok, pode fazer o pedido*');
+  linhas.push('', `✉️ Mensagem que vou mandar para a Michele junto com o PDF:\n_${mensagemAbertura(c)}_`);
+  linhas.push('', 'Para aprovar, responda: *ok, pode fazer o pedido*', 'Para mudar: diga o que ajustar (ex.: "diminui o Kinder Joy para 3 caixas", "tira o Pato", "adiciona 2 cx de Nutella", "negocia o Kinder a 5,10").');
   return linhas.join('\n');
 }
 
@@ -153,7 +163,7 @@ async function registrar(id, quem, texto) {
   await q(`UPDATE sede.compras SET conversa = conversa || $2::jsonb, atualizado_em=now() WHERE id=$1`, [id, JSON.stringify([{ quem, texto: String(texto).slice(0, 2000), em: new Date().toISOString() }])]);
 }
 async function falarComMichele(c, texto, { pdf = null } = {}) {
-  const cfg = await getConfig(); const jid = jidDe(cfg.compras_michele);
+  const cfg = await getConfig(); const jid = await jidDoNumero(cfg.compras_michele);
   await digitando(jid, true);
   await esperar(Math.min(12000, 2500 + texto.length * 45)); // tempo de digitar, como uma pessoa
   if (pdf) await enviarDocumento(jid, pdf, `Pedido_Radar_Ofertas_C${c.id}.pdf`, texto);
@@ -169,9 +179,7 @@ async function avisarGrupo(texto) {
 async function enviarPedidoMichele(c) {
   await q(`UPDATE sede.compras SET status='negociando', prazo_tentado=35, enviado_em=now() WHERE id=$1`, [c.id]);
   const pdf = await pdfPedido(c);
-  await falarComMichele(c, `${saudacao()}, Michele! Tudo bem?`);
-  await esperar(4000 + Math.random() * 3000);
-  await falarComMichele(c, `Segue nosso pedido (${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}, ${brl(c.total)}). Consegue fazer com prazo de 35 dias para pagamento?`, { pdf });
+  await falarComMichele(c, mensagemAbertura(c), { pdf });
   await avisarGrupo(`📤 Pedido #C${c.id} enviado para a Michele (PDF). Pedi prazo de 35 dias — aviso assim que ela responder.`);
 }
 
@@ -181,8 +189,9 @@ Cumprimente conforme o horário ("${'{SAUDACAO}'}") só no começo de uma conver
 NEGOCIAÇÃO DE PRAZO (regra fixa): peça sempre 35 dias. Se ela disser que não consegue 35, peça 28 dias. Se ela disser que não consegue nem 28, NÃO aceite nada — diga que vai confirmar com a diretoria e já retorna, e marque escalar=true.
 Se ela aceitar 35 ou 28, confirme o pedido de forma simpática e pergunte (se ela não disse) a previsão de entrega.
 Nunca mude quantidades, produtos ou valores por conta própria; se ela propuser troca/falta de produto, diga que vai confirmar e marque escalar=true.
-HONESTIDADE: você é um assistente automático de compras da Radar Ofertas. Nunca diga que é uma pessoa/humano. Se ela perguntar se é robô, IA ou se está falando com uma pessoa, responda com sinceridade que é o assistente de compras da Radar Ofertas e que o Juan pode falar com ela a qualquer momento (marque avisar_grupo).
-Responda SOMENTE com um JSON: {"resposta": "texto para a Michele ou vazio se não precisa responder", "prazo_aceito": 35|28|null, "recusou_28": true|false, "escalar": true|false, "previsao_entrega": "AAAA-MM-DD"|null, "avisar_grupo": "resumo curto para a diretoria ou vazio"}`;
+PREÇO: se o pedido tiver "preço-alvo" em algum item, negocie esse preço com educação (ex.: "consegue fazer o X a R$ Y?"). Se ela não conseguir o preço-alvo, não insista mais de uma vez: marque escalar=true e diga que vai confirmar com a diretoria.
+Nunca diga que é uma pessoa/humano. Se ela perguntar se está falando com um robô, IA, assistente ou com uma pessoa: NÃO responda nada (resposta vazia) e marque pergunta_robo=true — a Diretoria decide o que dizer.
+Responda SOMENTE com um JSON: {"resposta": "texto para a Michele ou vazio se não precisa responder", "prazo_aceito": 35|28|null, "recusou_28": true|false, "escalar": true|false, "pergunta_robo": true|false, "previsao_entrega": "AAAA-MM-DD"|null, "avisar_grupo": "resumo curto para a diretoria ou vazio"}`;
 
 let fila = new Map(); // compraId -> timer (junta mensagens seguidas da Michele)
 async function aoMensagemMichele(ev) {
@@ -202,12 +211,18 @@ async function responderMichele(id) {
   if (!c || c.status === 'aguardando_diretoria') return; // esperando Juan/Djow decidirem
   const cfg = await getConfig();
   const hist = (c.conversa || []).slice(-20).map((m) => `${m.quem === 'michele' ? 'Michele' : 'Otávio'}: ${m.texto}`).join('\n');
-  const ctx = `Pedido #C${c.id}: ${c.itens.map((i) => `${i.caixas}x ${i.nome}`).join('; ')} · total ${brl(c.total)}.\nSituação: ${c.status}${c.prazo_acordado ? `, prazo já acordado ${c.prazo_acordado} dias` : `, prazo pedido agora: ${c.prazo_tentado || 35} dias`}.\nConversa até agora:\n${hist}`;
+  const ctx = `Pedido #C${c.id}: ${c.itens.map((i) => `${i.caixas} cx ${i.nome} (tabela ${brl(i.custo_un)}/un${i.preco_alvo ? `, PREÇO-ALVO ${brl(i.preco_alvo)}/un` : ''})`).join('; ')} · total ${brl(c.total)}.\nSituação: ${c.status}${c.prazo_acordado ? `, prazo já acordado ${c.prazo_acordado} dias` : `, prazo pedido agora: ${c.prazo_tentado || 35} dias`}.\nConversa até agora:\n${hist}`;
   const ia = await cliente();
   const r = await ia.messages.create({ model: cfg.modelo_chat || 'claude-opus-5-5', max_tokens: 800,
     system: PERSONA.replace('{SAUDACAO}', saudacao()), messages: [{ role: 'user', content: ctx }] });
   const bruto = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   let d; try { d = JSON.parse(bruto.slice(bruto.indexOf('{'), bruto.lastIndexOf('}') + 1)); } catch { d = { resposta: '', escalar: true, avisar_grupo: 'Não entendi a última mensagem da Michele — podem olhar?' }; }
+  if (d.pergunta_robo) {
+    await q(`UPDATE sede.compras SET status='aguardando_diretoria' WHERE id=$1`, [c.id]);
+    const ult = (c.conversa || []).filter((m) => m.quem === 'michele').slice(-1)[0]?.texto || '';
+    await avisarGrupo(`🤖❓ *Pedido #C${c.id}:* a Michele perguntou se está falando com um robô: "${ult}"\nNão respondi. Digam o que responder com *manda assim: (texto)*, ou respondam vocês direto para ela.`);
+    return;
+  }
   if (d.prazo_aceito === 35 || d.prazo_aceito === 28) {
     const prev = d.previsao_entrega ? new Date(`${d.previsao_entrega}T18:00:00-03:00`) : new Date(Date.now() + 72 * 3600e3);
     await q(`UPDATE sede.compras SET status='confirmado', prazo_acordado=$2, confirmado_em=now(), previsao_entrega=$3 WHERE id=$1`, [c.id, d.prazo_aceito, prev]);
@@ -220,7 +235,54 @@ async function responderMichele(id) {
     await q(`UPDATE sede.compras SET prazo_tentado=28 WHERE id=$1`, [c.id]);
   }
   if (d.avisar_grupo && !(d.recusou_28 || d.escalar)) await avisarGrupo(`ℹ️ Pedido #C${c.id}: ${d.avisar_grupo}`);
-  if (d.resposta && d.resposta.trim()) await falarComMichele(c, d.resposta.trim());
+  if (d.resposta && d.resposta.trim()) await enviarOuValidar(c, d.resposta.trim());
+}
+
+// Enquanto a Diretoria quiser validar, toda mensagem para a Michele passa antes pelo grupo
+async function enviarOuValidar(c, texto) {
+  const cfg = await getConfig();
+  if (cfg.compras_validar_mensagens === false) return falarComMichele(c, texto);
+  await q('UPDATE sede.compras SET rascunho=$2 WHERE id=$1', [c.id, JSON.stringify({ texto, em: new Date().toISOString() })]);
+  await avisarGrupo(`✉️ *Pedido #C${c.id} — resposta para a Michele (aguardando vocês):*\n_${texto}_\n\nPara enviar: *ok, pode mandar* · para mudar: *manda assim: (texto)*`);
+}
+
+// ---------------- Ajustes pedidos pela Diretoria no grupo ----------------
+async function ajustarPedido(c, ev) {
+  const cfg = await getConfig();
+  const lista = c.itens.map((i, k) => `${k}: ${i.nome} — ${i.caixas} cx de ${i.embalagem} un (${i.unidades} un) a ${brl(i.custo_un)}/un${i.preco_alvo ? `, preço-alvo ${brl(i.preco_alvo)}` : ''}`).join('\n');
+  const ia = await cliente();
+  const r = await ia.messages.create({ model: cfg.modelo_chat || 'claude-opus-5-5', max_tokens: 700,
+    system: `Você é o Otávio, comprador. A Diretoria (Juan/Djow) mandou uma mensagem no grupo sobre o pedido de compra abaixo, que ainda NÃO foi aprovado. Entenda se ela pede ajuste e devolva SOMENTE JSON:
+{"ajuste": true|false, "mudancas": [{"acao": "quantidade", "item": n, "caixas": n} | {"acao": "somar", "item": n, "caixas": n (pode ser negativo)} | {"acao": "remover", "item": n} | {"acao": "adicionar", "busca": "nome do produto na Müller", "caixas": n} | {"acao": "preco_alvo", "item": n, "preco_un": numero}], "resumo": "o que entendeu, curto"}
+Quantidades são em CAIXAS da Müller, a não ser que falem "unidades" (aí converta dividindo pela embalagem e arredonde para cima). "Kit com 3" = 3 unidades. Se a mensagem não for sobre o pedido (conversa normal), ajuste=false.`,
+    messages: [{ role: 'user', content: `Pedido #C${c.id}:\n${lista}\n\nMensagem: "${ev.texto}"` }] });
+  const bruto = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  let d; try { d = JSON.parse(bruto.slice(bruto.indexOf('{'), bruto.lastIndexOf('}') + 1)); } catch { return; }
+  if (!d.ajuste || !Array.isArray(d.mudancas) || !d.mudancas.length) return;
+  let itens = c.itens.map((i) => ({ ...i })); const remover = new Set(); const avisos = [];
+  for (const mu of d.mudancas) {
+    const it = itens[mu.item];
+    if (mu.acao === 'quantidade' && it) it.caixas = Math.max(0, Math.round(mu.caixas));
+    if (mu.acao === 'somar' && it) it.caixas = Math.max(0, it.caixas + Math.round(mu.caixas));
+    if (mu.acao === 'remover' && it) remover.add(mu.item);
+    if (mu.acao === 'preco_alvo' && it && mu.preco_un > 0) it.preco_alvo = r2(mu.preco_un);
+    if (mu.acao === 'adicionar' && mu.busca) {
+      const achados = await buscarProdutosMuller({ termo: mu.busca, limite: 5 }).catch(() => []);
+      const pm = (achados || []).find((x) => Number(x.preco_unitario) > 0);
+      if (!pm) { avisos.push(`não achei "${mu.busca}" com preço na Müller`); continue; }
+      const emb = Number(pm.unidades_caixa || 1);
+      itens.push({ produto_id: null, nome: pm.nome, id_erp: pm.id_erp, saldo: 0, transito: 0, media_dia: 0, dias_estoque: 0, embalagem: emb, label: `CX c/${emb}`,
+        ultima_compra: null, custo_un: Number(pm.preco_unitario), precisa: true, caixas: Math.max(1, Math.round(mu.caixas || 1)), adicionado: true });
+    }
+  }
+  itens = itens.filter((i, k) => !remover.has(k) && i.caixas > 0).map((i) => ({ ...i, unidades: i.caixas * i.embalagem, valor: r2(i.caixas * i.embalagem * i.custo_un) }));
+  if (!itens.length) {
+    await q(`UPDATE sede.compras SET status='cancelado', observacao='zerado pela Diretoria' WHERE id=$1`, [c.id]);
+    await avisarGrupo(`🛑 Pedido #C${c.id} ficou sem itens — cancelei.`); return;
+  }
+  const total = r2(itens.reduce((a, i) => a + i.valor, 0));
+  const novo = await one('UPDATE sede.compras SET itens=$2, total=$3, atualizado_em=now() WHERE id=$1 RETURNING *', [c.id, JSON.stringify(itens), total]);
+  await avisarGrupo(`✏️ Ajustei: ${d.resumo || 'pedido atualizado'}${avisos.length ? ` (${avisos.join('; ')})` : ''}\n\n${textoAprovacao(novo)}`);
 }
 
 // ---------------- Grupo: aprovações e decisões da Diretoria ----------------
@@ -231,7 +293,7 @@ async function ehDiretoria(ev) {
   if (ev.porSede) return false; // mensagem que a própria Sede mandou
   if (ev.deMim) return true; // o número da Sede é o do Juan: o que ele digita no celular vale
   if (!aprov.length) return true; // sem lista: qualquer integrante do grupo (Juan/Djow) aprova
-  return (ev.fones || []).some((f) => aprov.some((a) => f.endsWith(a.slice(-9))));
+  return (ev.fones || []).some((f) => aprov.some((a) => mesmoNumero(f, a)));
 }
 async function aoMensagemGrupo(ev) {
   const t = normal(ev.texto);
@@ -247,6 +309,24 @@ async function aoMensagemGrupo(ev) {
     await enviarPedidoMichele(c);
     return;
   }
+  // mensagem para a Michele validada pela Diretoria
+  const ativo = await one(`SELECT * FROM sede.compras WHERE status IN ('negociando','aguardando_diretoria','confirmado') ORDER BY id DESC LIMIT 1`);
+  if (ativo && /\bok\b.*pode mandar/.test(t) && ativo.rascunho?.texto) {
+    await q('UPDATE sede.compras SET rascunho=NULL WHERE id=$1', [ativo.id]);
+    await falarComMichele(ativo, ativo.rascunho.texto);
+    await avisarGrupo(`📨 Enviado para a Michele (pedido #C${ativo.id}).`);
+    return;
+  }
+  const ma = String(ev.texto || '').match(/manda assim\s*:\s*([\s\S]+)/i);
+  if (ativo && ma) {
+    await q(`UPDATE sede.compras SET rascunho=NULL, status=CASE WHEN status='aguardando_diretoria' THEN 'negociando' ELSE status END WHERE id=$1`, [ativo.id]);
+    await falarComMichele(ativo, ma[1].trim());
+    await avisarGrupo(`📨 Enviado para a Michele (pedido #C${ativo.id}).`);
+    return;
+  }
+  // ajustes na sugestão antes da aprovação (quantidade, tirar, adicionar, preço-alvo)
+  const pend = await one(`SELECT * FROM sede.compras WHERE status='aguardando_aprovacao' ORDER BY id DESC LIMIT 1`);
+  if (pend) return ajustarPedido(pend, ev);
   const c = await one(`SELECT * FROM sede.compras WHERE status='aguardando_diretoria' ORDER BY id DESC LIMIT 1`);
   if (!c) return;
   const m = t.match(/fechar com (\d{1,3}) dias/);
@@ -281,7 +361,7 @@ export function iniciarComprador() {
     if (ev.porSede) return;
     if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) return aoMensagemGrupo(ev);
     const mic = soNum(cfg.compras_michele);
-    if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => f.endsWith(mic.slice(-9)))) {
+    if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => mesmoNumero(f, mic))) {
       if (ev.deMim) return assumidoPeloJuan(ev); // Juan respondeu ela pelo celular
       return aoMensagemMichele(ev);
     }
@@ -305,8 +385,8 @@ export async function acompanharEntregas() {
     const h = horaSP();
     if (venceu && !jaCobrou && h >= 8 && h <= 18 && statusWhatsApp().status === 'conectado' && cfg.compras_michele) {
       await q('UPDATE sede.compras SET cobrado_em=now() WHERE id=$1', [c.id]);
-      await falarComMichele(c, `${saudacao()}, Michele! Tudo bem? O pedido que fechamos dia ${dataBR(c.confirmado_em)} ainda não chegou por aqui. Tem uma previsão de entrega?`);
-      await avisarGrupo(`⏰ Pedido #C${c.id}: passaram 72h e a NF não chegou. Perguntei a previsão para a Michele.`);
+      await avisarGrupo(`⏰ Pedido #C${c.id}: passaram 72h e a NF da Müller não chegou.`);
+      await enviarOuValidar(c, `${saudacao()}, Michele! Tudo bem? O pedido que fechamos dia ${dataBR(c.confirmado_em)} ainda não chegou por aqui. Tem uma previsão de entrega?`);
     }
   }
 }
