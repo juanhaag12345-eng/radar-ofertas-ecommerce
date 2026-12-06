@@ -127,6 +127,23 @@ export async function conectarWhatsApp({ telefone } = {}) {
   sock = s;
   s.ev.on('creds.update', salvarCreds);
   trocasAdv = []; ultimoQR = null;
+  // Mensagens recebidas (grupo e conversas) → quem se inscreveu (ex.: agente de compras)
+  s.ev.on('messages.upsert', ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const m of messages || []) {
+      try {
+        if (!m?.message || m.key?.remoteJid === 'status@broadcast') continue;
+        const msg = m.message.ephemeralMessage?.message || m.message;
+        const texto = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.documentMessage?.caption || '';
+        const tipo = msg.documentMessage ? 'documento' : msg.imageMessage ? 'imagem' : msg.audioMessage ? 'audio' : 'texto';
+        const num = (j) => (j ? String(j).split('@')[0].split(':')[0] : null);
+        const fones = [m.key.participant, m.key.participantAlt, m.key.participantPn, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn].filter((j) => /@s\.whatsapp\.net$/.test(j || '')).map(num);
+        const ev = { id: m.key.id, jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt || m.key.senderPn || null, deMim: !!m.key.fromMe, autor: m.key.participant || m.key.remoteJid, fones, nome: m.pushName || null,
+          texto: String(texto || ''), tipo, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
+        for (const fn of aoReceber) Promise.resolve(fn(ev)).catch((e) => console.error('[whatsapp] receber', e.message));
+      } catch (e) { console.error('[whatsapp] upsert', e.message); }
+    }
+  });
   // Desde 2026 o WhatsApp, depois da 1ª leitura, manda "companion_reg_refresh" e pede para escanear de novo:
   // é preciso trocar o segredo ADV e mostrar o próximo QR já com o segredo novo (a lib ainda não faz isso).
   s.ws.on('CB:notification', async (node) => {
@@ -224,6 +241,18 @@ export async function enviarImagem(jid, png, legenda = '') {
   return { ok: true, id: r?.key?.id };
 }
 
+const aoReceber = new Set();
+export function quandoReceber(fn) { aoReceber.add(fn); }
+export function meuNumero() { return sock?.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null; }
+export async function enviarDocumento(jid, buffer, nomeArquivo, legenda = '') {
+  const s = await pronto();
+  if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
+  const r = await s.sendMessage(jid, { document: buffer, mimetype: 'application/pdf', fileName: nomeArquivo, ...(legenda ? { caption: legenda } : {}) });
+  return { ok: true, id: r?.key?.id };
+}
+export async function digitando(jid, ligado = true) {
+  try { const s = await pronto(); await s.presenceSubscribe(jid).catch(() => {}); await s.sendPresenceUpdate(ligado ? 'composing' : 'paused', jid); } catch { /* */ }
+}
 // quem quiser reagir quando o número conectar (ex.: escolher o grupo padrão)
 const aoConectar = new Set();
 export function quandoConectar(fn) { aoConectar.add(fn); }

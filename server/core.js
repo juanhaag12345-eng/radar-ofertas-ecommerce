@@ -94,6 +94,8 @@ export const CONFIG_PADRAO = {
   shopee_api: null, shopee_api_lido_em: null, shopee_api_erro: null, // API oficial (Open Platform)
   // anúncio Shopee com variação de kit menor (mesmo item): preço até X = N unidades
   shopee_kits: { '58222048892': [{ ate_preco: 150, unidades: 10, nome: 'Kit 10 un' }] },                   // pedidos da Shopee (extensão coletora)
+  compras_ativo: false, compras_michele: null, compras_aprovadores: [],   // agente de compras (Otávio)
+  compras_lead_dias: 3, compras_seguranca_dias: 3, compras_cobertura_dias: 14, compras_horarios: ['09:30', '15:30'], compras_ultimo_slot: null,
   aviso_venda_ativo: true, aviso_venda_desde: null,           // aviso de cada venda paga no grupo do WhatsApp
   aviso_venda_contas_excluidas: ['Ofertas dia a dia'],
   aviso_venda_nomes_contas: { 'VENDAS NO RADAR': 'Vendas no Radar', VO20261125165833403: 'Vendas no Radar', 'RADAR OFERTAS': 'Radar Ofertas', 'JD STORE': 'JD Store', SHOPEE: 'Shopee' },

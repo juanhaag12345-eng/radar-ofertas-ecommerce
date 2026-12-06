@@ -7,7 +7,9 @@ export const PREDIO = { x0: -36, x1: 34, z0: -24, z1: 22 };
 const W = 7.5;
 export const SALAS = {
   // fileira norte (portas para o corredor C1, z = -4)
-  analista_muller: { x0: 4, x1: 4 + W, z0: -12, z1: -4, porta: 'sul', titulo: 'Compras · Müller' },
+  analista_muller: { x0: 4, x1: 4 + W, z0: -12, z1: -4, porta: 'sul', titulo: 'Compras · Müller', mesa_dx: 1.9 },
+  // comprador divide a sala de Compras com o analista (mesa do lado)
+  comprador: { x0: 4, x1: 4 + W, z0: -12, z1: -4, porta: 'sul', titulo: 'Compras · Müller', compartilhada: 'analista_muller', mesa_dx: -1.3 },
   pesquisador_ml: { x0: 4 + W, x1: 4 + 2 * W, z0: -12, z1: -4, porta: 'sul', titulo: 'Pesquisa de Preços' },
   especialista_ml: { x0: 4 + 2 * W, x1: 4 + 3 * W, z0: -12, z1: -4, porta: 'sul', titulo: 'Especialista ML' },
   inteligencia: { x0: 4 + 3 * W, x1: 34, z0: -12, z1: -4, porta: 'sul', titulo: 'Inteligência de Mercado' },
@@ -98,7 +100,7 @@ export function noMaisProximo(x, z) {
 export function mesaDe(chave) {
   // mesa na parte sul da sala, agente de frente para o corredor/câmera
   const s = SALAS[chave]; const c = centro(s);
-  const mx = c.x + 1.2; const mz = s.z1 - 2.4;
+  const mx = c.x + (s.mesa_dx ?? 1.2); const mz = s.z1 - 2.4;
   return { mesa: { x: mx, z: mz }, cadeira: { x: mx, z: mz - 0.82 }, olhar: { x: mx, z: mz + 3 }, entrada: { x: c.x - 0.1, z: mz - 0.82 }, no: `dentro_${chave}` };
 }
 export function visitaDe(chave) {

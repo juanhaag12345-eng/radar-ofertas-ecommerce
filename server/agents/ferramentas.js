@@ -63,6 +63,10 @@ export const DEFINICOES = {
   produtos_radar: { description: 'Produtos cadastrados no site Radar Ofertas (nome, preço, custo, estoque, status).', input_schema: S({ termo: { type: 'string' } }) },
   radar_faltantes: { description: 'TOP 100 de vendas da Müller que ainda NÃO está no Radar Ofertas (já sem as marcas excluídas), com preço calculado pela regra do site.', input_schema: S({ limite: { type: 'integer' } }) },
   reuniao: { description: 'Registra uma conversa/reunião com outro agente (aparece no escritório 3D e no histórico).', input_schema: S({ com: { type: 'string', enum: Object.keys(AGENTES) }, assunto: { type: 'string' }, conclusao: { type: 'string' } }, ['com', 'assunto']) },
+  plano_compras: {
+    description: 'COMPRAS de reposição na Müller: para cada produto do estoque mostra saldo, a caminho, VENDA MÉDIA DIÁRIA, dias de estoque, última compra, embalagem da Müller (caixa c/N) e — quando precisa repor — caixas sugeridas, unidades e valor. Considera entrega da Müller em 72h + segurança, para nunca deixar acabar. acao "pedir_aprovacao" monta o pedido e manda no grupo do WhatsApp para Juan/Djow aprovarem ("ok, pode fazer o pedido"). acao "pedidos" lista os pedidos de compra e a conversa com a Michele.',
+    input_schema: S({ acao: { type: 'string', enum: ['plano', 'pedir_aprovacao', 'pedidos'] } }),
+  },
   calcular_simples: {
     description: 'Calculadora do SIMPLES NACIONAL da empresa (planilha oficial da Diretoria, Anexos I a V): com o faturamento dos últimos 12 meses (RBT12) devolve faixa, alíquota nominal, parcela a deduzir, ALÍQUOTA EFETIVA, composição (IRPJ, CSLL, COFINS, PIS, CPP, ICMS/ISS/IPI) em % e R$, despesas operacionais, contabilidade e CUSTO TOTAL % sobre o faturamento. Sem rbt12, usa o faturamento real dos últimos 12 meses da Sede. Use para "quanto pagaríamos no Simples", "qual a alíquota", planejamento de saída do MEI e precificação.',
     input_schema: S({ rbt12: { type: 'number' }, faturamento_mensal: { type: 'number' }, anexo: { type: 'string', enum: ['I', 'II', 'III', 'IV', 'V'] } }),
@@ -212,6 +216,12 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'reuniao': {
       await evento('reuniao', `${AGENTES[ctx.agente]?.nome || 'Central'} e ${AGENTES[input.com]?.nome}: ${input.assunto}`, { agente: ctx.agente, detalhe: { com: input.com, assunto: input.assunto, conclusao: input.conclusao } });
       return { ok: true };
+    }
+    case 'plano_compras': {
+      const C = await import('./comprador.js');
+      if (input.acao === 'pedir_aprovacao') return await C.verificarCompras();
+      if (input.acao === 'pedidos') return { pedidos: await many(`SELECT id, status, total, prazo_acordado, aprovado_por, enviado_em, confirmado_em, previsao_entrega, entregue_em, itens, conversa FROM sede.compras ORDER BY id DESC LIMIT 10`) };
+      return { itens: await C.planejarCompras() };
     }
     case 'calcular_simples': {
       const { calcularSimples } = await import('../../web/src/calc/simples.js');

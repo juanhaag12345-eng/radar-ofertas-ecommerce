@@ -399,6 +399,7 @@ export class Paineis {
         <p class="meta">Anúncios: ${c.ml.anuncios?.status === 'erro' ? `<span class="neg">${esc(c.ml.anuncios.detalhe)}</span>` : esc(c.ml.anuncios?.detalhe || 'aguardando primeira leitura')}</p>
         <button class="btn" data-sync="ml">Sincronizar agora</button></section>
       <section class="conexao" id="wpp-box"><header><b>💬 WhatsApp · relatório de vendas no grupo</b><span class="st">…</span></header><p class="meta">Carregando…</p></section>
+      <section class="conexao" id="compras-box"><header><b>🛒 Compras · Otávio (reposição Müller)</b><span class="st">…</span></header><p class="meta">Carregando…</p></section>
       <section class="conexao" id="coletor-box"><header><b>🤖 Coletor automático (Chrome) · preços ML + pedidos Shopee</b><span class="st">…</span></header>
         <p class="meta">O Mercado Livre não libera o preço dos concorrentes para o app. Esta extensão roda no seu Chrome e, a cada 5 minutos, lê o <b>preço do anúncio ganhador e das outras ofertas</b> dos produtos que o radar encontrou, e a cada 3 minutos lê os <b>pedidos da sua Central do Vendedor Shopee</b> (com comissão, taxa e frete) — sozinha, sem você abrir nada. Ela só lê; não compra nem altera nada.</p>
         <ol class="meta"><li><a class="btn mini laranja" href="/api/coletor/extensao.zip">Baixar o coletor (.zip)</a> e descompactar numa pasta.</li>
@@ -436,6 +437,7 @@ export class Paineis {
         <button class="btn laranja">Salvar chave</button></form>
         <p class="meta">${esc(c.anthropic.detalhe || 'Cria em console.anthropic.com → API Keys. É o cérebro do chat e dos ciclos autônomos.')}</p></section>`;
     this.renderWhatsApp();
+    this.renderCompras();
     api('/coletor/status').then((st) => {
       const box = this.corpo.querySelector('#coletor-box'); if (!box) return;
       const ativo = st.visto_em && Date.now() - new Date(st.visto_em).getTime() < 15 * 60000;
@@ -462,6 +464,34 @@ export class Paineis {
         this.renderConexoes(); this.app.recarregar();
       };
     });
+  }
+
+  async renderCompras() {
+    const box = this.corpo.querySelector('#compras-box'); if (!box) return;
+    let d; try { d = await api('/compras'); } catch (e) { box.querySelector('.meta').textContent = e.message; return; }
+    const c = d.config; const diretor = this.estado.usuario?.papel === 'diretor';
+    const ST = { aguardando_aprovacao: 'aguardando aprovação', aprovado: 'aprovado', negociando: 'negociando com a Michele', aguardando_diretoria: 'precisa da Diretoria', confirmado: 'confirmado', entregue: 'entregue', cancelado: 'cancelado' };
+    const precisa = d.plano.filter((p) => p.precisa);
+    box.querySelector('.st').innerHTML = c.ativo ? '<span class="ok">ligado</span>' : '<span class="neg">desligado</span>';
+    box.innerHTML = box.querySelector('header').outerHTML + `
+      <p class="meta">O Otávio calcula a venda média diária de cada produto, pede aprovação no grupo antes de acabar (a Müller leva ~72h), manda o pedido em PDF para a Michele e negocia 35 dias (ou 28). Para aprovar, responda no grupo: <b>ok, pode fazer o pedido</b>.</p>
+      <form class="compras-cfg">
+        <label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Agente de compras ligado</label>
+        <label>WhatsApp da Michele (Müller)<input name="michele" value="${esc(c.michele)}" placeholder="47 9xxxx-xxxx" ${diretor ? '' : 'disabled'}/></label>
+        <label>Quem pode aprovar (WhatsApp de Juan e Djow, separados por vírgula)<input name="aprovadores" value="${esc(c.aprovadores)}" placeholder="47 9xxxx-xxxx, 47 9xxxx-xxxx" ${diretor ? '' : 'disabled'}/></label>
+        <label>Horários de análise<input name="horarios" value="${esc(c.horarios)}" ${diretor ? '' : 'disabled'}/></label>
+        ${diretor ? '<button class="btn laranja">Salvar</button> <button type="button" class="btn" data-verificar>Analisar e pedir aprovação agora</button>' : ''}
+      </form>
+      <p class="meta"><b>${precisa.length}</b> produto(s) precisando de reposição agora · entrega ${c.lead} dias + segurança ${c.seguranca} · compra para ${c.cobertura} dias.</p>
+      <table class="tabela-compras"><tr><th>Produto</th><th>Estoque</th><th>Venda/dia</th><th>Dura</th><th>Sugestão</th></tr>
+        ${d.plano.slice(0, 15).map((p) => `<tr class="${p.precisa ? 'neg' : ''}"><td>${esc(p.nome)}</td><td>${p.saldo}${p.transito ? ` (+${p.transito})` : ''}</td><td>${String(p.media_dia).replace('.', ',')}</td><td>${p.dias_estoque}d</td><td>${p.precisa ? `${p.caixas} ${p.embalagem > 1 ? `cx c/${p.embalagem}` : 'un'} · ${brl(p.valor)}` : 'ok'}</td></tr>`).join('')}</table>
+      ${d.pedidos.length ? `<p class="meta"><b>Pedidos de compra</b></p><ul class="meta">${d.pedidos.map((x) => `<li>#C${x.id} · ${esc(ST[x.status] || x.status)} · ${brl(x.total)}${x.prazo_acordado ? ` · ${x.prazo_acordado} dias` : ''} · <a href="/api/compras/${x.id}/pdf" target="_blank">PDF</a></li>`).join('')}</ul>` : ''}`;
+    const f = box.querySelector('.compras-cfg');
+    if (f && diretor) {
+      f.onsubmit = async (e) => { e.preventDefault(); await api('/compras/config', { method: 'PUT', body: { ativo: f.ativo.checked, michele: f.michele.value, aprovadores: f.aprovadores.value, horarios: f.horarios.value } }); this.app.toast('Compras salvas.'); this.renderCompras(); };
+      const bv = f.querySelector('[data-verificar]');
+      if (bv) bv.onclick = async () => { bv.disabled = true; try { const r = await api('/compras/verificar', { method: 'POST', body: {} }); this.app.toast(r.compra ? `Pedido #C${r.compra} enviado ao grupo para aprovação.` : (r.pulado || 'Nada para repor agora.')); } catch (e) { this.app.toast(e.message); } this.renderCompras(); };
+    }
   }
 
   async renderWhatsApp() {

@@ -92,6 +92,18 @@ export const AGENTES = {
     ],
     ferramentas: ['notas_fiscais', 'detalhe_nf', 'pedidos_aguardando', 'buscar_produtos_muller', 'escrever_relatorio', 'reuniao', 'eventos_recentes'],
   },
+  comprador: {
+    nome: 'Otávio', cargo: 'Comprador (reposição Müller)', cor: '#0ea5a4', sala: 'compras', icone: '🛒',
+    resumo: 'Comprador profissional: acompanha vendas e estoque, calcula a venda média diária e repõe na Müller antes de acabar (entrega leva ~72h). Pede aprovação no grupo, manda o pedido em PDF para a Michele e negocia prazo de 35 dias (ou 28).',
+    responsabilidades: [
+      'Calcular venda média diária por produto (unidades reais: "kit com 3" = 3 unidades; caixa c/30 = 30) e os dias de estoque.',
+      'Nunca deixar acabar: pedir quando o estoque cobrir só a entrega (72h) + segurança; sugerir quantidade em caixas fechadas da Müller para ~14 dias.',
+      'Pedir aprovação no grupo Mercado Livre com estoque atual, venda média, última compra, quantidade sugerida, valor final e previsão de entrega. Só seguir com "ok, pode fazer o pedido".',
+      'Mandar o pedido em PDF para a Michele (Müller) e negociar prazo: 35 dias; se não der, 28; se não der, avisar a Diretoria antes de qualquer coisa.',
+      'Avisar o grupo quando o pedido estiver alinhado e repassar as mensagens da Michele; cobrar a entrega se a NF não chegar em 72h.',
+    ],
+    ferramentas: ['plano_compras', 'estoque_atual', 'buscar_produtos_muller', 'detalhe_produto_muller', 'notas_fiscais', 'vendas_historicas', 'escrever_relatorio', 'reuniao', 'eventos_recentes'],
+  },
   agente_site: {
     nome: 'Rafa', cargo: 'Agente do Site Radar', cor: '#06b6d4', sala: 'site', icone: '🌐',
     resumo: 'Mantém o Radar Ofertas em dia: inclui o TOP 100 da Müller que falta no site e corrige preços — só com autorização da Diretoria.',

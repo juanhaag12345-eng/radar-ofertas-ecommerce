@@ -17,6 +17,7 @@ import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
+import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
 import { imagemVenda } from './cartaoVenda.js';
@@ -864,6 +865,30 @@ app.post('/api/aviso-venda/reenviar', autenticar, wrap(async (req, res) => {
   await evento('whatsapp', `Aviso da venda ${p.numero} reenviado no grupo`, { agente: 'gestor' });
   res.json({ ok: true, margem: d.margem, margem_pct: d.margem_pct });
 }));
+app.get('/api/compras', autenticar, wrap(async (req, res) => {
+  const cfg = await getConfig();
+  res.json({ config: { ativo: !!cfg.compras_ativo, michele: cfg.compras_michele || '', aprovadores: (cfg.compras_aprovadores || []).join(', '), lead: cfg.compras_lead_dias, seguranca: cfg.compras_seguranca_dias, cobertura: cfg.compras_cobertura_dias, horarios: (cfg.compras_horarios || []).join(', ') },
+    plano: await planejarCompras(), pedidos: await many(`SELECT id, status, total, prazo_acordado, aprovado_por, aprovado_em, enviado_em, confirmado_em, previsao_entrega, entregue_em, itens, conversa, criado_em FROM sede.compras ORDER BY id DESC LIMIT 15`) });
+}));
+app.put('/api/compras/config', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  const b = req.body || {}; const p = {};
+  if ('ativo' in b) p.compras_ativo = !!b.ativo;
+  if ('michele' in b) p.compras_michele = String(b.michele || '').replace(/\D/g, '') || null;
+  if ('aprovadores' in b) p.compras_aprovadores = String(b.aprovadores || '').split(/[,;\s]+/).map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 10);
+  for (const [k, c] of [['lead', 'compras_lead_dias'], ['seguranca', 'compras_seguranca_dias'], ['cobertura', 'compras_cobertura_dias']]) if (b[k] != null && b[k] !== '') p[c] = Number(b[k]);
+  if ('horarios' in b) p.compras_horarios = String(b.horarios || '').split(/[,;\s]+/).filter((x) => /^\d{1,2}:\d{2}$/.test(x)).map((x) => x.padStart(5, '0'));
+  await setConfig(p); res.json({ ok: true });
+}));
+app.post('/api/compras/verificar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  res.json(await verificarCompras({ forcar: true }));
+}));
+app.get('/api/compras/:id/pdf', autenticar, wrap(async (req, res) => {
+  const c = await one('SELECT * FROM sede.compras WHERE id=$1', [req.params.id]);
+  if (!c) return res.status(404).send('não encontrado');
+  res.setHeader('Content-Type', 'application/pdf'); res.send(await pdfPedido(c));
+}));
 app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
   res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
 }));
@@ -987,6 +1012,7 @@ async function iniciarRotinas() {
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('aviso-venda', verificarNovasVendas, 1, 60000);
   agendar('whatsapp-despachos', verificarAgendaDespachos, 1, 50000);
+  migrarCompras().then(() => { iniciarComprador(); agendar('comprador', rotinaComprador, 5, 90000); }).catch((e) => console.error('[comprador]', e.message));
   // 7h = dia anterior; 9h/16h/21h = o próprio dia (pedido do Juan, 06/12)
   getConfig().then(async (c) => {
     if (c.relatorio_7h_v1) return;

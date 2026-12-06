@@ -204,7 +204,7 @@ export function criarMundo(container, nivel = 'normal') {
   pisoOf.rotation.x = -Math.PI / 2; pisoOf.position.set(19, 0.006, (PREDIO.z0 + PREDIO.z1) / 2); pisoOf.receiveShadow = true; mundo.add(pisoOf);
   for (const k of Object.keys(SALAS)) {
     const s = SALAS[k];
-    if (s.aberto) continue;
+    if (s.aberto || s.compartilhada) continue;
     const tapete = new THREE.Mesh(new THREE.PlaneGeometry(s.x1 - s.x0 - 0.3, s.z1 - s.z0 - 0.3), k === 'diretoria' || k === 'reuniao' ? new THREE.MeshStandardMaterial({ color: '#2c3446', roughness: 1 }) : m.carpete);
     tapete.rotation.x = -Math.PI / 2; tapete.position.set((s.x0 + s.x1) / 2, 0.01, (s.z0 + s.z1) / 2); tapete.receiveShadow = true; mundo.add(tapete);
   }
@@ -228,6 +228,7 @@ export function criarMundo(container, nivel = 'normal') {
   // ----- salas de escritório -----
   for (const [k, s] of Object.entries(SALAS)) {
     const p = portaDe(s);
+    if (s.compartilhada) continue;
     if (s.aberto) { const pl = rotulo(`<span>${s.titulo}</span>`, 'placa-sala'); pl.position.set(centro(s).x, 2.6, s.z1); mundo.add(pl); continue; }
     const horizPorta = (s.porta === 'sul' ? s.z1 : s.z0);
     paredeVidro(mundo, s.x0, horizPorta, s.x1, horizPorta, { porta: p.x - s.x0 });
@@ -242,12 +243,12 @@ export function criarMundo(container, nivel = 'normal') {
   }
 
   // mesas dos agentes
-  const CORES = { analista_muller: '#e8a23a', pesquisador_ml: '#f5d90a', especialista_ml: '#3483fa', inteligencia: '#ec4899', gestor: '#22c55e', publicador: '#a855f7', agente_site: '#06b6d4', contabilidade: '#64748b', deposito: '#f59e0b' };
+  const CORES = { analista_muller: '#e8a23a', pesquisador_ml: '#f5d90a', especialista_ml: '#3483fa', inteligencia: '#ec4899', gestor: '#22c55e', publicador: '#a855f7', agente_site: '#06b6d4', contabilidade: '#64748b', deposito: '#f59e0b', comprador: '#0ea5a4' };
   for (const [k, cor] of Object.entries(CORES)) {
     const { tela } = mesaTrabalho(mundo, k, cor);
     telas[k] = tela;
     const s = SALAS[k];
-    if (s.aberto) continue;
+    if (s.aberto || s.compartilhada) continue;
     planta(mundo, s.x1 - 0.6, s.porta === 'sul' ? s.z0 + 0.6 : s.z1 - 0.6, 0.9);
     // estante/arquivo
     { const e = MOD.estanteLivros(1.5); e.position.set(s.x0 + 1.15, 0, s.porta === 'sul' ? s.z0 + 0.3 : s.z1 - 0.3); e.rotation.y = s.porta === 'sul' ? Math.PI : 0; mundo.add(e); }
