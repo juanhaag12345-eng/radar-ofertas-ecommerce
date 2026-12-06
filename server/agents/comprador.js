@@ -133,7 +133,7 @@ export async function planejarCompras() {
 // ---------------- Grupo: pedido de aprovação ----------------
 function mensagemAbertura(c) {
   const alvos = (c.itens || []).filter((i) => i.preco_alvo);
-  return `${saudacao()}, Michele! Tudo bem? Segue nosso pedido (${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}, ${brl(c.total)}). Consegue fazer com prazo de 35 dias para pagamento?`
+  return `${saudacao()}, Michele! Tudo bem? Segue nosso pedido. Consegue fazer com prazo de 35 dias para pagamento?`
     + (alvos.length ? ` E conseguiria ${alvos.map((i) => `${i.nome.split(' ').slice(0, 4).join(' ')} a ${brl(i.preco_alvo)}/un`).join(', ')}?` : '');
 }
 
