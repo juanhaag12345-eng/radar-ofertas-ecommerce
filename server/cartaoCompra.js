@@ -45,6 +45,21 @@ export function svgCompra(c) {
     if (obs.length) P.push(txt(M + 32, y + 206, `Atenção: ${obs.join(' · ')}`, { tam: 23, peso: 600, cor: C.laranja }));
     y += h + 22;
   }
+  // o que está no PDF, resumido: quantidade · produto · valor
+  if (c.linhas?.length) {
+    y += 10;
+    const hL = 92 + c.linhas.length * 50;
+    P.push(`<rect x="${M}" y="${y}" width="${L}" height="${hL}" rx="22" fill="${C.card}" stroke="${C.borda}" stroke-width="2"/>`);
+    P.push(txt(M + 32, y + 56, 'NO PEDIDO (PDF)', { tam: 26, peso: 800, cor: C.azul }));
+    let yy = y + 62;
+    for (const l of c.linhas) {
+      yy += 50;
+      P.push(txt(M + 32, yy, `${String(l.quantidade).replace('.', ',')} ${l.label || ''}`, { tam: 30, peso: 800 }));
+      P.push(txt(M + 170, yy, corta(l.nome, 38), { tam: 28 }));
+      P.push(txt(W - M - 32, yy, brl(l.subtotal), { tam: 30, peso: 600, ancora: 'end' }));
+    }
+    y += hL + 22;
+  }
   y += 10;
   P.push(`<rect x="${M}" y="${y}" width="${L}" height="${c.lucro ? 150 : 100}" rx="22" fill="${C.card}" stroke="${C.borda}" stroke-width="2"/>`);
   P.push(txt(M + 32, y + 62, 'Total do pedido', { tam: 30, peso: 600, cor: C.suave }));
@@ -56,7 +71,7 @@ export function svgCompra(c) {
   y += (c.lucro ? 150 : 100) + 50;
   P.push(txt(W / 2, y, 'Para aprovar: responda ESTA mensagem com "ok"', { tam: 30, peso: 800, cor: C.azul, ancora: 'middle' }));
   y += 46;
-  P.push(txt(W / 2, y, 'Entrega ~72h · prazo pedido: 35 dias · quantidades e valores no PDF', { tam: 24, cor: C.suave, ancora: 'middle' }));
+  P.push(txt(W / 2, y, 'Entrega ~72h · prazo pedido: 35 dias ', { tam: 24, cor: C.suave, ancora: 'middle' }));
   const H = y + 44;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${C.fundo}"/>${P.join('')}</svg>`;
 }

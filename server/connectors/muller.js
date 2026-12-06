@@ -362,5 +362,5 @@ export async function exportarPedidoMuller(itens) {
   const res = await fetch(`${API}/v4/orders/export/${cfg.idfornecedor}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
   const buf = Buffer.from(await res.arrayBuffer());
   if (!res.ok || buf.slice(0, 4).toString() !== '%PDF') throw new Error(`Exportação Müller falhou (${res.status}): ${buf.slice(0, 200).toString()}`);
-  return { pdf: buf, total };
+  return { pdf: buf, total, linhas: linhas.map((l) => ({ nome: l.nome, quantidade: l.quantidade, label: l.label_unidade, subtotal: l.subtotal })) };
 }

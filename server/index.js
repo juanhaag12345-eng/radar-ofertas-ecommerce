@@ -17,7 +17,7 @@ import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
-import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao } from './agents/comprador.js';
+import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao, aoMensagemGrupo } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
 import { imagemVenda } from './cartaoVenda.js';
@@ -902,6 +902,11 @@ app.get('/api/compras/:id/pdf', autenticar, wrap(async (req, res) => {
   if (!c) return res.status(404).send('não encontrado');
   const r = await pdfDoPedido(c);
   res.setHeader('Content-Type', 'application/pdf'); res.setHeader('X-Oficial', String(r.oficial)); res.send(r.pdf);
+}));
+app.post('/api/compras/mensagem-grupo', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  await aoMensagemGrupo({ texto: String(req.body?.texto || ''), deMim: true, porSede: false, nome: req.usuario.nome, fones: [], citado: null });
+  res.json({ ok: true });
 }));
 app.post('/api/compras/:id/reenviar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });

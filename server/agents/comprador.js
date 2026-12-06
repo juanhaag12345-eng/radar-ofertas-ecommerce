@@ -179,17 +179,17 @@ export async function verificarCompras({ forcar = false } = {}) {
 
 // PDF oficial: exportado pelo site da Müller (mesmo do botão "Exportar" do carrinho). Se a loja falhar, usa o nosso.
 export async function pdfDoPedido(c) {
-  try { const r = await exportarPedidoMuller(c.itens); return { pdf: r.pdf, total: Number(r.total.toFixed(2)), oficial: true }; /* mesmo arredondamento do PDF da loja */ }
-  catch (e) { console.error('[compras] exportação Müller:', e.message); return { pdf: await pdfPedido(c), total: Number(c.total), oficial: false }; }
+  try { const r = await exportarPedidoMuller(c.itens); return { pdf: r.pdf, total: Number(r.total.toFixed(2)), linhas: r.linhas, oficial: true }; /* mesmo arredondamento do PDF da loja */ }
+  catch (e) { console.error('[compras] exportação Müller:', e.message); return { pdf: await pdfPedido(c), total: Number(c.total), linhas: c.itens.map((i) => ({ nome: i.nome, quantidade: i.caixas, label: i.label, subtotal: i.valor })), oficial: false }; }
 }
 
 // Grupo: imagem objetiva (estoque, venda, previsão, margem) + PDF da Müller. Aprova respondendo a uma dessas mensagens com "ok".
 async function postarAprovacao(c, prefixo = '') {
   const cfg = await getConfig();
-  const { pdf, total, oficial } = await pdfDoPedido(c);
+  const { pdf, total, linhas, oficial } = await pdfDoPedido(c);
   if (Math.abs(total - Number(c.total)) > 0.01) c = await one('UPDATE sede.compras SET total=$2 WHERE id=$1 RETURNING *', [c.id, total]);
   const lucro = c.itens.reduce((a, i) => a + (i.margem ? i.margem.lucro_un * i.unidades : 0), 0);
-  const png = imagemCompra({ ...c, total, lucro: Math.round(lucro * 100) / 100, data_txt: new Date().toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit' }) });
+  const png = imagemCompra({ ...c, total, linhas, lucro: Math.round(lucro * 100) / 100, data_txt: new Date().toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit' }) });
   const ids = [];
   const a = await enviarImagem(cfg.whatsapp_grupo_id, png, `${prefixo}🛒 *Pedido #C${c.id}* — para aprovar, *responda esta mensagem* com *ok*.\nPara mudar, é só escrever no grupo (ex.: "tira o Pato", "Joy só 1 caixa").`);
   if (a?.id) ids.push(a.id);
@@ -329,10 +329,11 @@ async function ajustarPedido(c, ev) {
   const r = await ia.messages.create({ model: cfg.modelo_chat || 'claude-opus-5-5', max_tokens: 700,
     system: `Você é o Otávio, comprador. A Diretoria (Juan/Djow) mandou uma mensagem no grupo sobre o pedido de compra abaixo, que ainda NÃO foi aprovado. Entenda se ela pede ajuste e devolva SOMENTE JSON:
 {"ajuste": true|false, "mudancas": [{"acao": "quantidade", "item": n, "caixas": n} | {"acao": "somar", "item": n, "caixas": n (pode ser negativo)} | {"acao": "remover", "item": n} | {"acao": "adicionar", "busca": "nome do produto na Müller", "caixas": n} | {"acao": "preco_alvo", "item": n, "preco_un": numero}], "resumo": "o que entendeu, curto"}
-Quantidades são em CAIXAS da Müller, a não ser que falem "unidades" (aí converta dividindo pela embalagem e arredonde para cima). "Kit com 3" = 3 unidades. Se a mensagem não for sobre o pedido (conversa normal), ajuste=false.`,
+Quantidades são em CAIXAS/displays/conjuntos da Müller (cx, display, DS, CJ, fardo = mesma coisa: a embalagem da Müller), a não ser que falem "unidades" (aí converta dividindo pela embalagem e arredonde para cima). "Kit com 3" = 3 unidades. Aceite português informal e com erros de digitação (ex.: "joy cooque só 2 display" = Kinder Joy, quantidade 2). Se a mensagem não for sobre o pedido (conversa normal), ajuste=false.`,
     messages: [{ role: 'user', content: `Pedido #C${c.id}:\n${lista}\n\nMensagem: "${ev.texto}"` }] });
   const bruto = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
-  let d; try { d = JSON.parse(bruto.slice(bruto.indexOf('{'), bruto.lastIndexOf('}') + 1)); } catch { return; }
+  let d; try { d = JSON.parse(bruto.slice(bruto.indexOf('{'), bruto.lastIndexOf('}') + 1)); } catch { console.log('[compras] ajuste: resposta inválida', bruto.slice(0, 300)); return; }
+  console.log('[compras] ajuste:', JSON.stringify(d));
   if (!d.ajuste || !Array.isArray(d.mudancas) || !d.mudancas.length) return;
   let itens = c.itens.map((i) => ({ ...i })); const remover = new Set(); const avisos = [];
   for (const mu of d.mudancas) {
@@ -370,8 +371,9 @@ async function ehDiretoria(ev) {
   if (!aprov.length) return true; // sem lista: qualquer integrante do grupo (Juan/Djow) aprova
   return (ev.fones || []).some((f) => aprov.some((a) => mesmoNumero(f, a)));
 }
-async function aoMensagemGrupo(ev) {
+export async function aoMensagemGrupo(ev) {
   const t = normal(ev.texto);
+  console.log('[compras] grupo:', JSON.stringify({ texto: ev.texto, deMim: ev.deMim, fones: ev.fones, citado: ev.citado }));
   if (!t || !(await ehDiretoria(ev))) return;
   // aprovação: só vale respondendo (citando) a imagem ou o PDF do pedido com "ok"
   const citada = ev.citado ? await one(`SELECT * FROM sede.compras WHERE status='aguardando_aprovacao' AND $1 = ANY(msgs_aprovacao)`, [ev.citado]) : null;
