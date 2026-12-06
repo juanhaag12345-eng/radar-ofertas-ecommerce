@@ -11,7 +11,7 @@ import { cliente } from './cerebro.js';
 import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
 import { buscarProdutosMuller } from '../connectors/muller.js';
 import { limparPDF } from '../documentos.js';
-import { custoMullerDoTitulo } from '../avisoVenda.js';
+import { custoMullerDoTitulo, dadosVenda } from '../avisoVenda.js';
 
 const TZ = 'America/Sao_Paulo';
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -37,6 +37,27 @@ export async function migrarCompras() {
 }
 
 // ---------------- Planejamento (números, sem IA) ----------------
+// Margem real das últimas vendas do produto, com o custo de compra de agora
+// (preço de venda − tarifa do canal − frete pago por nós − embalagem − custo da mercadoria)
+async function margemDoProduto(produtoId, custoUn, cfg) {
+  const movs = await many(`SELECT m.origem, -m.quantidade un FROM sede.estoque_movimentos m
+    WHERE m.produto_id=$1 AND m.tipo='saida_venda' AND m.criado_em > now() - interval '30 days'
+      AND (SELECT count(*) FROM sede.estoque_movimentos x WHERE x.origem=m.origem AND x.tipo='saida_venda') = 1
+    ORDER BY m.criado_em DESC LIMIT 12`, [produtoId]);
+  let receita = 0; let lucro = 0; let un = 0; let vendas = 0;
+  for (const m of movs) {
+    const p = await one('SELECT * FROM sede.pedidos WHERE id=$1', [m.origem]);
+    if (!p) continue;
+    const d = await dadosVenda(p, cfg).catch(() => null);
+    if (!d || d.detalhe?.frete == null || !(d.valor > 0)) continue;
+    const qtdItens = (p.itens || []).reduce((a, i) => a + Number(i.quantidade || 1), 0);
+    lucro += d.valor - Number(d.detalhe.tarifa || 0) - Number(d.detalhe.frete || 0) - 0.35 * qtdItens - custoUn * m.un;
+    receita += d.valor; un += m.un; vendas++;
+  }
+  if (!vendas || !un) return null;
+  return { pct: Math.round((lucro / receita) * 1000) / 10, lucro_un: r2(lucro / un), vendas };
+}
+
 export async function planejarCompras() {
   const cfg = await getConfig();
   const lead = Number(cfg.compras_lead_dias ?? 3); const seg = Number(cfg.compras_seguranca_dias ?? 3); const cob = Number(cfg.compras_cobertura_dias ?? 7);
@@ -80,6 +101,8 @@ export async function planejarCompras() {
       dias_estoque: Math.floor(Math.max(0, p.saldo) / media), embalagem: emb, label: mu?.label_unidade || (emb > 1 ? `CX c/${emb}` : 'UN'),
       ultima_compra: ult ? { em: ult.criado_em, unidades: ult.quantidade } : null,
       custo_un: custoUn, preco_negociado: !!neg,
+      previsao_10d: Math.round(media * 10),
+      margem: custoUn > 0 ? await margemDoProduto(p.id, custoUn, cfg).catch(() => null) : null,
     };
     if (disponivel > ponto) { out.push({ ...item, precisa: false }); continue; }
     const alvo = media * (lead + cob) - disponivel; // cobre a entrega + os dias de cobertura (7)
@@ -103,12 +126,16 @@ function textoAprovacao(c) {
     linhas.push(`Estoque atual: ${it.saldo} un${it.transito ? ` (+${it.transito} a caminho)` : ''} · dá para ~${it.dias_estoque} dia(s)`);
     linhas.push(`Venda média: ${String(it.media_dia).replace('.', ',')} un/dia`);
     linhas.push(`Última compra: ${it.ultima_compra ? `${dataBR(it.ultima_compra.em)} · ${it.ultima_compra.unidades} un` : 'sem registro'}`);
+    linhas.push(`Previsão de venda (10 dias): ~${it.previsao_10d ?? Math.round(it.media_dia * 10)} un`);
+    linhas.push(it.margem ? `Margem: *${String(it.margem.pct).replace('.', ',')}%* · lucro de ${brl(it.margem.lucro_un)}/un (já tirando tarifa, frete e embalagem; últimas ${it.margem.vendas} vendas)` : 'Margem: sem vendas suficientes para calcular');
     linhas.push(`Sugestão: *${it.caixas} ${it.embalagem > 1 ? `cx (c/${it.embalagem})` : 'un'} = ${it.unidades} un* · ${brl(it.custo_un)}/un · ${brl(it.valor)}`);
     if (it.preco_alvo) linhas.push(`🎯 Negociar com a Michele: ${brl(it.preco_alvo)}/un`);
     linhas.push('');
   });
   const prev = new Date(Date.now() + 72 * 3600e3);
   linhas.push(`💰 *Valor final do pedido: ${brl(c.total)}*`);
+  const lucroPrev = c.itens.reduce((a, i) => a + (i.margem ? i.margem.lucro_un * i.unidades : 0), 0);
+  if (lucroPrev) linhas.push(`📈 Lucro esperado vendendo tudo: ~${brl(lucroPrev)}`);
   linhas.push(`🚚 Previsão de entrega: ${dataBR(prev)} (Müller leva ~72h)`);
   linhas.push(`📅 Vou pedir prazo de 35 dias (se não der, 28).`);
   linhas.push('', `✉️ Mensagem que vou mandar para a Michele junto com o PDF:\n_${mensagemAbertura(c)}_`);
