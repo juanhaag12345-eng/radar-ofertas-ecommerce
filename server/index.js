@@ -868,7 +868,7 @@ app.post('/api/aviso-venda/reenviar', autenticar, wrap(async (req, res) => {
 app.get('/api/compras', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   res.json({ config: { ativo: !!cfg.compras_ativo, michele: cfg.compras_michele || '', aprovadores: (cfg.compras_aprovadores || []).join(', '), lead: cfg.compras_lead_dias, seguranca: cfg.compras_seguranca_dias, cobertura: cfg.compras_cobertura_dias, horarios: (cfg.compras_horarios || []).join(', ') },
-    plano: await planejarCompras(), pedidos: await many(`SELECT id, status, total, prazo_acordado, aprovado_por, aprovado_em, enviado_em, confirmado_em, previsao_entrega, entregue_em, itens, conversa, criado_em FROM sede.compras ORDER BY id DESC LIMIT 15`) });
+    plano: await planejarCompras(), pedidos: await many(`SELECT id, status, total, msgs_aprovacao, prazo_acordado, aprovado_por, aprovado_em, enviado_em, confirmado_em, previsao_entrega, entregue_em, itens, conversa, criado_em FROM sede.compras ORDER BY id DESC LIMIT 15`) });
 }));
 app.put('/api/compras/config', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });

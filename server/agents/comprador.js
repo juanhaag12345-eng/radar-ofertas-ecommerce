@@ -179,7 +179,7 @@ export async function verificarCompras({ forcar = false } = {}) {
 
 // PDF oficial: exportado pelo site da Müller (mesmo do botão "Exportar" do carrinho). Se a loja falhar, usa o nosso.
 export async function pdfDoPedido(c) {
-  try { const r = await exportarPedidoMuller(c.itens); return { pdf: r.pdf, total: Math.round(r.total * 100) / 100, oficial: true }; }
+  try { const r = await exportarPedidoMuller(c.itens); return { pdf: r.pdf, total: Number(r.total.toFixed(2)), oficial: true }; /* mesmo arredondamento do PDF da loja */ }
   catch (e) { console.error('[compras] exportação Müller:', e.message); return { pdf: await pdfPedido(c), total: Number(c.total), oficial: false }; }
 }
 
@@ -252,7 +252,8 @@ async function avisarGrupo(texto) {
 
 async function enviarPedidoMichele(c) {
   await q(`UPDATE sede.compras SET status='negociando', prazo_tentado=35, enviado_em=now() WHERE id=$1`, [c.id]);
-  const { pdf } = await pdfDoPedido(c);
+  const { pdf, total } = await pdfDoPedido(c);
+  if (Math.abs(total - Number(c.total)) > 0.001) c = await one('UPDATE sede.compras SET total=$2 WHERE id=$1 RETURNING *', [c.id, total]);
   await falarComMichele(c, mensagemAbertura(c), { pdf });
   await avisarGrupo(`📤 Pedido #C${c.id} enviado para a Michele (PDF). Pedi prazo de 35 dias — aviso assim que ela responder.`);
 }
