@@ -129,16 +129,17 @@ export async function conectarWhatsApp({ telefone } = {}) {
   trocasAdv = []; ultimoQR = null;
   // Mensagens recebidas (grupo e conversas) → quem se inscreveu (ex.: agente de compras)
   s.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify') return;
     for (const m of messages || []) {
       try {
         if (!m?.message || m.key?.remoteJid === 'status@broadcast') continue;
+        if (type !== 'notify' && !(type === 'append' && m.key?.fromMe)) continue;
+        if (Date.now() / 1000 - Number(m.messageTimestamp || 0) > 180) continue; // ignora histórico antigo
         const msg = m.message.ephemeralMessage?.message || m.message;
         const texto = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.documentMessage?.caption || '';
         const tipo = msg.documentMessage ? 'documento' : msg.imageMessage ? 'imagem' : msg.audioMessage ? 'audio' : 'texto';
         const num = (j) => (j ? String(j).split('@')[0].split(':')[0] : null);
         const fones = [m.key.participant, m.key.participantAlt, m.key.participantPn, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn].filter((j) => /@s\.whatsapp\.net$/.test(j || '')).map(num);
-        const ev = { id: m.key.id, jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt || m.key.senderPn || null, deMim: !!m.key.fromMe, autor: m.key.participant || m.key.remoteJid, fones, nome: m.pushName || null,
+        const ev = { id: m.key.id, jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt || m.key.senderPn || null, deMim: !!m.key.fromMe, porSede: enviadosPelaSede.has(m.key.id), autor: m.key.participant || m.key.remoteJid, fones, nome: m.pushName || null,
           texto: String(texto || ''), tipo, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
         for (const fn of aoReceber) Promise.resolve(fn(ev)).catch((e) => console.error('[whatsapp] receber', e.message));
       } catch (e) { console.error('[whatsapp] upsert', e.message); }
@@ -237,17 +238,19 @@ export async function listarGrupos() {
 export async function enviarImagem(jid, png, legenda = '') {
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
-  const r = await s.sendMessage(jid, { image: png, mimetype: 'image/png', ...(legenda ? { caption: legenda } : {}) });
+  const r = marcar(await s.sendMessage(jid, { image: png, mimetype: 'image/png', ...(legenda ? { caption: legenda } : {}) }));
   return { ok: true, id: r?.key?.id };
 }
 
 const aoReceber = new Set();
+const enviadosPelaSede = new Set(); // ids das mensagens que a própria Sede mandou (o resto que sai deste número é o Juan no celular)
+const marcar = (r) => { const id = r?.key?.id; if (id) { enviadosPelaSede.add(id); if (enviadosPelaSede.size > 2000) enviadosPelaSede.delete(enviadosPelaSede.values().next().value); } return r; };
 export function quandoReceber(fn) { aoReceber.add(fn); }
 export function meuNumero() { return sock?.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null; }
 export async function enviarDocumento(jid, buffer, nomeArquivo, legenda = '') {
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
-  const r = await s.sendMessage(jid, { document: buffer, mimetype: 'application/pdf', fileName: nomeArquivo, ...(legenda ? { caption: legenda } : {}) });
+  const r = marcar(await s.sendMessage(jid, { document: buffer, mimetype: 'application/pdf', fileName: nomeArquivo, ...(legenda ? { caption: legenda } : {}) }));
   return { ok: true, id: r?.key?.id };
 }
 export async function digitando(jid, ligado = true) {
@@ -260,7 +263,7 @@ export function quandoConectar(fn) { aoConectar.add(fn); }
 export async function enviarTexto(jid, texto) {
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
-  const r = await s.sendMessage(jid, { text: texto });
+  const r = marcar(await s.sendMessage(jid, { text: texto }));
   return { ok: true, id: r?.key?.id };
 }
 

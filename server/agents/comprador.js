@@ -214,8 +214,8 @@ const normal = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[�
 async function ehDiretoria(ev) {
   const cfg = await getConfig();
   const aprov = (cfg.compras_aprovadores || []).map(soNum).filter(Boolean);
-  const meu = meuNumero();
-  if (ev.deMim || (meu && ev.fones?.includes(meu))) return false;
+  if (ev.porSede) return false; // mensagem que a própria Sede mandou
+  if (ev.deMim) return true; // o número da Sede é o do Juan: o que ele digita no celular vale
   if (!aprov.length) return true; // sem lista: qualquer integrante do grupo (Juan/Djow) aprova
   return (ev.fones || []).some((f) => aprov.some((a) => f.endsWith(a.slice(-9))));
 }
@@ -251,13 +251,26 @@ async function aoMensagemGrupo(ev) {
   }
 }
 
+// Juan escreveu direto para a Michele: o Otávio para de responder nesse pedido e deixa com ele
+async function assumidoPeloJuan(ev) {
+  const c = await one(`SELECT * FROM sede.compras WHERE status IN ('negociando','aguardando_diretoria','confirmado') ORDER BY id DESC LIMIT 1`);
+  if (!c) return;
+  await registrar(c.id, 'juan', ev.texto || `[${ev.tipo}]`);
+  clearTimeout(fila.get(c.id)); fila.delete(c.id);
+  if (c.status === 'negociando') await q(`UPDATE sede.compras SET status='aguardando_diretoria', observacao='Juan assumiu a conversa' WHERE id=$1`, [c.id]);
+}
+
 export function iniciarComprador() {
   quandoReceber(async (ev) => {
     const cfg = await getConfig();
     if (!cfg.compras_ativo) return;
-    if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id && !ev.deMim) return aoMensagemGrupo(ev);
+    if (ev.porSede) return;
+    if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) return aoMensagemGrupo(ev);
     const mic = soNum(cfg.compras_michele);
-    if (mic && !ev.deMim && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => f.endsWith(mic.slice(-9)))) return aoMensagemMichele(ev);
+    if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => f.endsWith(mic.slice(-9)))) {
+      if (ev.deMim) return assumidoPeloJuan(ev); // Juan respondeu ela pelo celular
+      return aoMensagemMichele(ev);
+    }
   });
 }
 
