@@ -874,6 +874,7 @@ app.put('/api/compras/config', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
   const b = req.body || {}; const p = {};
   if ('ativo' in b) p.compras_ativo = !!b.ativo;
+  if (b.preco_anuncio && typeof b.preco_anuncio === 'object') p.compras_preco_anuncio = { ...((await getConfig()).compras_preco_anuncio || {}), ...b.preco_anuncio };
   if (b.cobertura_produto && typeof b.cobertura_produto === 'object') p.compras_cobertura_produto = { ...((await getConfig()).compras_cobertura_produto || {}), ...b.cobertura_produto };
   if ('michele' in b) p.compras_michele = String(b.michele || '').replace(/\D/g, '') || null;
   if ('aprovadores' in b) p.compras_aprovadores = String(b.aprovadores || '').split(/[,;\s]+/).map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 10);

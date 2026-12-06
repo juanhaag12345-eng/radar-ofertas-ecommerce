@@ -56,6 +56,8 @@ async function margemDoProduto(produtoId, custoUn, cfg) {
     let valor = d.valor; let tarifa = Number(d.detalhe.tarifa || 0);
     const it = (p.itens || [])[0];
     if (p.canal === 'ml' && it?.item_id && (p.itens || []).length === 1) {
+      const informado = Number(cfg.compras_preco_anuncio?.[it.item_id] || 0); // preço novo informado pela Diretoria
+      if (informado > 0) precos.set(it.item_id, informado);
       if (!precos.has(it.item_id)) precos.set(it.item_id, await mlApi(`/items/${it.item_id}`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined }).then((x) => Number(x.price) || null).catch(() => null));
       const atual = precos.get(it.item_id);
       if (atual && Math.abs(atual - Number(it.preco_unitario)) > 0.01) {
