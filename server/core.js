@@ -102,7 +102,7 @@ export const CONFIG_PADRAO = {
   whatsapp_relatorio_ativo: false,  // envio automático do relatório de vendas no grupo
   whatsapp_grupo_id: '',
   whatsapp_grupo_nome: '',
-  whatsapp_relatorio_horarios: ['09:00', '16:00', '21:00'],
+  whatsapp_relatorio_horarios: ['07:00', '09:00', '16:00', '21:00'], relatorio_7h_v1: false,
   whatsapp_relatorio_contas: 'principal',
 };
 

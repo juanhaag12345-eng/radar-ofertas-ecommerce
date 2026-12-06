@@ -77,8 +77,8 @@ export function svgRelatorio(d) {
     }
   }
 
-  // Manhã: começo de hoje
-  if (manha) {
+  // (relatório das 7h mostra só o dia anterior)
+  if (false) {
     const h = d.hoje;
     partes.push(caixa(M, y, L, 96, '#14243F'));
     partes.push(txt(M + 30, y + 60, 'Hoje até agora', { tam: 28, peso: 800 }));
@@ -107,7 +107,7 @@ export function svgRelatorio(d) {
 
   // Outras contas (bloco próprio por conta)
   for (const e of d.extras || []) {
-    const linhas = [...(e.ontem ? [['Ontem', e.ontem]] : []), [manha ? 'Hoje até agora' : `Hoje até as ${d.hora}h`, e.hoje], [`${d.mes_rotulo} até hoje`, e.mes]];
+    const linhas = [...(e.ontem ? [['Ontem', e.ontem]] : [[`Hoje até as ${d.hora}h`, e.hoje]]), [`${d.mes_rotulo} até hoje`, e.mes]];
     const h = 104 + linhas.length * 92;
     partes.push(caixa(M, y, L, h, '#14243F'));
     partes.push(`<rect x="${M + 30}" y="${y + 30}" width="8" height="34" rx="4" fill="${C.amarelo}"/>`);

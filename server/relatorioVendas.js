@@ -87,12 +87,11 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
   const meta = (await metaDoMes(hoje)).valor;
   const dados = { contas: vHoje.contas_rotulo, data_txt: dataTxt, hora, hoje: vHoje, mes: vMes, mes_rotulo: mes.rotulo, meta, ontem: null, restam: null };
   const partes = [`📊 *Relatório de vendas — ${vHoje.contas_rotulo}*`, `_${dataTxt} · ${String(hora).padStart(2, '0')}h_`, ''];
-  if (hora < 12) {
+  if (hora < 8) { // relatório das 7h: o dia anterior fechado
     const ontem = resolverPeriodo('ontem');
     const vOntem = await calcularVendas({ de: ontem.de, ate: ontem.ate, contas });
     dados.ontem = vOntem;
-    partes.push(bloco('Ontem (dia fechado)', vOntem), '');
-    partes.push(`*Hoje até agora:* ${vHoje.pedidos} pedidos · ${brl(vHoje.faturamento)}${vHoje.pedidos ? ` · lucro ${brl(vHoje.lucro_liquido)}` : ''}`);
+    partes.push(bloco('Ontem (dia fechado)', vOntem));
   } else {
     partes.push(bloco(`Hoje até as ${hora}h`, vHoje));
   }
@@ -111,12 +110,13 @@ export async function textoRelatorioVendas({ contas = 'principal', agora = new D
     const e = { conta, nome: nomes[conta] || conta };
     e.hoje = await calcularVendas({ de: hoje, ate: hoje, contas: conta, ateAgora: true });
     e.mes = await calcularVendas({ de: mes.de, ate: mes.ate, contas: conta });
-    if (hora < 12) { const o = resolverPeriodo('ontem'); e.ontem = await calcularVendas({ de: o.de, ate: o.ate, contas: conta }); }
+    if (hora < 8) { const o = resolverPeriodo('ontem'); e.ontem = await calcularVendas({ de: o.de, ate: o.ate, contas: conta }); }
     dados.extras.push(e);
     const lin = (v) => (v.pedidos ? `${v.pedidos} ${v.pedidos === 1 ? 'pedido' : 'pedidos'} · ${brl(v.faturamento)} · lucro ${brl(v.lucro_liquido)} · margem ${pct(v.margem_pct)}` : 'nenhuma venda');
     partes.push('', `🏪 *${e.nome}*`);
     if (e.ontem) partes.push(`Ontem: ${lin(e.ontem)}`);
-    partes.push(`Hoje: ${lin(e.hoje)}`, `${mes.rotulo}: ${lin(e.mes)}`);
+    if (!e.ontem) partes.push(`Hoje: ${lin(e.hoje)}`);
+    partes.push(`${mes.rotulo}: ${lin(e.mes)}`);
   }
   partes.push('', '_Sede dos Agentes_ 🤖');
   return { texto: partes.join('\n'), hoje: vHoje, mes: vMes, dados };

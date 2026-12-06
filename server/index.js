@@ -987,6 +987,12 @@ async function iniciarRotinas() {
   agendar('whatsapp-relatorio', verificarAgendaRelatorio, 1, 45000);
   agendar('aviso-venda', verificarNovasVendas, 1, 60000);
   agendar('whatsapp-despachos', verificarAgendaDespachos, 1, 50000);
+  // 7h = dia anterior; 9h/16h/21h = o próprio dia (pedido do Juan, 06/12)
+  getConfig().then(async (c) => {
+    if (c.relatorio_7h_v1) return;
+    const h = new Set([...(c.whatsapp_relatorio_horarios || []), '07:00']);
+    await setConfig({ whatsapp_relatorio_horarios: [...h].sort(), relatorio_7h_v1: true });
+  }).catch(() => {});
   agendar('shopee-api', async () => {
     try { const r = await sincronizarShopeeApi(); if (!r.pulado && (r.novos || r.atualizados)) await baixarVendas(); }
     catch (e) { await setConfig({ shopee_api_erro: { em: new Date().toISOString(), msg: e.message.slice(0, 200) } }); throw e; }
