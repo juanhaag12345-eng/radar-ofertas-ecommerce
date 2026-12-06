@@ -8,8 +8,9 @@ import PDFDocument from 'pdfkit';
 import { q, one, many } from '../db.js';
 import { getConfig, setConfig, evento } from '../core.js';
 import { cliente } from './cerebro.js';
-import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
-import { buscarProdutosMuller } from '../connectors/muller.js';
+import { enviarTexto, enviarImagem, enviarDocumento, digitando, quandoReceber, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
+import { buscarProdutosMuller, exportarPedidoMuller } from '../connectors/muller.js';
+import { imagemCompra } from '../cartaoCompra.js';
 import { limparPDF } from '../documentos.js';
 import { custoMullerDoTitulo, dadosVenda } from '../avisoVenda.js';
 import { mlApi } from '../connectors/ml.js';
@@ -35,6 +36,7 @@ export async function migrarCompras() {
     criado_em timestamptz NOT NULL DEFAULT now(), atualizado_em timestamptz NOT NULL DEFAULT now()
   )`);
   await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS rascunho jsonb`);
+  await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS msgs_aprovacao text[] NOT NULL DEFAULT '{}'`);
 }
 
 // ---------------- Planejamento (números, sem IA) ----------------
@@ -170,9 +172,37 @@ export async function verificarCompras({ forcar = false } = {}) {
   if (!itens.length) return { ok: true, itens: 0 };
   const total = r2(itens.reduce((a, i) => a + i.valor, 0));
   const c = await one(`INSERT INTO sede.compras (itens, total) VALUES ($1,$2) RETURNING *`, [JSON.stringify(itens), total]);
-  await enviarTexto(cfg.whatsapp_grupo_id, textoAprovacao(c));
+  await postarAprovacao(c);
   await evento('compra', `Otávio pediu aprovação da compra #C${c.id} (${itens.length} itens, ${brl(total)})`, { agente: 'comprador', detalhe: { id: c.id } });
   return { ok: true, compra: c.id, itens: itens.length, total };
+}
+
+// PDF oficial: exportado pelo site da Müller (mesmo do botão "Exportar" do carrinho). Se a loja falhar, usa o nosso.
+export async function pdfDoPedido(c) {
+  try { const r = await exportarPedidoMuller(c.itens); return { pdf: r.pdf, total: Math.round(r.total * 100) / 100, oficial: true }; }
+  catch (e) { console.error('[compras] exportação Müller:', e.message); return { pdf: await pdfPedido(c), total: Number(c.total), oficial: false }; }
+}
+
+// Grupo: imagem objetiva (estoque, venda, previsão, margem) + PDF da Müller. Aprova respondendo a uma dessas mensagens com "ok".
+async function postarAprovacao(c, prefixo = '') {
+  const cfg = await getConfig();
+  const { pdf, total, oficial } = await pdfDoPedido(c);
+  if (Math.abs(total - Number(c.total)) > 0.01) c = await one('UPDATE sede.compras SET total=$2 WHERE id=$1 RETURNING *', [c.id, total]);
+  const lucro = c.itens.reduce((a, i) => a + (i.margem ? i.margem.lucro_un * i.unidades : 0), 0);
+  const png = imagemCompra({ ...c, total, lucro: Math.round(lucro * 100) / 100, data_txt: new Date().toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit' }) });
+  const ids = [];
+  const a = await enviarImagem(cfg.whatsapp_grupo_id, png, `${prefixo}🛒 *Pedido #C${c.id}* — para aprovar, *responda esta mensagem* com *ok*.\nPara mudar, é só escrever no grupo (ex.: "tira o Pato", "Joy só 1 caixa").`);
+  if (a?.id) ids.push(a.id);
+  await esperar(1500);
+  const b = await enviarDocumento(cfg.whatsapp_grupo_id, pdf, `Pedido Muller C${c.id}.pdf`, oficial ? '' : '(PDF da Sede — a loja da Müller não respondeu)');
+  if (b?.id) ids.push(b.id);
+  await q('UPDATE sede.compras SET msgs_aprovacao=$2 WHERE id=$1', [c.id, ids]);
+}
+
+export async function reenviarAprovacao(id) {
+  const c = await one(`SELECT * FROM sede.compras WHERE id=$1 AND status='aguardando_aprovacao'`, [id]);
+  if (!c) return { erro: 'pedido não está aguardando aprovação' };
+  await postarAprovacao(c); return { ok: true };
 }
 
 // ---------------- PDF do pedido ----------------
@@ -222,7 +252,7 @@ async function avisarGrupo(texto) {
 
 async function enviarPedidoMichele(c) {
   await q(`UPDATE sede.compras SET status='negociando', prazo_tentado=35, enviado_em=now() WHERE id=$1`, [c.id]);
-  const pdf = await pdfPedido(c);
+  const { pdf } = await pdfDoPedido(c);
   await falarComMichele(c, mensagemAbertura(c), { pdf });
   await avisarGrupo(`📤 Pedido #C${c.id} enviado para a Michele (PDF). Pedi prazo de 35 dias — aviso assim que ela responder.`);
 }
@@ -326,7 +356,7 @@ Quantidades são em CAIXAS da Müller, a não ser que falem "unidades" (aí conv
   }
   const total = r2(itens.reduce((a, i) => a + i.valor, 0));
   const novo = await one('UPDATE sede.compras SET itens=$2, total=$3, atualizado_em=now() WHERE id=$1 RETURNING *', [c.id, JSON.stringify(itens), total]);
-  await avisarGrupo(`✏️ Ajustei: ${d.resumo || 'pedido atualizado'}${avisos.length ? ` (${avisos.join('; ')})` : ''}\n\n${textoAprovacao(novo)}`);
+  await postarAprovacao(novo, `✏️ Ajustei: ${d.resumo || 'pedido atualizado'}${avisos.length ? ` (${avisos.join('; ')})` : ''}\n\n`);
 }
 
 // ---------------- Grupo: aprovações e decisões da Diretoria ----------------
@@ -342,9 +372,14 @@ async function ehDiretoria(ev) {
 async function aoMensagemGrupo(ev) {
   const t = normal(ev.texto);
   if (!t || !(await ehDiretoria(ev))) return;
-  if (/\bok\b.*pode fazer o pedido/.test(t)) {
-    const c = await one(`SELECT * FROM sede.compras WHERE status='aguardando_aprovacao' ORDER BY id DESC LIMIT 1`);
-    if (!c) return;
+  // aprovação: só vale respondendo (citando) a imagem ou o PDF do pedido com "ok"
+  const citada = ev.citado ? await one(`SELECT * FROM sede.compras WHERE status='aguardando_aprovacao' AND $1 = ANY(msgs_aprovacao)`, [ev.citado]) : null;
+  if (!citada && /\bok\b.*pode fazer o pedido/.test(t) && await one(`SELECT 1 FROM sede.compras WHERE status='aguardando_aprovacao'`)) {
+    await avisarGrupo('Para aprovar, *responda a mensagem do pedido* (a imagem ou o PDF) com *ok*.');
+    return;
+  }
+  if (citada && /\b(ok|okay|aprovad[oa]|pode fazer|pode pedir|manda)\b/.test(t) && !/\bnao\b|\bnão\b/.test(t)) {
+    const c = citada;
     await q(`UPDATE sede.compras SET status='aprovado', aprovado_por=$2, aprovado_em=now() WHERE id=$1`, [c.id, ev.nome || ev.fones?.[0] || 'Diretoria']);
     await evento('compra', `Compra #C${c.id} aprovada por ${ev.nome || 'Diretoria'}`, { agente: 'comprador' });
     const cfg = await getConfig();

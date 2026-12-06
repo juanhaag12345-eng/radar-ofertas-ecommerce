@@ -337,3 +337,30 @@ export async function produtoMuller(idErp) {
   delete p.raw;
   return { ...p, historico };
 }
+
+// Exporta o pedido pelo próprio site da Müller (botão "Exportar" do carrinho) e devolve o PDF oficial.
+// Não mexe no carrinho de ninguém: a loja monta o PDF com os itens enviados aqui.
+export async function exportarPedidoMuller(itens) {
+  const con = await getConexao('muller');
+  const d = con.dados || {}; const cfgL = await getConfig();
+  const cfg = { ...PADRAO, ...d };
+  if (!d.idcliente) throw new Error('Sessão da Müller sem idcliente — refaça o login em Conexões');
+  const linhas = [];
+  for (const it of itens) {
+    const p = await one('SELECT * FROM sede.muller_produtos WHERE id_erp=$1', [String(it.id_erp)]);
+    if (!p || !(Number(p.preco_caixa) > 0)) throw new Error(`Produto ${it.id_erp} sem preço na Müller`);
+    const qtd = Number(it.caixas); const preco = Number(p.preco_caixa);
+    linhas.push({ nome: p.nome, codigobarras: p.dun, codigo_barras: p.dun, id_produto_erp: String(p.id_erp), idcadastroextraproduto: p.idcadastroextra,
+      quantidade: qtd, labelunidade: p.label_unidade, label_unidade: p.label_unidade, preco, preco_original: Number(p.preco_unitario), precoatendente: 0,
+      precoatendente_original: null, valor: preco, subtotal: preco * qtd, desconto: 0, id_combo_item: null });
+  }
+  const total = linhas.reduce((a, l) => a + l.subtotal, 0);
+  const endereco = cfgL.compras_endereco_entrega || 'Terezinha Aparecida Mattos Soares, 31, cs, Benedito, Indaial SC, 89084476';
+  const body = { idformapagamento: cfg.formapagamento, subtotal: total, desconto: null, taxa_conveniencia: 0, total, tipoEntrega: 'DELIVERY', modalidade_entrega: 'Delivery',
+    endereco_entrega: endereco, forma_entrega: 'Delivery - R$ 0,00', idcliente: d.idcliente, itens: linhas };
+  const h = { ...headers(cfg.idfornecedor), Accept: 'application/json, text/plain, */*' };
+  const res = await fetch(`${API}/v4/orders/export/${cfg.idfornecedor}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (!res.ok || buf.slice(0, 4).toString() !== '%PDF') throw new Error(`Exportação Müller falhou (${res.status}): ${buf.slice(0, 200).toString()}`);
+  return { pdf: buf, total };
+}

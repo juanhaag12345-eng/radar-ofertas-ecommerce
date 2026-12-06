@@ -140,7 +140,7 @@ export async function conectarWhatsApp({ telefone } = {}) {
         const num = (j) => (j ? String(j).split('@')[0].split(':')[0] : null);
         const fones = [m.key.participant, m.key.participantAlt, m.key.participantPn, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn].filter((j) => /@s\.whatsapp\.net$/.test(j || '')).map(num);
         const ev = { id: m.key.id, jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt || m.key.senderPn || null, deMim: !!m.key.fromMe, porSede: enviadosPelaSede.has(m.key.id), autor: m.key.participant || m.key.remoteJid, fones, nome: m.pushName || null,
-          texto: String(texto || ''), tipo, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
+          texto: String(texto || ''), tipo, citado: Object.values(msg).find((v) => v && typeof v === 'object' && v.contextInfo?.stanzaId)?.contextInfo?.stanzaId || null, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
         for (const fn of aoReceber) Promise.resolve(fn(ev)).catch((e) => console.error('[whatsapp] receber', e.message));
       } catch (e) { console.error('[whatsapp] upsert', e.message); }
     }

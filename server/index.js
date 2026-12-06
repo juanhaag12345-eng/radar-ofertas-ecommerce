@@ -17,7 +17,7 @@ import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
-import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido } from './agents/comprador.js';
+import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
 import { imagemVenda } from './cartaoVenda.js';
@@ -900,7 +900,12 @@ app.post('/api/compras/verificar', autenticar, wrap(async (req, res) => {
 app.get('/api/compras/:id/pdf', autenticar, wrap(async (req, res) => {
   const c = await one('SELECT * FROM sede.compras WHERE id=$1', [req.params.id]);
   if (!c) return res.status(404).send('não encontrado');
-  res.setHeader('Content-Type', 'application/pdf'); res.send(await pdfPedido(c));
+  const r = await pdfDoPedido(c);
+  res.setHeader('Content-Type', 'application/pdf'); res.setHeader('X-Oficial', String(r.oficial)); res.send(r.pdf);
+}));
+app.post('/api/compras/:id/reenviar', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
+  res.json(await reenviarAprovacao(Number(req.params.id)));
 }));
 app.get('/api/aviso-venda/status', autenticar, wrap(async (req, res) => {
   res.json({ ativo: !!(await getConfig()).aviso_venda_ativo, ultimos: await many(`SELECT numero, status, tentativas, erro, enviado_em, criado_em FROM sede.avisos_venda ORDER BY criado_em DESC LIMIT 15`) });
