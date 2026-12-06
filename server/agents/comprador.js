@@ -63,8 +63,12 @@ export async function planejarCompras() {
     // custo por unidade NOSSA: negociado > custo real do estoque (vem da NF) > tabela Müller
     const custoUn = Number(neg?.preco_unitario || p.custo_unit || mu?.preco_unitario || 0);
     // quantas unidades nossas vêm em cada caixa que a Müller vende (preço da caixa ÷ custo da unidade)
-    let emb = Number(mu?.unidades_caixa || p.unidades_por_caixa || 1);
-    if (mu?.preco_caixa > 0 && custoUn > 0) { const n = Math.round(Number(mu.preco_caixa) / custoUn); if (n >= 1 && Math.abs(n * custoUn / Number(mu.preco_caixa) - 1) < 0.2) emb = n; }
+    let emb = Number(p.unidades_por_caixa || mu?.unidades_caixa || 1);
+    if (mu?.preco_caixa > 0 && mu?.preco_unitario > 0 && custoUn > 0) {
+      const mesmaUnidade = Math.abs(Number(mu.preco_unitario) / custoUn - 1) < 0.4; // a "unidade" da Müller é a nossa unidade
+      if (mesmaUnidade && mu.unidades_caixa > 0) emb = Number(mu.unidades_caixa);
+      else { const n = Math.round(Number(mu.preco_caixa) / custoUn); if (n >= 1) emb = n; } // a "unidade" da Müller é um display/kit
+    }
     const tr = transito.get(p.id) || 0;
     const disponivel = p.saldo + tr;
     const ponto = media * (lead + seg); // pedir antes de chegar aqui (72h de entrega + segurança)
