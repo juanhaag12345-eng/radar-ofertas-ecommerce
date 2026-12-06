@@ -96,7 +96,7 @@ export const CONFIG_PADRAO = {
   shopee_kits: { '58222048892': [{ ate_preco: 150, unidades: 10, nome: 'Kit 10 un' }] },                   // pedidos da Shopee (extensão coletora)
   compras_ativo: false, compras_michele: null, compras_aprovadores: [],   // agente de compras (Otávio)
   compras_lead_dias: 3, compras_seguranca_dias: 3, compras_cobertura_dias: 7, compras_horarios: ['07:00'], compras_ultimo_slot: null,
-  compras_validar_mensagens: true, compras_cfg_v1: false,
+  compras_validar_mensagens: true, compras_cfg_v1: false, compras_cobertura_produto: {},
   aviso_venda_ativo: true, aviso_venda_desde: null,           // aviso de cada venda paga no grupo do WhatsApp
   aviso_venda_contas_excluidas: ['Ofertas dia a dia'],
   aviso_venda_nomes_contas: { 'VENDAS NO RADAR': 'Vendas no Radar', VO20261125165833403: 'Vendas no Radar', 'RADAR OFERTAS': 'Radar Ofertas', 'JD STORE': 'JD Store', SHOPEE: 'Shopee' },

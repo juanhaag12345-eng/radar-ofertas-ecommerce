@@ -12,6 +12,7 @@ import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp,
 import { buscarProdutosMuller } from '../connectors/muller.js';
 import { limparPDF } from '../documentos.js';
 import { custoMullerDoTitulo, dadosVenda } from '../avisoVenda.js';
+import { mlApi } from '../connectors/ml.js';
 
 const TZ = 'America/Sao_Paulo';
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -44,18 +45,29 @@ async function margemDoProduto(produtoId, custoUn, cfg) {
     WHERE m.produto_id=$1 AND m.tipo='saida_venda' AND m.criado_em > now() - interval '30 days'
       AND (SELECT count(*) FROM sede.estoque_movimentos x WHERE x.origem=m.origem AND x.tipo='saida_venda') = 1
     ORDER BY m.criado_em DESC LIMIT 12`, [produtoId]);
-  let receita = 0; let lucro = 0; let un = 0; let vendas = 0;
+  let receita = 0; let lucro = 0; let un = 0; let vendas = 0; let precoAtual = null;
+  const precos = new Map(); // preço de hoje do anúncio (se mudou, a margem usa o preço novo)
   for (const m of movs) {
     const p = await one('SELECT * FROM sede.pedidos WHERE id=$1', [m.origem]);
     if (!p) continue;
     const d = await dadosVenda(p, cfg).catch(() => null);
     if (!d || d.detalhe?.frete == null || !(d.valor > 0)) continue;
     const qtdItens = (p.itens || []).reduce((a, i) => a + Number(i.quantidade || 1), 0);
-    lucro += d.valor - Number(d.detalhe.tarifa || 0) - Number(d.detalhe.frete || 0) - 0.35 * qtdItens - custoUn * m.un;
+    let valor = d.valor; let tarifa = Number(d.detalhe.tarifa || 0);
+    const it = (p.itens || [])[0];
+    if (p.canal === 'ml' && it?.item_id && (p.itens || []).length === 1) {
+      if (!precos.has(it.item_id)) precos.set(it.item_id, await mlApi(`/items/${it.item_id}`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined }).then((x) => Number(x.price) || null).catch(() => null));
+      const atual = precos.get(it.item_id);
+      if (atual && Math.abs(atual - Number(it.preco_unitario)) > 0.01) {
+        const f = atual / Number(it.preco_unitario); valor = r2(valor * f); tarifa = r2(tarifa * f); precoAtual = atual;
+      }
+    }
+    lucro += valor - tarifa - Number(d.detalhe.frete || 0) - 0.35 * qtdItens - custoUn * m.un;
+    d.valor = valor;
     receita += d.valor; un += m.un; vendas++;
   }
   if (!vendas || !un) return null;
-  return { pct: Math.round((lucro / receita) * 1000) / 10, lucro_un: r2(lucro / un), vendas };
+  return { pct: Math.round((lucro / receita) * 1000) / 10, lucro_un: r2(lucro / un), vendas, preco_atual: precoAtual };
 }
 
 export async function planejarCompras() {
@@ -105,7 +117,9 @@ export async function planejarCompras() {
       margem: custoUn > 0 ? await margemDoProduto(p.id, custoUn, cfg).catch(() => null) : null,
     };
     if (disponivel > ponto) { out.push({ ...item, precisa: false }); continue; }
-    const alvo = media * (lead + cob) - disponivel; // cobre a entrega + os dias de cobertura (7)
+    const cobItem = Number(cfg.compras_cobertura_produto?.[p.id] ?? cob); // a Diretoria pode pedir menos dias para um item (ex.: preço novo)
+    const alvo = media * (lead + cobItem) - disponivel; // cobre a entrega + os dias de cobertura (7)
+    item.cobertura_dias = cobItem;
     const caixas = Math.max(1, Math.ceil(alvo / emb));
     out.push({ ...item, precisa: true, caixas, unidades: caixas * emb, valor: r2(caixas * emb * item.custo_un), sem_muller: !p.id_erp_muller });
   }
@@ -127,7 +141,8 @@ function textoAprovacao(c) {
     linhas.push(`Venda média: ${String(it.media_dia).replace('.', ',')} un/dia`);
     linhas.push(`Última compra: ${it.ultima_compra ? `${dataBR(it.ultima_compra.em)} · ${it.ultima_compra.unidades} un` : 'sem registro'}`);
     linhas.push(`Previsão de venda (10 dias): ~${it.previsao_10d ?? Math.round(it.media_dia * 10)} un`);
-    linhas.push(it.margem ? `Margem: *${String(it.margem.pct).replace('.', ',')}%* · lucro de ${brl(it.margem.lucro_un)}/un (já tirando tarifa, frete e embalagem; últimas ${it.margem.vendas} vendas)` : 'Margem: sem vendas suficientes para calcular');
+    linhas.push(it.margem ? `Margem: *${String(it.margem.pct).replace('.', ',')}%* · lucro de ${brl(it.margem.lucro_un)}/un (já tirando tarifa, frete e embalagem${it.margem.preco_atual ? `; com o preço novo de ${brl(it.margem.preco_atual)}` : ''}; últimas ${it.margem.vendas} vendas)` : 'Margem: sem vendas suficientes para calcular');
+    if (it.cobertura_dias && it.cobertura_dias !== 7) linhas.push(`Comprando para ${it.cobertura_dias} dias (pedido da Diretoria)`);
     linhas.push(`Sugestão: *${it.caixas} ${it.embalagem > 1 ? `cx (c/${it.embalagem})` : 'un'} = ${it.unidades} un* · ${brl(it.custo_un)}/un · ${brl(it.valor)}`);
     if (it.preco_alvo) linhas.push(`🎯 Negociar com a Michele: ${brl(it.preco_alvo)}/un`);
     linhas.push('');
