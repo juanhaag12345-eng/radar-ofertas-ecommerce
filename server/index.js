@@ -881,6 +881,17 @@ app.put('/api/compras/config', autenticar, wrap(async (req, res) => {
   if ('horarios' in b) p.compras_horarios = String(b.horarios || '').split(/[,;\s]+/).filter((x) => /^\d{1,2}:\d{2}$/.test(x)).map((x) => x.padStart(5, '0'));
   await setConfig(p); res.json({ ok: true });
 }));
+app.get('/api/diag/anuncios', autenticar, wrap(async (req, res) => {
+  const lista = await many(`SELECT id, conta, titulo, preco, status, atualizado_em FROM sede.ml_anuncios WHERE titulo ILIKE $1 ORDER BY atualizado_em DESC LIMIT 20`, [`%${req.query.q || ''}%`]);
+  const { mlApi } = await import('./connectors/ml.js');
+  for (const a of lista) {
+    const x = await mlApi(`/items/${a.id}`).catch((e) => ({ erro: e.message }));
+    a.ao_vivo = { price: x.price, original_price: x.original_price, status: x.status, erro: x.erro, var: (x.variations || []).map((v) => v.price) };
+    const sp = await mlApi(`/items/${a.id}/sale_price`).catch((e) => ({ erro: e.message }));
+    a.sale_price = sp.amount ?? sp.erro;
+  }
+  res.json(lista);
+}));
 app.post('/api/compras/verificar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só a Diretoria' });
   res.json(await verificarCompras({ forcar: true }));
