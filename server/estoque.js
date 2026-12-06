@@ -100,17 +100,32 @@ export function unidadesDoTitulo(titulo, produto, tipoVenda) {
   return 1;
 }
 
+// Gramatura/volume do texto, normalizado (ml ou g). Ex.: "1 L" → 1000ml, "500 ML" → 500ml, "40 Gr" → 40g
+export function medidaDe(txt) {
+  const t = String(txt || '').toLowerCase().replace(',', '.');
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(ml|lt|litros?|l|kg|gr|g)(?![a-z])/);
+  if (!m) return null;
+  const n = Number(m[1]); const u = m[2];
+  if (u === 'ml') return `${n}ml`;
+  if (u === 'l' || u === 'lt' || u.startsWith('litro')) return `${n * 1000}ml`;
+  if (u === 'kg') return `${n * 1000}g`;
+  return `${n}g`;
+}
+// Produto e anúncio só combinam se a gramatura/volume for a mesma (quando os dois informam)
+const medidaConfere = (prod, titulo) => { const a = medidaDe(prod.nome); const b = medidaDe(titulo); return !a || !b || a === b; };
+
 export function produtoDoTitulo(titulo, produtos) {
   const t = String(titulo || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   let melhor = null; let pontos = 0;
   for (const p of produtos) {
     if (!p.ativo || !p.palavras?.length) continue;
+    if (!medidaConfere(p, titulo)) continue;
     if (!p.palavras.every((w) => t.includes(w))) continue;
     if (p.excluir?.some((w) => t.includes(w))) continue;
     if (p.palavras.length > pontos) { melhor = p; pontos = p.palavras.length; }
   }
   if (!melhor) {
-    for (const p of produtos) { const s = similaridade(p.nome, titulo); if (s >= 0.8 && s > pontos) { melhor = p; pontos = s; } }
+    for (const p of produtos) { if (!medidaConfere(p, titulo)) continue; const s = similaridade(p.nome, titulo); if (s >= 0.8 && s > pontos) { melhor = p; pontos = s; } }
   }
   return melhor;
 }
@@ -135,6 +150,11 @@ export async function baixarVendas() {
       const atual = porProduto.get(prod.id) || { un: 0, desc: [] };
       atual.un += un; atual.desc.push(`${it.quantidade}× ${it.titulo} (${un} un)`);
       porProduto.set(prod.id, atual);
+    }
+    if (!cancelado) {
+      // remove baixas antigas que não batem mais (ex.: produto de outra gramatura)
+      const antigas = await many(`SELECT id, produto_id FROM sede.estoque_movimentos WHERE origem=$1 AND tipo='saida_venda'`, [p.id]);
+      for (const m of antigas) if (!porProduto.has(m.produto_id)) { await q('DELETE FROM sede.estoque_movimentos WHERE id=$1', [m.id]); baixas++; }
     }
     for (const [produtoId, x] of porProduto) {
       if (!cancelado) {
