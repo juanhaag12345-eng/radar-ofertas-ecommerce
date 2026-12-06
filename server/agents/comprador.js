@@ -10,6 +10,7 @@ import { getConfig, setConfig, evento } from '../core.js';
 import { cliente } from './cerebro.js';
 import { enviarTexto, enviarDocumento, digitando, quandoReceber, statusWhatsApp, meuNumero } from '../connectors/whatsapp.js';
 import { limparPDF } from '../documentos.js';
+import { custoMullerDoTitulo } from '../avisoVenda.js';
 
 const TZ = 'America/Sao_Paulo';
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -52,9 +53,18 @@ export async function planejarCompras() {
     const dias21 = p.primeira_venda ? Math.max(1, Math.min(21, (Date.now() - new Date(p.primeira_venda)) / 864e5)) : 21;
     const media = Math.max(p.v7 / 7, p.v21 / dias21); // usa o ritmo mais forte: nunca deixar acabar
     if (!(media > 0)) continue;
+    // produto do estoque sem código Müller: acha pelo nome (ex.: Kinder Bueno) e grava o vínculo
+    if (!p.id_erp_muller) {
+      const achou = await custoMullerDoTitulo(p.nome).catch(() => null);
+      if (achou?.id_erp) { p.id_erp_muller = achou.id_erp; await q('UPDATE sede.estoque_produtos SET id_erp_muller=$2 WHERE id=$1', [p.id, achou.id_erp]); }
+    }
     const mu = p.id_erp_muller ? await one('SELECT * FROM sede.muller_produtos WHERE id_erp=$1', [p.id_erp_muller]) : null;
     const neg = p.id_erp_muller ? await one(`SELECT preco_unitario FROM sede.precos_negociados WHERE id_erp=$1 AND (validade IS NULL OR validade >= current_date) ORDER BY criado_em DESC LIMIT 1`, [p.id_erp_muller]).catch(() => null) : null;
-    const emb = Number(p.unidades_por_caixa || mu?.unidades_caixa || 1); // a Müller vende por caixa/embalagem
+    // custo por unidade NOSSA: negociado > custo real do estoque (vem da NF) > tabela Müller
+    const custoUn = Number(neg?.preco_unitario || p.custo_unit || mu?.preco_unitario || 0);
+    // quantas unidades nossas vêm em cada caixa que a Müller vende (preço da caixa ÷ custo da unidade)
+    let emb = Number(mu?.unidades_caixa || p.unidades_por_caixa || 1);
+    if (mu?.preco_caixa > 0 && custoUn > 0) { const n = Math.round(Number(mu.preco_caixa) / custoUn); if (n >= 1 && Math.abs(n * custoUn / Number(mu.preco_caixa) - 1) < 0.2) emb = n; }
     const tr = transito.get(p.id) || 0;
     const disponivel = p.saldo + tr;
     const ponto = media * (lead + seg); // pedir antes de chegar aqui (72h de entrega + segurança)
@@ -63,7 +73,7 @@ export async function planejarCompras() {
       produto_id: p.id, nome: p.nome, id_erp: p.id_erp_muller, saldo: p.saldo, transito: tr, media_dia: Math.round(media * 10) / 10,
       dias_estoque: Math.floor(Math.max(0, p.saldo) / media), embalagem: emb, label: mu?.label_unidade || (emb > 1 ? `CX c/${emb}` : 'UN'),
       ultima_compra: ult ? { em: ult.criado_em, unidades: ult.quantidade } : null,
-      custo_un: Number(neg?.preco_unitario || mu?.preco_unitario || p.custo_unit || 0), preco_negociado: !!neg,
+      custo_un: custoUn, preco_negociado: !!neg,
     };
     if (disponivel > ponto) { out.push({ ...item, precisa: false }); continue; }
     const alvo = media * (lead + cob) - disponivel; // cobre a entrega + 14 dias
