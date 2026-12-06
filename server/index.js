@@ -342,6 +342,18 @@ app.get('/api/img', autenticar, wrap(async (req, res) => {
   res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }).send(buf);
 }));
 
+// Foto do catálogo da Müller em JPEG 1000x1000 (fundo branco) para subir nos anúncios da Shopee pelo navegador.
+// Só fotos públicas de produto do catálogo; libera o site da Central do Vendedor da Shopee a ler.
+app.get('/publico/foto/:idErp.jpg', wrap(async (req, res) => {
+  const p = await one('SELECT imagem FROM sede.muller_produtos WHERE id_erp=$1', [String(req.params.idErp)]);
+  if (!p?.imagem) return res.status(404).end();
+  const r = await fetch(p.imagem); if (!r.ok) return res.status(404).end();
+  const sharp = (await import('sharp')).default;
+  const buf = await sharp(Buffer.from(await r.arrayBuffer())).flatten({ background: '#ffffff' }).resize(900, 900, { fit: 'contain', background: '#ffffff' })
+    .extend({ top: 50, bottom: 50, left: 50, right: 50, background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+  res.set({ 'Content-Type': 'image/jpeg', 'Access-Control-Allow-Origin': 'https://seller.shopee.com.br', 'Cache-Control': 'public, max-age=86400' }).send(buf);
+}));
+
 // ---------------- Fotos de rosto (só no banco, só para quem está logado) ----------------
 app.get('/api/rosto/:chave', autenticar, wrap(async (req, res) => {
   const m = await one('SELECT mime, dados, atualizado_em FROM sede.midia WHERE chave=$1', [`rosto:${req.params.chave}`]);
