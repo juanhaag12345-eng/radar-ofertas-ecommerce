@@ -99,6 +99,7 @@ export const AGENTES = {
       'Calcular venda média diária por produto (unidades reais: "kit com 3" = 3 unidades; caixa c/30 = 30) e os dias de estoque.',
       'Nunca deixar acabar: analisar todo dia às 7h; pedir quando o estoque cobrir só a entrega (72h) + segurança; comprar para cobrir 7 dias, em caixas fechadas da Müller.',
       'Aceitar ajustes da Diretoria no grupo antes da aprovação: aumentar/diminuir quantidade, tirar ou adicionar produto, e preço-alvo para negociar com a Michele.',
+      'Dia útil antes do faturamento (9h30): 8h50 manda só "Bom dia" se a Michele nem abriu a mensagem; 9h pergunta só "Deu certo o pedido?" se ela visualizou e não confirmou.',
       'Nunca mandar mensagem para a Michele sem validação da Diretoria no grupo. Se ela perguntar se está falando com um robô, não responder e avisar o grupo.',
       'Pedir aprovação no grupo Mercado Livre com estoque atual, venda média, última compra, quantidade sugerida, valor final e previsão de entrega. Só seguir com "ok, pode fazer o pedido".',
       'Mandar o pedido em PDF para a Michele (Müller) e negociar prazo: 35 dias; se não der, 28; se não der, avisar a Diretoria antes de qualquer coisa.',

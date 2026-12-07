@@ -145,6 +145,19 @@ export async function conectarWhatsApp({ telefone } = {}) {
       } catch (e) { console.error('[whatsapp] upsert', e.message); }
     }
   });
+  // Status das mensagens que a Sede enviou (entregue / lida) → quem se inscreveu (ex.: comprador vê se a Michele visualizou)
+  s.ev.on('messages.update', (ups) => {
+    for (const u of ups || []) {
+      if (!u?.key?.fromMe || u.update?.status == null) continue;
+      for (const fn of aoStatus) Promise.resolve(fn({ id: u.key.id, jid: u.key.remoteJid, status: Number(u.update.status) })).catch(() => {});
+    }
+  });
+  s.ev.on('message-receipt.update', (ups) => {
+    for (const u of ups || []) {
+      if (!u?.key?.fromMe || !u.receipt?.readTimestamp) continue;
+      for (const fn of aoStatus) Promise.resolve(fn({ id: u.key.id, jid: u.key.remoteJid, status: 4 })).catch(() => {});
+    }
+  });
   // Desde 2026 o WhatsApp, depois da 1ª leitura, manda "companion_reg_refresh" e pede para escanear de novo:
   // é preciso trocar o segredo ADV e mostrar o próximo QR já com o segredo novo (a lib ainda não faz isso).
   s.ws.on('CB:notification', async (node) => {
@@ -247,6 +260,9 @@ const enviadosPelaSede = new Set(); // ids das mensagens que a própria Sede man
 const marcar = (r) => { const id = r?.key?.id; if (id) { enviadosPelaSede.add(id); if (enviadosPelaSede.size > 2000) enviadosPelaSede.delete(enviadosPelaSede.values().next().value); } return r; };
 export function quandoReceber(fn) { aoReceber.add(fn); }
 export function meuNumero() { return sock?.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null; }
+const aoStatus = new Set();
+export function quandoStatus(fn) { aoStatus.add(fn); return () => aoStatus.delete(fn); }
+
 export async function enviarDocumento(jid, buffer, nomeArquivo, legenda = '') {
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');

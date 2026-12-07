@@ -8,7 +8,7 @@ import PDFDocument from 'pdfkit';
 import { q, one, many } from '../db.js';
 import { getConfig, setConfig, evento } from '../core.js';
 import { cliente } from './cerebro.js';
-import { enviarTexto, enviarImagem, enviarDocumento, digitando, quandoReceber, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
+import { enviarTexto, enviarImagem, enviarDocumento, digitando, quandoReceber, quandoStatus, statusWhatsApp, jidDoNumero } from '../connectors/whatsapp.js';
 import { buscarProdutosMuller, exportarPedidoMuller } from '../connectors/muller.js';
 import { imagemCompra } from '../cartaoCompra.js';
 import { limparPDF } from '../documentos.js';
@@ -36,6 +36,9 @@ export async function migrarCompras() {
     criado_em timestamptz NOT NULL DEFAULT now(), atualizado_em timestamptz NOT NULL DEFAULT now()
   )`);
   await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS rascunho jsonb`);
+  await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS michele_ultima jsonb`);
+  await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS michele_resp_em timestamptz`);
+  await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS cutucadas jsonb NOT NULL DEFAULT '{}'`);
   await q(`ALTER TABLE sede.compras ADD COLUMN IF NOT EXISTS msgs_aprovacao text[] NOT NULL DEFAULT '{}'`);
 }
 
@@ -279,9 +282,9 @@ async function falarComMichele(c, texto, { pdf = null } = {}) {
   const cfg = await getConfig(); const jid = await jidDoNumero(cfg.compras_michele);
   await digitando(jid, true);
   await esperar(Math.min(12000, 2500 + texto.length * 45)); // tempo de digitar, como uma pessoa
-  if (pdf) await enviarDocumento(jid, pdf, `Pedido_Radar_Ofertas_C${c.id}.pdf`, texto);
-  else await enviarTexto(jid, texto);
+  const r = pdf ? await enviarDocumento(jid, pdf, `Pedido_Radar_Ofertas_C${c.id}.pdf`, texto) : await enviarTexto(jid, texto);
   await digitando(jid, false);
+  await marcarUltimaParaMichele(c.id, r?.id);
   await registrar(c.id, 'otavio', texto);
 }
 async function avisarGrupo(texto) {
@@ -476,7 +479,42 @@ async function assumidoPeloJuan(ev) {
   if (c.status === 'negociando') await q(`UPDATE sede.compras SET status='aguardando_diretoria', observacao='Juan assumiu a conversa' WHERE id=$1`, [c.id]);
 }
 
+// Última mensagem nossa para a Michele (para saber se ela visualizou) e quando ela respondeu
+async function marcarUltimaParaMichele(compraId, msgId) {
+  if (!msgId) return;
+  await q('UPDATE sede.compras SET michele_ultima=$2 WHERE id=$1', [compraId, JSON.stringify({ id: msgId, em: new Date().toISOString(), lida: false })]);
+}
+
+const dentro = (hm, de, ate) => hm >= de && hm <= ate;
+// Toque na Michele antes do faturamento (9h30): 8h50 "Bom dia" se nem abriu; 9h "Deu certo o pedido?" se visualizou e não confirmou
+export async function cutucarMichele() {
+  const cfg = await getConfig();
+  if (!cfg.compras_ativo || statusWhatsApp().status !== 'conectado') return;
+  const agora = new Date();
+  const dow = new Date(agora.toLocaleString('en-US', { timeZone: TZ })).getDay();
+  if (dow === 0 || dow === 6) return; // faturamento só em dia útil
+  const hm = agora.toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+  if (!dentro(hm, '08:50', '09:25')) return;
+  const dia = agora.toLocaleDateString('en-CA', { timeZone: TZ });
+  const c = await one(`SELECT * FROM sede.compras WHERE status='negociando' AND michele_ultima IS NOT NULL ORDER BY id DESC LIMIT 1`);
+  if (!c) return;
+  const ult = c.michele_ultima;
+  if (c.michele_resp_em && new Date(c.michele_resp_em) > new Date(ult.em)) return; // ela já respondeu depois da nossa última mensagem
+  const feitas = c.cutucadas || {};
+  let texto = null; let chave = null;
+  if (dentro(hm, '08:50', '08:59') && !ult.lida && !feitas[`${dia}:bomdia`]) { texto = 'Bom dia'; chave = `${dia}:bomdia`; }
+  else if (dentro(hm, '09:00', '09:25') && ult.lida && !feitas[`${dia}:deucerto`]) { texto = 'Deu certo o pedido?'; chave = `${dia}:deucerto`; }
+  if (!texto) return;
+  await q(`UPDATE sede.compras SET cutucadas = cutucadas || $2::jsonb WHERE id=$1`, [c.id, JSON.stringify({ [chave]: new Date().toISOString() })]);
+  await falarComMichele(c, texto);
+  await avisarGrupo(`👋 Pedido #C${c.id}: a Michele ${texto === 'Bom dia' ? 'ainda não abriu a mensagem' : 'visualizou e não confirmou'} — mandei "${texto}" para lembrar antes do faturamento (9h30).`);
+}
+
 export function iniciarComprador() {
+  quandoStatus(async ({ id, status }) => {
+    if (status < 4) return; // 4 = lida
+    await q(`UPDATE sede.compras SET michele_ultima = jsonb_set(michele_ultima, '{lida}', 'true') WHERE michele_ultima->>'id' = $1`, [id]).catch(() => {});
+  });
   quandoReceber(async (ev) => {
     const cfg = await getConfig();
     if (!cfg.compras_ativo) return;
@@ -484,7 +522,9 @@ export function iniciarComprador() {
     if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) return aoMensagemGrupo(ev);
     const mic = soNum(cfg.compras_michele);
     if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => mesmoNumero(f, mic))) {
-      if (ev.deMim) return assumidoPeloJuan(ev); // Juan respondeu ela pelo celular
+      const atual = await one(`SELECT id FROM sede.compras WHERE status IN ('negociando','aguardando_diretoria','confirmado') ORDER BY id DESC LIMIT 1`);
+      if (ev.deMim) { if (atual) await marcarUltimaParaMichele(atual.id, ev.id); return assumidoPeloJuan(ev); } // Juan respondeu ela pelo celular
+      if (atual) await q('UPDATE sede.compras SET michele_resp_em=now() WHERE id=$1', [atual.id]);
       return aoMensagemMichele(ev);
     }
   });
@@ -524,5 +564,6 @@ export async function rotinaComprador() {
     await setConfig({ compras_ultimo_slot: `${dia} ${slot}` });
     await verificarCompras().catch((e) => console.error('[comprador]', e.message));
   }
+  await cutucarMichele().catch((e) => console.error('[comprador] cutucar', e.message));
   await acompanharEntregas().catch((e) => console.error('[comprador] entregas', e.message));
 }
