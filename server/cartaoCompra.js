@@ -27,6 +27,7 @@ export function svgCompra(c) {
     const mg = it.margem?.pct;
     const corMg = mg == null ? C.suave : mg < 0 ? C.vermelho : mg < 10 ? C.laranja : C.verde;
     const obs = [];
+    if (it.novo) obs.push(`item novo: ${it.vendidos_30d} un vendidas em 30 dias sem estoque, comprando ~50%`);
     if (it.margem && it.margem.vendas < 3) obs.push(`só ${it.margem.vendas} venda${it.margem.vendas === 1 ? '' : 's'} no histórico`);
     if (it.cobertura_dias && it.cobertura_dias !== 7) obs.push(`compra só para ${it.cobertura_dias} dias`);
     if (it.margem?.preco_atual) obs.push(`margem com o preço novo de ${brl(it.margem.preco_atual)}`);

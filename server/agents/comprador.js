@@ -127,7 +127,44 @@ export async function planejarCompras() {
     const caixas = Math.max(1, Math.ceil(alvo / emb));
     out.push({ ...item, precisa: true, caixas, unidades: caixas * emb, valor: r2(caixas * emb * item.custo_un), sem_muller: !p.id_erp_muller });
   }
+  // Itens vendidos sem estoque cadastrado, sem compra anterior e sem NF a entrar: sugere ≥50% do que vendeu (30 dias)
+  const novos = await sugestoesSemEstoque(prods, abertas).catch((e) => { console.error('[compras] sem estoque:', e.message); return []; });
+  out.push(...novos);
   return out.sort((a, b) => (b.precisa - a.precisa) || (a.dias_estoque - b.dias_estoque));
+}
+
+async function sugestoesSemEstoque(prods, abertas) {
+  const peds = await many(`SELECT p.id, p.itens FROM sede.pedidos p
+    WHERE p.emitido_em > now() - interval '30 days' AND coalesce(p.fase,'') NOT ILIKE 'cancel%' AND coalesce(p.status,'') NOT ILIKE '%cancel%'
+      AND NOT EXISTS (SELECT 1 FROM sede.estoque_movimentos m WHERE m.origem=p.id AND m.tipo='saida_venda')`);
+  const comEstoque = new Set(prods.map((p) => String(p.id_erp_muller || '')).filter(Boolean));
+  const emCompra = new Set(abertas.flatMap((c) => (c.itens || []).map((i) => String(i.id_erp || ''))).filter(Boolean));
+  const grupos = new Map(); const cache = new Map();
+  for (const p of peds) for (const it of p.itens || []) {
+    const titulo = `${it.titulo || ''} ${it.variacao || ''}`.trim();
+    if (!cache.has(titulo)) cache.set(titulo, await custoMullerDoTitulo(titulo).catch(() => null));
+    const m = cache.get(titulo); if (!m?.id_erp) continue;
+    const id = String(m.id_erp);
+    if (comEstoque.has(id) || emCompra.has(id)) continue;
+    const g = grupos.get(id) || { id_erp: id, vendidos: 0, titulos: new Set() };
+    g.vendidos += Number(it.quantidade || 1) * Number(m.unidades || 1); g.titulos.add(it.titulo); grupos.set(id, g);
+  }
+  const out = [];
+  for (const g of grupos.values()) {
+    // já comprou alguma vez (NF da Müller com esse código)? então não é item novo
+    const nf = await one(`SELECT 1 FROM sede.nfes n, jsonb_array_elements(coalesce(n.itens,'[]'::jsonb)) i WHERE i->>'codigo' = $1 LIMIT 1`, [g.id_erp]).catch(() => null);
+    if (nf) continue;
+    const mp = await one('SELECT * FROM sede.muller_produtos WHERE id_erp=$1', [g.id_erp]);
+    if (!mp || !(Number(mp.preco_caixa) > 0)) continue;
+    const emb = Math.max(1, Number(mp.unidades_caixa || 1));
+    const custoUn = r2(Number(mp.preco_caixa) / emb);
+    const caixas = Math.max(1, Math.ceil(Math.ceil(g.vendidos * 0.5) / emb));
+    out.push({ produto_id: null, nome: mp.nome, id_erp: g.id_erp, saldo: 0, transito: 0, media_dia: r2(g.vendidos / 30), dias_estoque: 0,
+      embalagem: emb, label: mp.label_unidade || 'CX', ultima_compra: null, custo_un: custoUn, preco_negociado: false, previsao_10d: Math.round(g.vendidos / 3),
+      margem: null, precisa: true, novo: true, vendidos_30d: g.vendidos, titulos: [...g.titulos].slice(0, 3),
+      caixas, unidades: caixas * emb, valor: r2(caixas * emb * custoUn) });
+  }
+  return out;
 }
 
 // ---------------- Grupo: pedido de aprovação ----------------
