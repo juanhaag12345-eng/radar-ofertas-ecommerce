@@ -146,7 +146,9 @@ async function sugestoesSemEstoque(prods, abertas) {
     const m = cache.get(titulo); if (!m?.id_erp) continue;
     const id = String(m.id_erp);
     if (comEstoque.has(id) || emCompra.has(id)) continue;
-    const g = grupos.get(id) || { id_erp: id, vendidos: 0, titulos: new Set() };
+    if (Number(m.confianca || 0) < 70) continue; // não tenho certeza de qual produto da Müller é
+    const g = grupos.get(id) || { id_erp: id, vendidos: 0, titulos: new Set(), confianca: m.confianca };
+    g.confianca = Math.min(g.confianca, m.confianca);
     g.vendidos += Number(it.quantidade || 1) * Number(m.unidades || 1); g.titulos.add(it.titulo); grupos.set(id, g);
   }
   const out = [];
@@ -161,7 +163,7 @@ async function sugestoesSemEstoque(prods, abertas) {
     const caixas = Math.max(1, Math.ceil(Math.ceil(g.vendidos * 0.5) / emb));
     out.push({ produto_id: null, nome: mp.nome, id_erp: g.id_erp, saldo: 0, transito: 0, media_dia: r2(g.vendidos / 30), dias_estoque: 0,
       embalagem: emb, label: mp.label_unidade || 'CX', ultima_compra: null, custo_un: custoUn, preco_negociado: false, previsao_10d: Math.round(g.vendidos / 3),
-      margem: null, precisa: true, novo: true, vendidos_30d: g.vendidos, titulos: [...g.titulos].slice(0, 3),
+      margem: null, precisa: true, novo: true, vendidos_30d: g.vendidos, confianca: g.confianca, titulos: [...g.titulos].slice(0, 3),
       caixas, unidades: caixas * emb, valor: r2(caixas * emb * custoUn) });
   }
   return out;
