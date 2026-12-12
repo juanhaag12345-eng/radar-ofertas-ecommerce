@@ -62,6 +62,9 @@ export class Paineis {
       return `<article class="card-prop status-${p.status}" data-id="${p.id}">
         <header>${this.avatar(p.agente)}<div><b>${esc(p.titulo)}</b><small>${esc(this.agente(p.agente)?.nome || 'Central')} · ${tempoRelativo(p.criado_em)}</small></div>
           <span class="tag" style="--c:${tc}">${tn}</span></header>
+        ${p.ref ? `<div class="prop-ref">${p.ref.imagem ? `<a href="${esc(p.ref.link || p.ref.imagem)}" target="_blank" rel="noopener" class="prop-foto"><img src="${esc(p.ref.imagem)}" alt="" onerror="this.parentNode.style.display='none'"/></a>` : ''}
+          <div>${p.ref.link ? `<a class="btn laranja" href="${esc(p.ref.link)}" target="_blank" rel="noopener">🔗 Abrir o catálogo no Mercado Livre</a>` : '<small class="meta">Sem link de catálogo para este item.</small>'}
+          ${p.ref.titulo_ref ? `<small class="meta">Anúncio de referência: ${esc(p.ref.titulo_ref)}</small>` : ''}${p.ref.imagem_fonte ? `<small class="meta">Foto: ${esc(p.ref.imagem_fonte)}</small>` : ''}</div></div>` : ''}
         ${p.resumo ? `<p class="resumo">${esc(p.resumo)}</p>` : ''}
         ${s ? `<table class="sim" data-v><tr><td>Preço</td><td>${brl(s.preco)}</td><td>Custo Müller</td><td>${brl(s.custo_muller)}</td></tr>
           <tr><td>Tarifa ML</td><td>${brl(s.tarifa)}${s.tarifa_pct ? ` <small>(${pct(s.tarifa_pct)})</small>` : ''}</td><td>Frete</td><td>${brl(s.frete)} <small>${esc(s.fonte_frete || '')}</small></td></tr>

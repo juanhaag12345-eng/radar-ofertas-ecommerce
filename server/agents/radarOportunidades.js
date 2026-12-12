@@ -184,3 +184,29 @@ export async function proporOportunidades() {
   if (criadas) await evento('oportunidade', `📥 ${criadas} oportunidade(s) do radar enviada(s) para Aprovações`);
   return { criadas };
 }
+
+// Foto e link do catálogo do ML para cada proposta de publicação (para o Diretor conferir o anúncio antes de aprovar)
+export async function referenciasCatalogo(props) {
+  const out = new Map();
+  for (const p of props) {
+    if (p.tipo !== 'publicar_ml') continue;
+    const d = p.dados || {};
+    if (!d.id_erp) continue;
+    const un = Number(d.unidades || 1);
+    const o = await one(`SELECT dados, produto FROM sede.oportunidades WHERE id_erp=$1 ORDER BY (coalesce(unidades,1)=$2) DESC, atualizada_em DESC LIMIT 1`, [String(d.id_erp), un]).catch(() => null);
+    const od = o?.dados || {};
+    const cat = od.catalogo || (String(od.link_ref || '').match(/\/p\/(MLB\d+)/) || [])[1] || (String(d.link_ref || '').match(/\/p\/(MLB\d+)/) || [])[1] || null;
+    const link = cat ? `https://www.mercadolivre.com.br/p/${cat}` : (od.link_ref || d.link_ref || null);
+    let imagem = null; let fonte = null;
+    if (cat) {
+      const c = await one(`SELECT meta->>'imagem' img FROM sede.concorrencia_coletas WHERE catalogo=$1 AND meta->>'imagem' IS NOT NULL ORDER BY criado_em DESC LIMIT 1`, [cat]).catch(() => null);
+      if (c?.img) { imagem = c.img; fonte = 'catálogo do ML'; }
+    }
+    if (!imagem) {
+      const m = await one('SELECT imagem FROM sede.muller_produtos WHERE id_erp=$1', [String(d.id_erp)]).catch(() => null);
+      if (m?.imagem) { imagem = m.imagem; fonte = 'foto do produto (Müller)'; }
+    }
+    if (link || imagem) out.set(p.id, { link, catalogo: cat, imagem, imagem_fonte: fonte, titulo_ref: od.anuncio_ref || null });
+  }
+  return out;
+}

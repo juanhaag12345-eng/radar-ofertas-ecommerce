@@ -142,6 +142,7 @@ app.get('/api/estado', autenticar, wrap(async (req, res) => {
     chave, nome: a.nome, cargo: a.cargo, cor: a.cor, sala: a.sala, icone: a.icone, resumo: a.resumo, responsabilidades: a.responsabilidades,
     ...(estados.find((e) => e.agente === chave) || { status: 'ocioso' }),
   }));
+  try { const refs = await Radar.referenciasCatalogo(propostas); for (const pr of propostas) if (refs.has(pr.id)) pr.ref = refs.get(pr.id); } catch { /* sem referência */ }
   res.json({
     usuario: req.usuario, agentes, central: CENTRAL, pedidos, nfes, emails, fiscal, estoque, propostas, eventos, resumo, conexoes, usuarios,
     quadro: { vendas: quadroVendas, sugestoes: quadroSugestoes }, relatorios, ia: await iaDisponivel(),
@@ -726,7 +727,7 @@ app.post('/api/coletor/precos', autColetor, wrap(async (req, res) => {
   const ofertas = (Array.isArray(b.ofertas) ? b.ofertas : []).slice(0, 60).map((o) => ({ preco: Number(o.preco) || null, ganhador: !!o.ganhador })).filter((o) => o.preco > 0);
   if (!cat || !ofertas.length) return res.json({ ok: false });
   const vendidos = Number.isFinite(Number(b.vendidos)) && Number(b.vendidos) >= 0 ? Math.round(Number(b.vendidos)) : null;
-  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, meta) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas), JSON.stringify({ vendidos, vendidos_txt: String(b.vendidos_txt || '').slice(0, 40) || null, condicoes: String(b.condicoes || '').slice(0, 200) || null, vendedores: Number.isFinite(Number(b.vendedores)) && Number(b.vendedores) > 0 ? Math.round(Number(b.vendedores)) : null })]);
+  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, meta) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas), JSON.stringify({ vendidos, vendidos_txt: String(b.vendidos_txt || '').slice(0, 40) || null, condicoes: String(b.condicoes || '').slice(0, 200) || null, vendedores: Number.isFinite(Number(b.vendedores)) && Number(b.vendedores) > 0 ? Math.round(Number(b.vendedores)) : null, imagem: /^https:\/\/[\w.-]*(mlstatic|mercadolivre|mercadolibre)\.[\w./%~?=&-]{5,400}$/i.test(String(b.imagem || '')) ? String(b.imagem) : null })]);
   await setConfig({ coletor_erro: null, coletor_ultima: new Date().toISOString() });
   res.json({ ok: true, ...(await Radar.reavaliarCatalogo(cat)) });
 }));

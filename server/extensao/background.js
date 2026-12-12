@@ -32,6 +32,7 @@ async function coletar() {
         else { const mj = h1.match(/"sold_quantity"\s*:\s*(\d+)/); if (mj) { vendidos = Number(mj[1]); vendidosTxt = String(vendidos); } }
         // condições do melhor preço (melhor esforço — o ML muda o HTML; campo fica vazio se não achar)
         const txt = h1.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        const img = (h1.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i) || h1.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image/i) || [])[1] || null;
         const cond = [];
         if (/Full\b/.test(txt)) cond.push('Full');
         if (/(Chegar[áa] gr[áa]tis|Frete gr[áa]tis)/i.test(txt)) cond.push('Frete grátis');
@@ -47,7 +48,7 @@ async function coletar() {
         for (const p of [...new Set(outros)].slice(0, 40)) ofertas.push({ preco: p });
         await fetch(`${SEDE}/api/coletor/precos`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE },
-          body: JSON.stringify({ catalogo: it.catalogo, titulo, url, ofertas, vendidos, vendidos_txt: vendidosTxt, condicoes: cond.join(' · '), vendedores: nv ? Number(nv) : null }),
+          body: JSON.stringify({ catalogo: it.catalogo, titulo, url, ofertas, vendidos, vendidos_txt: vendidosTxt, condicoes: cond.join(' · '), imagem: img, vendedores: nv ? Number(nv) : null }),
         });
       } catch (e) { /* tenta o próximo */ }
       await esperar(4000 + Math.random() * 4000);
