@@ -1,6 +1,6 @@
 import { vendasPorFase } from './vendas.js';
 import { faturamento, definirMeta, metasDefinidas } from './faturamento.js';
-import { iniciarConversa, listarConversas, TEMAS, conversaAtiva } from './agents/conversas.js';
+import { iniciarConversa, listarConversas, TEMAS, conversaAtiva, controlarConversa, estadoControle } from './agents/conversas.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -281,7 +281,11 @@ app.put('/api/metas', autenticar, wrap(async (req, res) => {
 
 // ---------------- Conversas entre agentes ----------------
 app.get('/api/conversas', autenticar, wrap(async (req, res) => {
-  res.json({ ao_vivo: conversaAtiva(), temas: Object.fromEntries(Object.entries(TEMAS).map(([k, t]) => [k, t.nome])), conversas: await listarConversas(Number(req.query.limite) || 30) });
+  res.json({ ao_vivo: conversaAtiva(), controle: estadoControle(), automaticas: !!(await getConfig()).conversas_ativas, temas: Object.fromEntries(Object.entries(TEMAS).map(([k, t]) => [k, t.nome])), conversas: await listarConversas(Number(req.query.limite) || 30) });
+}));
+app.post('/api/conversas/controle', autenticar, wrap(async (req, res) => {
+  if (req.usuario.papel !== 'diretor') return res.status(403).json({ erro: 'Só o Diretor controla a reunião.' });
+  try { res.json(controlarConversa(req.body?.acao)); } catch (e) { res.status(400).json({ erro: e.message }); }
 }));
 app.post('/api/conversas', autenticar, wrap(async (req, res) => {
   if (conversaAtiva()) return res.status(409).json({ erro: 'Já tem uma reunião acontecendo agora.' });

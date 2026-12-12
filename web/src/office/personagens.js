@@ -184,7 +184,10 @@ export class Coreografia {
   reuniaoFala(k, texto) {
     const p = this.get(k); if (!p) return;
     if (!p._emReuniao) { p._roteiro = true; p._emReuniao = true; p.irPara('reuniao'); }
-    p.falar(texto, Math.min(14000, 4000 + texto.length * 45), { longo: true });
+    // balão curto: só a primeira frase (até ~110 caracteres); a fala completa está no painel Reuniões
+    let curto = String(texto);
+    if (curto.length > 110) { const m = curto.slice(0, 130).match(/^.{40,}?[.!?](\s|$)/); curto = (m ? m[0].trim() : curto.slice(0, 107).replace(/\s\S*$/, '') + '…'); }
+    p.falar(curto, Math.min(9000, 3500 + curto.length * 45), { longo: true });
   }
   reuniaoFim(lista) {
     for (const k of lista || []) {

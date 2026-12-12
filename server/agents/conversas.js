@@ -22,6 +22,33 @@ export const TEMAS = {
 let emAndamento = false;
 export const conversaAtiva = () => emAndamento;
 
+// Controle da reunião ao vivo pelo Diretor: pausar, passo a passo (próxima fala manual) e encerrar
+const controle = { pausada: false, manual: false, parar: false, avancar: false };
+export const estadoControle = () => ({ ...controle, ativa: emAndamento });
+export function controlarConversa(acao) {
+  if (!emAndamento) throw new Error('Não há reunião acontecendo agora.');
+  if (acao === 'pausar') controle.pausada = true;
+  else if (acao === 'retomar') { controle.pausada = false; controle.manual = false; }
+  else if (acao === 'manual') controle.manual = true;
+  else if (acao === 'auto') { controle.manual = false; controle.pausada = false; controle.avancar = true; }
+  else if (acao === 'proxima') { controle.avancar = true; controle.pausada = false; }
+  else if (acao === 'parar') { controle.parar = true; controle.pausada = false; controle.avancar = true; }
+  else throw new Error('Ação desconhecida.');
+  transmitir({ tipo: 'conversa_controle', ...estadoControle() });
+  return estadoControle();
+}
+// espera o tempo de leitura, mas obedece pausa / passo a passo / encerrar
+async function aguardarLeitura(ms) {
+  const fim = Date.now() + ms;
+  controle.avancar = false;
+  for (;;) {
+    if (controle.parar) return;
+    if (controle.pausada || controle.manual) { if (controle.avancar) { controle.avancar = false; return; } }
+    else if (controle.avancar || Date.now() >= fim) { controle.avancar = false; return; }
+    await esperar(250);
+  }
+}
+
 async function cliente() {
   let key = process.env.ANTHROPIC_API_KEY;
   if (!key) key = (await getConexao('anthropic')).dados?.api_key;
@@ -52,6 +79,7 @@ async function contexto(tema) {
 export async function iniciarConversa({ tema, origem = 'agendada', pauta } = {}) {
   if (emAndamento) throw new Error('Já tem uma reunião acontecendo agora.');
   emAndamento = true;
+  Object.assign(controle, { pausada: false, manual: false, parar: false, avancar: false });
   let conversaId = null;
   try {
     const cfg = await getConfig();
@@ -80,6 +108,7 @@ ${dados}`;
     const falas = [];
     const turnos = 7;
     for (let i = 0; i < turnos; i++) {
+      if (controle.parar) break;
       const k = quem[i % quem.length];
       const ag = AGENTES[k];
       const transcricao = falas.map((f) => `${AGENTES[f.agente].nome}: ${f.texto}`).join('\n') || '(ninguém falou ainda — você abre a reunião)';
@@ -103,9 +132,10 @@ ${base}`,
       falas.push(fala);
       await q(`UPDATE sede.conversas SET falas = falas || $2::jsonb WHERE id=$1`, [conversaId, JSON.stringify([fala])]);
       transmitir({ tipo: 'conversa_fala', conversa_id: conversaId, agente: k, texto: t });
-      await esperar(Math.min(9000, 2500 + t.length * 25)); // dá tempo de ler o balão
+      await aguardarLeitura(Math.min(9000, 2500 + t.length * 25)); // dá tempo de ler o balão (ou espera você)
     }
 
+    if (controle.parar && falas.length < 2) throw new Error('Reunião encerrada por você.');
     if (falas.length < 2) throw new Error('A IA não devolveu as falas da reunião (veja os logs do servidor).');
     // Ata: resumo + ideias; as importantes vão para Aprovações
     const ata = await ai.messages.create({

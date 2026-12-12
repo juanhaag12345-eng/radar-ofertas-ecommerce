@@ -848,37 +848,66 @@ export class Paineis {
     let r;
     try { r = await api('/conversas?limite=25'); } catch (e) { this.corpo.innerHTML = `<div class="vazio neg">${esc(e.message)}</div>`; return; }
     if (this.aba !== 'conversas') return;
-    this._conversas = r.conversas;
+    this._conversas = r.conversas; this._ctl = r.controle || {};
+    const diretor = this.estado.usuario.papel === 'diretor';
     const vivo = r.conversas.find((c) => c.status === 'ao_vivo');
     this.titulo.innerHTML = `Reuniões da equipe ${vivo ? '<span class="pill vivo">● ao vivo</span>' : `<span class="pill">${r.conversas.length}</span>`}`;
     const nome = (k) => this.agente(k)?.nome || k;
-    const fala = (f) => `<div class="fala">${this.avatar(f.agente, 26)}<div><b style="color:${this.agente(f.agente)?.cor || '#fff'}">${esc(nome(f.agente))}</b> <small>${hora(f.em)}</small><p>${esc(f.texto)}</p></div></div>`;
-    const conv = (c, aberta) => `<details class="conversa ${c.status}" data-id="${c.id}" ${aberta ? 'open' : ''}>
-      <summary><div class="rostos">${c.participantes.map((k) => this.avatar(k, 24)).join('')}</div>
-        <div><b>${esc(c.titulo || c.tema)}</b><small>${c.status === 'ao_vivo' ? '● acontecendo agora' : dataHora(c.criado_em)} · ${c.participantes.map(nome).join(', ')}</small></div></summary>
-      <div class="falas">${(c.falas || []).map(fala).join('') || '<p class="meta">Começando…</p>'}</div>
-      ${c.resumo ? `<div class="ata"><b>Ata:</b> ${esc(c.resumo)}</div>` : ''}
-      ${(c.ideias || []).length ? `<ul class="ideias">${c.ideias.map((i) => `<li>${i.importante ? '💡' : '•'} <b>${esc(i.titulo)}</b> — ${esc(i.descricao || '')}${i.proposta_id ? ' <span class="tag" style="--c:#a78bfa">enviada para Aprovações</span>' : ''}</li>`).join('')}</ul>` : ''}
-    </details>`;
-    this.corpo.innerHTML = `<div class="puxar-reuniao"><select>${Object.entries(r.temas).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+    const fala = (f) => `<div class="reun-fala">${this.avatar(f.agente, 28)}<div><b style="color:${this.agente(f.agente)?.cor || '#fff'}">${esc(nome(f.agente))}</b> <small>${hora(f.em)}</small><p>${esc(f.texto)}</p></div></div>`;
+    const ideias = (c) => (c.ideias || []).length ? `<ul class="reun-ideias">${c.ideias.map((i) => `<li>${i.importante ? '💡' : '•'} <b>${esc(i.titulo)}</b> — ${esc(i.descricao || '')}${i.proposta_id ? ' <span class="tag" style="--c:#a78bfa">enviada para Aprovações</span>' : ''}</li>`).join('')}</ul>` : '';
+    const card = (c) => `<div class="reun-card ${c.status}" data-id="${c.id}">
+      <div class="reun-topo"><div class="rostos">${c.participantes.map((k) => this.avatar(k, 26)).join('')}</div>
+        <div class="reun-tit"><b>${esc(c.titulo || c.tema)}</b><small>${c.status === 'ao_vivo' ? '● acontecendo agora' : dataHora(c.criado_em)} · ${c.participantes.map(nome).join(', ')}</small></div></div>
+      ${c.resumo ? `<p class="reun-ata">${esc(c.resumo)}</p>` : ''}
+      <button class="reun-ler">📖 Ler a conversa (${(c.falas || []).length} falas)</button>
+      <div class="reun-corpo" hidden>${(c.falas || []).map(fala).join('') || '<p class="meta">Sem falas registradas.</p>'}${ideias(c)}</div>
+    </div>`;
+    const ctl = r.controle || {};
+    const barra = vivo ? `<div class="reun-ao-vivo">
+        <div class="reun-live-tit">● <b>${esc(vivo.titulo || vivo.tema)}</b></div>
+        <div class="reun-live-falas">${(vivo.falas || []).slice(-3).map(fala).join('') || '<p class="meta">A equipe está chegando à sala…</p>'}</div>
+        ${diretor ? `<div class="reun-ctl">
+          <button data-ac="${ctl.pausada ? 'retomar' : 'pausar'}">${ctl.pausada ? '▶ Continuar' : '⏸ Pausar'}</button>
+          <button data-ac="proxima">⏭ Próxima fala</button>
+          <button data-ac="${ctl.manual ? 'auto' : 'manual'}" class="${ctl.manual ? 'on' : ''}">${ctl.manual ? '▶ Voltar ao automático' : '👆 Passo a passo'}</button>
+          <button data-ac="parar" class="perigo">⏹ Encerrar</button></div>` : ''}
+        ${ctl.pausada ? '<p class="meta">⏸ Reunião pausada — nada avança até você continuar.</p>' : ctl.manual ? '<p class="meta">👆 Passo a passo: a próxima fala só vem quando você tocar em “Próxima fala”.</p>' : ''}
+      </div>` : '';
+    this.corpo.innerHTML = `${barra}
+      <div class="puxar-reuniao"><select>${Object.entries(r.temas).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
         <button class="btn laranja" ${vivo ? 'disabled' : ''}>${vivo ? 'Reunião em andamento' : '🗣️ Puxar reunião agora'}</button></div>
-      <p class="meta">A equipe se reúne sozinha a cada hora (das 7h às 23h) para achar formas de vender mais, aumentar a margem e evitar riscos jurídicos. Ideias importantes chegam em <b>Aprovações</b>.</p>
-      ${r.conversas.length ? r.conversas.map((c, i) => conv(c, i === 0)).join('') : '<div class="vazio">Nenhuma reunião ainda. Puxe a primeira acima.</div>'}`;
+      <label class="check reun-auto"><input type="checkbox" ${r.automaticas ? 'checked' : ''} ${diretor ? '' : 'disabled'}/> Reuniões automáticas a cada hora (7h–23h)</label>
+      <p class="meta">${r.automaticas ? 'A equipe se reúne sozinha para achar formas de vender mais, aumentar a margem e evitar riscos jurídicos. Só ideias importantes chegam em Aprovações.' : 'Reuniões automáticas desligadas. A equipe só se reúne quando você puxar.'}</p>
+      ${r.conversas.length ? r.conversas.map(card).join('') : '<div class="vazio">Nenhuma reunião ainda. Puxe a primeira acima.</div>'}`;
+    this.corpo.querySelectorAll('.reun-ler').forEach((b) => {
+      b.onclick = () => { const c = b.nextElementSibling; c.hidden = !c.hidden; b.textContent = c.hidden ? b.textContent.replace('🔽', '📖') : b.textContent.replace('📖', '🔽'); };
+    });
+    this.corpo.querySelectorAll('.reun-ctl button').forEach((b) => {
+      b.onclick = async () => {
+        try { await api('/conversas/controle', { method: 'POST', body: { acao: b.dataset.ac } }); } catch (err) { this.app.toast(err.message, 'erro'); }
+      };
+    });
+    const chk = this.corpo.querySelector('.reun-auto input');
+    chk.onchange = async () => {
+      try { await api('/config', { method: 'PUT', body: { conversas_ativas: chk.checked } }); this.app.toast(chk.checked ? 'Reuniões automáticas ligadas' : 'Reuniões automáticas desligadas'); this.renderConversas(); }
+      catch (err) { chk.checked = !chk.checked; this.app.toast(err.message, 'erro'); }
+    };
     const btn = this.corpo.querySelector('.puxar-reuniao button');
     btn.onclick = async () => {
       btn.disabled = true;
-      try { await api('/conversas', { method: 'POST', body: { tema: this.corpo.querySelector('.puxar-reuniao select').value } }); this.app.toast('Chamando a equipe para a sala de reunião…'); setTimeout(() => this.aba === 'conversas' && this.renderConversas(), 2500); } catch (e) { this.app.toast(e.message, 'erro'); btn.disabled = false; }
+      try { await api('/conversas', { method: 'POST', body: { tema: this.corpo.querySelector('.puxar-reuniao select').value } }); this.app.toast('Chamando a equipe para a sala de reunião…'); setTimeout(() => this.aba === 'conversas' && this.renderConversas(), 1500); }
+      catch (e) { btn.disabled = false; this.app.toast(e.message, 'erro'); }
     };
   }
 
   // fala ao vivo chegando pelo stream
   falaAoVivo(ev) {
     if (this.aba !== 'conversas') return;
-    const box = this.corpo.querySelector(`.conversa[data-id="${ev.conversa_id}"] .falas`);
+    const box = this.corpo.querySelector('.reun-live-falas');
     if (!box) { this.renderConversas(); return; }
     box.querySelector('.meta')?.remove();
-    box.insertAdjacentHTML('beforeend', `<div class="fala nova">${this.avatar(ev.agente, 26)}<div><b style="color:${this.agente(ev.agente)?.cor || '#fff'}">${esc(this.agente(ev.agente)?.nome || ev.agente)}</b> <small>${hora(ev.criado_em)}</small><p>${esc(ev.texto)}</p></div></div>`);
-    box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    box.insertAdjacentHTML('beforeend', `<div class="reun-fala nova">${this.avatar(ev.agente, 28)}<div><b style="color:${this.agente(ev.agente)?.cor || '#fff'}">${esc(this.agente(ev.agente)?.nome || ev.agente)}</b> <small>${hora(ev.criado_em)}</small><p>${esc(ev.texto)}</p></div></div>`);
+    while (box.children.length > 3) box.firstElementChild.remove();
   }
 
   renderEventos() {

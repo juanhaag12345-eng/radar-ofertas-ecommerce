@@ -733,7 +733,9 @@ function conversaAoVivo(ev) {
   if (ev.tipo === 'conversa_inicio') {
     app.coreo?.reuniaoInicio(ev.participantes);
     if (!box) { box = document.createElement('div'); box.id = 'reuniao-vivo'; document.body.appendChild(box); }
-    box.innerHTML = `<header><span class="ponto"></span><b>Reunião ao vivo</b><small>${esc(ev.titulo || '')}</small><button title="Minimizar">–</button></header><div class="linhas"></div>`;
+    const dir = app.estado.usuario?.papel === 'diretor';
+    box.innerHTML = `<header><span class="ponto"></span><b>Reunião ao vivo</b><small>${esc(ev.titulo || '')}</small><button title="Minimizar">–</button></header><div class="linhas"></div>${dir ? '<div class="ctl"><button data-ac="pausar">⏸</button><button data-ac="proxima">⏭ Próxima</button><button data-ac="parar">⏹</button></div>' : ''}`;
+    box.querySelectorAll('.ctl button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const ac = b.dataset.ac === 'pausar' && b.textContent.startsWith('▶') ? 'retomar' : b.dataset.ac; api('/conversas/controle', { method: 'POST', body: { acao: ac } }).catch((x) => app.toast(x.message, 'erro')); }; });
     box.classList.remove('min', 'sai');
     box.querySelector('header button').onclick = (e) => { e.stopPropagation(); box.classList.toggle('min'); };
     box.onclick = () => app.paineis.abrir('conversas');
@@ -747,6 +749,9 @@ function conversaAoVivo(ev) {
       while (l.children.length > 3) l.firstElementChild.remove();
     }
     app.paineis?.falaAoVivo(ev);
+  } else if (ev.tipo === 'conversa_controle') {
+    const b = box?.querySelector('.ctl button[data-ac="pausar"]'); if (b) b.textContent = ev.pausada ? '▶' : '⏸';
+    if (app.paineis?.aba === 'conversas') app.paineis.renderConversas();
   } else if (ev.tipo === 'conversa_fim') {
     app.coreo?.reuniaoFim(ev.participantes);
     if (box) {
@@ -763,7 +768,7 @@ function conectarStream() {
   const es = new EventSource('/api/stream');
   es.onmessage = (m) => {
     const ev = JSON.parse(m.data);
-    if (ev.tipo === 'conversa_inicio' || ev.tipo === 'conversa_fala' || ev.tipo === 'conversa_fim') { conversaAoVivo(ev); return; }
+    if (ev.tipo === 'conversa_inicio' || ev.tipo === 'conversa_fala' || ev.tipo === 'conversa_fim' || ev.tipo === 'conversa_controle') { conversaAoVivo(ev); return; }
     if (ev.tipo === 'agente_estado') {
       const a = app.estado.agentes.find((x) => x.chave === ev.agente);
       if (a) { a.status = ev.status; a.atividade = ev.atividade; if (app.mundo) { app.coreo.aplicarEstado([a]); telas(); } }
