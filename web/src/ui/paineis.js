@@ -790,8 +790,6 @@ export class Paineis {
     const pendentes = this.estado.pedidos;
     const nAtras = pendentes.filter((p) => p.prazo_despacho && new Date(p.prazo_despacho) < new Date()).length;
     this.titulo.innerHTML = `Expedição <span class="pill">${pendentes.length} aguardando</span>${nAtras ? ` <span class="pill neg">${nAtras} atrasada${nAtras > 1 ? 's' : ''}</span>` : ''}`;
-    const cardNicolle = `<div class="nicolle-card"><img class="foto" src="/api/rosto/nicolle?v=${this._fotoV || (this._fotoV = Date.now())}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'avatar',textContent:'N',style:'--c:#ffe600;width:56px;height:56px'}))"/>
-      <div><b>Auxiliar de Expedição</b><small>Nicolle · Embalagem</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
     const chips = `<div class="chips-fase">${FILTROS.map(([k, t]) => `<button class="chip ${k === filtro ? 'ativo' : ''}" data-f="${k}">${t}${this._contFases && this._contFases[k] != null ? ` <b>${this._contFases[k]}</b>` : k === 'pendente' ? ` <b>${pendentes.length}</b>` : k === 'atrasada' && nAtras ? ` <b>${nAtras}</b>` : ''}</button>`).join('')}</div>
       ${filtro !== 'pendente' ? `<input class="busca-vendas" placeholder="Buscar nº do pedido, comprador ou produto" value="${esc(this._buscaVendas || '')}"/>` : ''}`;
     const SITUACAO = (s) => {
@@ -819,10 +817,8 @@ export class Paineis {
     const barraSync = `<div class="barra-sync"><span>🔄 Mercado Livre lido ${sync ? tempoRelativo(sync) : '—'}${this.estado.sync_shopee_em ? ` · Shopee ${tempoRelativo(this.estado.sync_shopee_em)}` : ''} · atualiza sozinho a cada minuto</span><button class="btn mini" data-sync>Atualizar agora</button></div>`;
     const pintar = (lista, extra = '') => {
       const rolagem = this.corpo.scrollTop;
-      this.corpo.innerHTML = cardNicolle + chips + extra + (lista.length ? lista.map(card).join('') : `<div class="vazio">${filtro === 'pendente' ? 'Nenhuma venda aguardando envio. 🎉' : filtro === 'atrasada' ? 'Nenhuma venda atrasada. 👏' : 'Nenhuma venda nessa fase nos últimos 30 dias.'}</div>`);
+      this.corpo.innerHTML = chips + extra + (lista.length ? lista.map(card).join('') : `<div class="vazio">${filtro === 'pendente' ? 'Nenhuma venda aguardando envio. 🎉' : filtro === 'atrasada' ? 'Nenhuma venda atrasada. 👏' : 'Nenhuma venda nessa fase nos últimos 30 dias.'}</div>`);
       this.corpo.scrollTop = rolagem;
-      this.corpo.querySelector('[data-foto]').onchange = (e) => { const f = e.target.files[0]; if (f) this.recortarRosto(f); };
-      this.corpo.querySelector('[data-remover]').onclick = async () => { await api('/rosto/nicolle', { method: 'DELETE' }); this._fotoV = Date.now(); this.app.nicolle?.carregarRosto(); this.app.toast('Foto removida.'); this.renderPedidos(); };
       this.corpo.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { this.filtroVendas = b.dataset.f; this.renderPedidos(); }; });
       this.corpo.querySelectorAll('[data-despachei]').forEach((b) => { b.onclick = async () => {
         b.disabled = true; b.textContent = 'Marcando…';
