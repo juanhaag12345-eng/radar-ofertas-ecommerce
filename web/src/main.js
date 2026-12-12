@@ -157,7 +157,7 @@ const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['mes'
 const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: (() => { try { const v = localStorage.getItem('sede-contas-fat') || 'principal'; if (v !== 'principal' && v !== 'todas' && !v.startsWith('excluir:')) { localStorage.setItem('sede-contas-fat', 'principal'); return 'principal'; } return v; } catch { return 'principal'; } })(), de: null, ate: null, dados: null, em: 0 };
 // Seleção de contas: 'principal' (padrão: principal + site + Shopee), 'todas', 'excluir:A,B' (tudo menos as listadas; contas novas entram sozinhas)
 function selecaoContas(principal, todas = []) {
-  if (fat.contas === 'principal') return [principal, 'site', 'SHOPEE'];
+  if (fat.contas === 'principal') return todas;
   if (fat.contas === 'todas') return todas;
   if (fat.contas.startsWith('excluir:')) { const ex = fat.contas.slice(8).split(','); return todas.filter((c) => !ex.includes(c)); }
   return fat.contas.split(',');
@@ -317,7 +317,7 @@ function abrirMeta(reabrir) {
       const principal = f.contas_lista?.principal || 'JD STORE';
       const todas = [...new Set([principal, ...(f.contas_lista?.ml || [])])];
       const sel = selecaoContas(principal, [...todas, 'site']);
-      return `${todas.map((c) => `<button class="chip ${sel.includes(c) ? 'ativo' : ''}" data-c="${esc(c)}">${esc(c)}${c === principal ? ' ★' : ''}</button>`).join('')}<button class="chip ${sel.includes('site') ? 'ativo' : ''}" data-c="site">Site Radar</button><button class="chip mini-link" data-c="__principal">↺ só principal</button><button class="chip mini-link" data-c="__todas">todas</button>`;
+      return `${todas.map((c) => `<button class="chip ${sel.includes(c) ? 'ativo' : ''}" data-c="${esc(c)}">${esc(c)}${c === principal ? ' ★' : ''}</button>`).join('')}<button class="chip ${sel.includes('site') ? 'ativo' : ''}" data-c="site">Site Radar</button><button class="chip mini-link" data-c="__principal">↺ padrão (todas)</button><button class="chip mini-link" data-c="__todas">todas</button>`;
     })()}</div>
     <div class="datas ${fat.periodo === 'custom' ? '' : 'oculto'}"><label>De<input type="date" data-de value="${fat.de || f.de || ''}" max="${hoje}"></label><label>Até<input type="date" data-ate value="${fat.ate || f.ate || ''}" max="${hoje}"></label><button class="btn mini laranja" data-aplicar>Aplicar</button></div>
     <div class="resumo-meta">

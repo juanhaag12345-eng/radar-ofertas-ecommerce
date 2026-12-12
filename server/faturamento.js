@@ -61,7 +61,8 @@ export async function filtroContas(contas = 'principal', inicio = 1) {
   if (contas === 'todas') return { sql: 'true', params: [], rotulo: 'Todas as contas' };
   if (contas === 'site') return { sql: "canal = 'radar'", params: [], rotulo: 'Site Radar Ofertas' };
   // principal = conta principal do ML + site + Shopee (a operação toda, exceto contas com bloco à parte como Vendas no Radar)
-  if (!contas || contas === 'principal') return { sql: `(canal IN ('radar','shopee') OR (canal = 'ml' AND conta = $${inicio}))`, params: [principal], rotulo: `${principal} + site + Shopee` };
+  // padrão = TODAS as contas (ML de qualquer conta, Shopee e site): o faturamento soma tudo que vendeu; desmarque no filtro o que não quiser somar
+  if (!contas || contas === 'principal') return { sql: 'true', params: [], rotulo: 'Todas as contas' };
   // exclusões: soma tudo, menos as contas listadas (contas novas entram sozinhas)
   if (String(contas).startsWith('excluir:')) {
     const ex = String(contas).slice(8).split(',').map((x) => x.trim()).filter(Boolean);
