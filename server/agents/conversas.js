@@ -141,7 +141,7 @@ ${base}`,
     const ata = await ai.messages.create({
       model: cfg.modelo_autonomo, max_tokens: 2500,
       system: `Você é a secretária da reunião. Responda SÓ com JSON válido, sem texto fora dele, no formato:
-{"resumo":"2-3 frases do que foi discutido e decidido","ideias":[{"titulo":"curto","descricao":"o que fazer, concreto","por_que":"ganho esperado com números se houver","risco_juridico":"riscos legais/fiscais ou 'nenhum relevante'","importante":true,"agente":"chave do agente que defendeu"}]}
+{"resumo":"resumo COMPLETO em texto corrido com linhas separadas por \\n, neste formato: 'Situação: ...\\nO que foi discutido: ...\\nDecisões: ...\\nPróximos passos: quem faz o quê\\nRiscos/dúvidas: ...' — use os números reais citados, sem inventar nada que não foi dito","ideias":[{"titulo":"curto","descricao":"o que fazer, concreto","por_que":"ganho esperado com números se houver","risco_juridico":"riscos legais/fiscais ou 'nenhum relevante'","importante":true,"agente":"chave do agente que defendeu"}]}
 "importante": true só para ideias NOVAS (que não estejam na lista de aprovações acima), concretas, viáveis e que podem aumentar faturamento/margem ou evitar problema jurídico de verdade — no máximo 1. Nunca marque como importante: despachar/enviar pedidos (rotina), algo já pendente ou já decidido, ou "pedir parecer" genérico. Chaves válidas de agente: ${quem.join(', ')}.`,
       messages: [{ role: 'user', content: `Reunião "${titulo}":\n${falas.map((f) => `${AGENTES[f.agente].nome}: ${f.texto}`).join('\n')}` }],
     });

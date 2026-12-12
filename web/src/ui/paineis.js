@@ -906,9 +906,10 @@ export class Paineis {
     const card = (c) => `<div class="reun-card ${c.status}" data-id="${c.id}">
       <div class="reun-topo"><div class="rostos">${c.participantes.map((k) => this.avatar(k, 26)).join('')}</div>
         <div class="reun-tit"><b>${esc(c.titulo || c.tema)}</b><small>${c.status === 'ao_vivo' ? '● acontecendo agora' : dataHora(c.criado_em)} · ${c.participantes.map(nome).join(', ')}</small></div></div>
-      ${c.resumo ? `<p class="reun-ata">${esc(c.resumo)}</p>` : ''}
-      <button class="reun-ler">📖 Ler a conversa (${(c.falas || []).length} falas)</button>
-      <div class="reun-corpo" hidden>${(c.falas || []).map(fala).join('') || '<p class="meta">Sem falas registradas.</p>'}${ideias(c)}</div>
+      ${c.resumo ? `<div class="reun-ata">${esc(c.resumo)}</div>` : '<p class="meta">Sem resumo (reunião interrompida ou ainda em andamento).</p>'}
+      ${ideias(c)}
+      <button class="reun-ler reun-ler-peq">Ver a conversa completa (${(c.falas || []).length} falas)</button>
+      <div class="reun-corpo" hidden>${(c.falas || []).map(fala).join('') || '<p class="meta">Sem falas registradas.</p>'}</div>
     </div>`;
     const ctl = r.controle || {};
     const barra = vivo ? `<div class="reun-ao-vivo">
@@ -928,7 +929,7 @@ export class Paineis {
       <p class="meta">${r.automaticas ? 'A equipe se reúne sozinha para achar formas de vender mais, aumentar a margem e evitar riscos jurídicos. Só ideias importantes chegam em Aprovações.' : 'Reuniões automáticas desligadas. A equipe só se reúne quando você puxar.'}</p>
       ${r.conversas.length ? r.conversas.map(card).join('') : '<div class="vazio">Nenhuma reunião ainda. Puxe a primeira acima.</div>'}`;
     this.corpo.querySelectorAll('.reun-ler').forEach((b) => {
-      b.onclick = () => { const c = b.nextElementSibling; c.hidden = !c.hidden; b.textContent = c.hidden ? b.textContent.replace('🔽', '📖') : b.textContent.replace('📖', '🔽'); };
+      b.onclick = () => { const c = b.nextElementSibling; c.hidden = !c.hidden; b.textContent = c.hidden ? b.textContent.replace('Esconder', 'Ver') : b.textContent.replace('Ver', 'Esconder'); };
     });
     this.corpo.querySelectorAll('.reun-ctl button').forEach((b) => {
       b.onclick = async () => {

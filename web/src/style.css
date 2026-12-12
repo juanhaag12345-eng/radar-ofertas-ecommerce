@@ -546,7 +546,8 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .reun-topo { display: flex; gap: 10px; align-items: center; }
 .reun-tit { min-width: 0; } .reun-tit b { display: block; color: #f3f4f6; font-size: 14px; }
 .reun-tit small { display: block; color: var(--sub); font-size: 11.5px; margin-top: 2px; }
-.reun-ata { margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: #cbd5e1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.reun-ata { margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: #e5e7eb; white-space: pre-line; }
+.reun-ler-peq { background: none; border: 0; color: var(--sub); font-size: 12.5px; text-decoration: underline; padding: 8px 0 0; width: auto; }
 .reun-ler { margin-top: 8px; width: 100%; background: #1f2633; color: #e5e7eb; border: 1px solid var(--borda); border-radius: 10px; padding: 9px; font-size: 13px; }
 .reun-corpo { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; } .reun-corpo[hidden] { display: none; }
 .reun-fala { display: flex; gap: 8px; align-items: flex-start; color: #e5e7eb; }
