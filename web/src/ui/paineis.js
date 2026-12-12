@@ -641,9 +641,6 @@ export class Paineis {
     const linhaNf = (n) => `<button class="nf-linha status-${n.status}" data-id="${n.id}"><span><b>NF ${esc(n.numero)} · ${esc(n.emitente_nome || '')}</b>
       <small>${dataHora(n.emissao)} · ${(n.itens || []).length} itens · ${n.analise ? '🧾 analisada' : 'aguardando análise'}${n.decidido_por ? ` · ${n.status === 'autorizada' ? 'autorizada' : 'recusada'} por ${esc(n.decidido_por)}` : ''}</small></span><b data-v>${brl(n.valor_total)}</b></button>`;
     this.corpo.innerHTML = `
-      ${f ? `<section class="fiscal ${f.pct_limite > 90 ? 'risco' : f.pct_limite > 70 ? 'atencao' : ''}" data-v><header><b>Limite do MEI 2026</b><span>${pct(f.pct_limite)}</span></header>
-        <div class="barra"><i style="width:${Math.min(100, f.pct_limite)}%"></i></div>
-        <small>Faturado no ano ${brl(f.faturamento_ano)} de ${brl(f.limite_anual)} · projeção p/ dezembro ${brl(f.projecao_ano)} · ${esc(f.alerta)}. Em 2027 o limite passa a ${brl(f.limite_2027)}.</small></section>` : ''}
       <h3 class="sec">Aguardando autorização de entrada</h3>
       ${ag.length ? ag.map(linhaNf).join('') : '<div class="vazio">Nenhuma NF esperando. As NFs chegam sozinhas pelo e-mail conectado.</div>'}
       ${nfes.filter((n) => n.status !== 'aguardando').length ? `<h3 class="sec">Decididas recentemente</h3>${nfes.filter((n) => n.status !== 'aguardando').map(linhaNf).join('')}` : ''}
