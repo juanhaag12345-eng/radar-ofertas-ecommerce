@@ -154,8 +154,14 @@ function irCamera(nome, alvoCustom) {
 
 // ---------------- Faturamento × meta (com filtro de período e meta definida pela Diretoria) ----------------
 const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['mes', 'Este mês'], ['mes_anterior', 'Mês passado'], ['30d', '30 dias'], ['ano', 'Este ano'], ['custom', 'Escolher datas']];
-const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: (() => { try { return localStorage.getItem('sede-contas-fat') || 'principal'; } catch { return 'principal'; } })(), de: null, ate: null, dados: null, em: 0 };
-function selecaoContas(principal, todas = []) { return fat.contas === 'principal' ? [principal, 'site'] : fat.contas === 'todas' ? todas : fat.contas.split(','); }
+const fat = { periodo: (() => { try { return localStorage.getItem('sede-periodo') || 'mes'; } catch { return 'mes'; } })(), contas: (() => { try { const v = localStorage.getItem('sede-contas-fat') || 'principal'; if (v !== 'principal' && v !== 'todas' && !v.startsWith('excluir:')) { localStorage.setItem('sede-contas-fat', 'principal'); return 'principal'; } return v; } catch { return 'principal'; } })(), de: null, ate: null, dados: null, em: 0 };
+// Seleção de contas: 'principal' (padrão: principal + site + Shopee), 'todas', 'excluir:A,B' (tudo menos as listadas; contas novas entram sozinhas)
+function selecaoContas(principal, todas = []) {
+  if (fat.contas === 'principal') return [principal, 'site', 'SHOPEE'];
+  if (fat.contas === 'todas') return todas;
+  if (fat.contas.startsWith('excluir:')) { const ex = fat.contas.slice(8).split(','); return todas.filter((c) => !ex.includes(c)); }
+  return fat.contas.split(',');
+}
 async function carregarFat(forcar) {
   if (!forcar && fat.dados && Date.now() - fat.em < 60000) return;
   const qs = new URLSearchParams({ periodo: fat.periodo, contas: fat.contas, ...(fat.periodo === 'custom' && fat.de ? { de: fat.de, ate: fat.ate } : {}) });
@@ -339,12 +345,13 @@ function abrirMeta(reabrir) {
     const todas = [...new Set([principal, ...(f.contas_lista?.ml || []), 'site'])];
     let sel = selecaoContas(principal, todas);
     const c = b.dataset.c;
-    if (c === '__principal') sel = [principal, 'site'];
+    if (c === '__principal') sel = [principal, 'site', 'SHOPEE'];
     else if (c === '__todas') sel = todas;
     else sel = sel.includes(c) ? sel.filter((x) => x !== c) : [...sel, c];
     if (!sel.length) { app.toast('Deixe pelo menos uma conta marcada.', 'erro'); return; }
-    const ehPrincipal = sel.length === 2 && sel.includes(principal) && sel.includes('site');
-    fat.contas = ehPrincipal ? 'principal' : sel.join(',');
+    const ehPrincipal = c === '__principal';
+    const excl = todas.filter((x) => !sel.includes(x));
+    fat.contas = ehPrincipal ? 'principal' : excl.length ? `excluir:${excl.join(',')}` : 'todas';
     try { localStorage.setItem('sede-contas-fat', fat.contas); } catch { /* */ }
     carregarFat(true);
   }; });

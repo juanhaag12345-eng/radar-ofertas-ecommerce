@@ -62,6 +62,16 @@ export async function filtroContas(contas = 'principal', inicio = 1) {
   if (contas === 'site') return { sql: "canal = 'radar'", params: [], rotulo: 'Site Radar Ofertas' };
   // principal = conta principal do ML + site + Shopee (a operação toda, exceto contas com bloco à parte como Vendas no Radar)
   if (!contas || contas === 'principal') return { sql: `(canal IN ('radar','shopee') OR (canal = 'ml' AND conta = $${inicio}))`, params: [principal], rotulo: `${principal} + site + Shopee` };
+  // exclusões: soma tudo, menos as contas listadas (contas novas entram sozinhas)
+  if (String(contas).startsWith('excluir:')) {
+    const ex = String(contas).slice(8).split(',').map((x) => x.trim()).filter(Boolean);
+    const partes = [];
+    if (ex.includes('site')) partes.push("canal <> 'radar'");
+    const exMl = ex.filter((x) => x !== 'site');
+    const params = [];
+    if (exMl.length) { params.push(exMl); partes.push(`(canal = 'radar' OR NOT (coalesce(conta,'') = ANY($${inicio})))`); }
+    return { sql: partes.length ? `(${partes.join(' AND ')})` : 'true', params, rotulo: ex.length ? `Todas, exceto ${ex.join(', ')}` : 'Todas as contas' };
+  }
   // seleção livre: lista separada por vírgula de contas do ML e/ou "site"
   const lista = String(contas).split(',').map((x) => x.trim()).filter(Boolean);
   const site = lista.includes('site'); const ml = lista.filter((x) => x !== 'site');
