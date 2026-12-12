@@ -35,14 +35,14 @@ export class Paineis {
     this.render();
   }
   fechar() { this.el.classList.remove('aberta'); document.body.classList.remove('gaveta-aberta'); this.aba = null; document.querySelectorAll('.aba-btn').forEach((b) => b.classList.remove('ativo')); }
-  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque', 'conversas', 'simples', 'oportunidades'].includes(this.aba)) this.render(); }
+  atualizar() { if (this.aba && !['chat', 'conexoes', 'regras', 'ensinar', 'muller', 'produto', 'notas', 'estoque', 'conversas', 'simples', 'oportunidades', 'catalogo_ml'].includes(this.aba)) this.render(); }
 
   render() {
     const fn = {
       aprovacoes: () => this.renderAprovacoes(), chat: () => this.renderChat(), relatorios: () => this.renderRelatorios(),
       muller: () => this.renderMuller(), produto: () => this.renderProduto(), ensinar: () => this.renderEnsinar(), conexoes: () => this.renderConexoes(),
       regras: () => this.renderRegras(), notas: () => this.renderNotas(), estoque: () => this.renderEstoque(), agente: () => this.renderAgente(), pedidos: () => this.renderPedidos(), eventos: () => this.renderEventos(), conversas: () => this.renderConversas(),
-      oportunidades: () => this.renderOportunidades(), simples: () => this.renderSimples(),
+      oportunidades: () => this.renderOportunidades(), catalogo_ml: () => this.renderCatalogoMl(), simples: () => this.renderSimples(),
     }[this.aba];
     fn?.();
   }
@@ -138,10 +138,61 @@ export class Paineis {
     const lista = await api('/relatorios');
     const sel = this.opts?.id || lista[0]?.id;
     const r = lista.find((x) => x.id === sel);
-    this.corpo.innerHTML = `<div class="rel-topo"><a class="btn laranja" href="/api/relatorio-catalogo.xlsx">⬇ Catálogo Müller × ML (Excel)</a><span>Todo item Müller em catálogo no ML: preço, vendas, retorno, custo e margem — mais lucro no mês primeiro.</span></div><div class="rel-topo"><a class="btn" href="/api/prova-real.xlsx">⬇ Prova real (Excel)</a><span>Planilha com item, unidades, custo Müller, preço ML, frete, tarifa, embalagem e lucro final.</span></div>
+    this.corpo.innerHTML = `<div class="rel-topo"><a class="btn laranja" href="/api/relatorio-catalogo.xlsx">⬇ Excel</a> <button class="btn" data-fichas>📋 Fichas / imprimir</button><span>Catálogo Müller × ML: Todo item Müller em catálogo no ML: preço, vendas, retorno, custo e margem — mais lucro no mês primeiro.</span></div><div class="rel-topo"><a class="btn" href="/api/prova-real.xlsx">⬇ Prova real (Excel)</a><span>Planilha com item, unidades, custo Müller, preço ML, frete, tarifa, embalagem e lucro final.</span></div>
       ${lista.length ? `<div class="rel-lista">${lista.map((x) => `<button class="${x.id === sel ? 'ativo' : ''}" data-id="${x.id}">${this.avatar(x.agente, 22)}<span><b>${esc(x.titulo)}</b><small>${esc(this.agente(x.agente)?.nome || '')} · ${dataHora(x.criado_em)}</small></span></button>`).join('')}</div>
       ${r ? `<article class="relatorio" data-v><h3>${esc(r.titulo)}</h3>${md(r.conteudo)}</article>` : ''}` : '<div class="vazio">Os relatórios aparecem aqui depois do primeiro ciclo dos agentes.</div>'}`;
+    this.corpo.querySelector('[data-fichas]').onclick = () => this.abrir('catalogo_ml');
     this.corpo.querySelectorAll('.rel-lista button').forEach((b) => { b.onclick = () => { this.opts = { id: Number(b.dataset.id) }; this.renderRelatorios(); }; });
+  }
+
+  // ---------------- Catálogo Müller × ML em fichas (com impressão) ----------------
+  fichaHtml(l, i) {
+    const r2 = (x) => (x == null ? '—' : brl(x));
+    const margemPct = l.preco ? ((l.lucro / l.preco) * 100).toFixed(1).replace('.', ',') + '%' : '—';
+    const ret = l.preco != null ? l.preco - l.tarifa - l.frete : null;
+    return `<article class="fch ${l.ativa ? '' : 'fch-off'}">
+      <h4><span class="fch-n">#${i + 1}</span> ${esc(l.produto)}${l.unidades > 1 ? ` <small>(anúncio com ${l.unidades} un)</small>` : ''}</h4>
+      <div class="fch-img">${l.imagem ? `<img src="${esc(l.imagem)}" onerror="this.style.display='none'"/>` : ''}</div>
+      <div class="fch-grande">${l.lucroMes != null ? `${r2(l.lucroMes)} <small>de lucro estimado no mês</small>` : `${r2(l.lucro)} <small>de margem por unidade · sem estimativa de venda ainda</small>`}</div>
+      <div class="fch-linha">Margem: <b>${r2(l.lucro)}/un</b> (${margemPct})${l.abaixoMin ? ' <b style="color:#ef4444">⚠ abaixo de 10%</b>' : ' ✔ ≥ 10%'}${l.vendasMes != null ? ` · ~<b>${l.vendasMes}</b> un/mês (≈ ${(l.vendasDia).toFixed(1).replace('.', ',')}/dia)` : ''}</div>
+      <div class="fch-linha">Catálogo ML: menor <b>${r2(l.preco)}</b>${l.ganhador ? ` · ganhador ${r2(l.ganhador)}` : ''} · vendas ${esc(l.faixa || 'sem dado')} · ${l.vendedores ?? '—'} vendedores</div>
+      <div class="fch-linha">Condições do melhor preço: ${esc(l.condicoes || 'não coletado')}</div>
+      <table class="fch-tab"><tr><td>Preço de venda (menor do catálogo)</td><td>${r2(l.preco)}</td></tr>
+        <tr><td>− Tarifa ML</td><td>${r2(l.tarifa)}</td></tr><tr><td>− Frete</td><td>${r2(l.frete)}</td></tr>
+        <tr class="fch-sub"><td>= Retorno do ML para nós</td><td>${r2(ret)}</td></tr>
+        <tr><td>− Custo Müller${l.unidades > 1 ? ` (${l.unidades} un)` : ''}</td><td>${r2(l.custo)}</td></tr>
+        <tr><td>− Embalagem</td><td>${r2(l.emb)}</td></tr>
+        <tr class="fch-sub"><td>= Lucro por venda</td><td>${r2(l.lucro)}</td></tr></table>
+      <div class="fch-meta">Custo unitário ${r2(l.custo_unit)} — ${esc(l.custo_fonte)}${l.preco_site != null ? ` · site Müller ${r2(l.preco_site)}/un` : ''}${l.preco_caixa != null ? ` · cx ${r2(l.preco_caixa)}` : ''}${l.un_caixa ? ` (${l.un_caixa} un/cx)` : ''}</div>
+      <div class="fch-meta">Cód. ${esc(l.id_erp)} · EAN ${esc(l.ean || '—')} · DUN ${esc(l.dun || '—')} · NCM ${esc(l.ncm || '—')}${l.fornecedor ? ` · ${esc(l.fornecedor)}` : ''}${l.coletado ? ` · mercado lido em ${dataHora(l.coletado)}` : ''}</div>
+    </article>`;
+  }
+
+  async renderCatalogoMl() {
+    this.titulo.innerHTML = '<a href="#" class="voltar">←</a> Catálogo Müller × ML';
+    this.titulo.querySelector('.voltar').onclick = (e) => { e.preventDefault(); this.abrir('relatorios'); };
+    this.corpo.innerHTML = '<div class="vazio">Calculando com custos e preços atuais…</div>';
+    let linhas;
+    try { linhas = await api('/relatorio-catalogo'); } catch (e) { this.corpo.innerHTML = `<div class="vazio neg">${esc(e.message)}</div>`; return; }
+    if (this.aba !== 'catalogo_ml') return;
+    const html = linhas.map((l, i) => this.fichaHtml(l, i)).join('');
+    this.corpo.innerHTML = `<div class="rel-topo"><button class="btn laranja" data-imp>🖨 Imprimir</button><a class="btn" href="/api/relatorio-catalogo.xlsx">⬇ Excel</a>
+      <span>${linhas.length} itens · mais lucro no mês primeiro (margem × venda média). Custo = negociado no WhatsApp, senão custo real do estoque, senão preço do site Müller. Sem imposto na conta; margem mínima 10%.</span></div>
+      ${html || '<div class="vazio">Nenhum item em catálogo ainda. O coletor precisa passar nos catálogos.</div>'}`;
+    this.corpo.querySelector('[data-imp]').onclick = () => {
+      const w = window.open('', '_blank');
+      if (!w) { this.app.toast('O navegador bloqueou a janela de impressão. Permita pop-ups para este site.', 'erro'); return; }
+      w.document.write(`<!doctype html><meta charset="utf-8"><title>Catálogo Müller × ML — ${new Date().toLocaleDateString('pt-BR')}</title><style>
+        body{font-family:Inter,Arial,sans-serif;color:#111;margin:14px} h1{font-size:18px;margin:0 0 4px} .sub{color:#555;font-size:12px;margin-bottom:12px}
+        .fch{border:1px solid #bbb;border-radius:8px;padding:10px 12px;margin:0 0 12px;page-break-inside:avoid;break-inside:avoid} .fch-off{opacity:.7}
+        .fch h4{margin:0 0 6px;font-size:14px} .fch h4 small{font-weight:400;color:#555} .fch-n{color:#c2410c}
+        .fch-img{text-align:center;height:120px} .fch-img img{max-height:120px;max-width:100%}
+        .fch-grande{font-size:22px;font-weight:800;margin:6px 0} .fch-grande small{font-size:12px;font-weight:400;color:#555}
+        .fch-linha{font-size:12.5px;margin:3px 0} .fch-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0} .fch-tab td{border-bottom:1px solid #e5e5e5;padding:3px 4px} .fch-tab td:last-child{text-align:right}
+        .fch-sub td{font-weight:700;background:#f5f5f5} .fch-meta{font-size:11px;color:#555;margin-top:3px}
+        @media print{body{margin:6mm}}</style><h1>Catálogo Müller × Mercado Livre</h1><div class="sub">${new Date().toLocaleString('pt-BR')} · ${linhas.length} itens · ordenado por lucro estimado no mês</div>${html}`);
+      w.document.close(); w.focus(); setTimeout(() => w.print(), 600);
+    };
   }
 
   // ---------------- Catálogo Müller ----------------

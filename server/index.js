@@ -9,7 +9,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
-import { montarPlanilha, gerarRelatorioSemanal, verificarRelatorioSemanal } from './relatorioCatalogo.js';
+import { montarPlanilha, gerarRelatorioSemanal, verificarRelatorioSemanal, linhasCatalogo } from './relatorioCatalogo.js';
 import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
@@ -967,6 +967,7 @@ app.get('/api/relatorio-catalogo.xlsx', autenticar, wrap(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="catalogo-muller-ml-${new Date().toISOString().slice(0, 10)}.xlsx"`);
   await wb.xlsx.write(res); res.end();
 }));
+app.get('/api/relatorio-catalogo', autenticar, wrap(async (req, res) => res.json(await linhasCatalogo())));
 app.post('/api/relatorio-catalogo/gerar', autenticar, wrap(async (req, res) => { res.json({ ok: true, itens: await gerarRelatorioSemanal() }); }));
 app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();

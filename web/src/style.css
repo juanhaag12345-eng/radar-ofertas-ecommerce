@@ -561,3 +561,12 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 .reun-auto { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; font-size: 13px; color: #e5e7eb; }
 #reuniao-vivo .ctl { display: flex; gap: 6px; padding: 0 10px 8px; } #reuniao-vivo .ctl button { flex: 1; background: #1f2633; color: #e5e7eb; border: 1px solid var(--borda); border-radius: 8px; padding: 7px 4px; font-size: 12.5px; }
 #reuniao-vivo.min .ctl { display: none; }
+
+/* Fichas Catálogo Müller x ML */
+.fch { background: #161b24; border: 1px solid var(--borda); border-radius: 14px; padding: 12px; margin: 12px 0; color: #e5e7eb; } .fch-off { opacity: .7; }
+.fch h4 { margin: 0 0 8px; font-size: 15px; color: #f3f4f6; } .fch h4 small { font-weight: 400; color: var(--sub); } .fch-n { color: #fb923c; }
+.fch-img { background: #fff; border-radius: 12px; height: 150px; display: flex; align-items: center; justify-content: center; } .fch-img img { max-height: 140px; max-width: 90%; }
+.fch-grande { font-size: 26px; font-weight: 800; margin: 10px 0 4px; } .fch-grande small { font-size: 12.5px; font-weight: 400; color: var(--sub); }
+.fch-linha { font-size: 13.5px; margin: 4px 0; line-height: 1.4; } .fch-tab { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0; }
+.fch-tab td { border-bottom: 1px solid rgba(255,255,255,.08); padding: 5px 2px; } .fch-tab td:last-child { text-align: right; } .fch-sub td { font-weight: 700; color: #fdba74; }
+.fch-meta { font-size: 12px; color: var(--sub); margin-top: 4px; line-height: 1.4; }
