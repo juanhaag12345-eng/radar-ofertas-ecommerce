@@ -1081,6 +1081,7 @@ async function iniciarRotinas() {
     if (h < 6) return;
     const r = await Radar.cicloRadar();
     if (r?.analisados) console.log('[radar] analisados', r.analisados, 'novas', r.novas);
+    await Radar.proporOportunidades().catch((e) => console.error('[radar] propor', e.message));
   }, 20, 150000);
   agendar('relatorio-catalogo-semanal', verificarRelatorioSemanal, 60, 240000);
   agendar('mp-a-receber', () => MPago.atualizarAReceber(), 30, 60000);

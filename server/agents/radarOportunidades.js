@@ -5,7 +5,7 @@
 import { q, one, many } from '../db.js';
 import { getConfig, evento, estadoAgente, transmitir } from '../core.js';
 import { garimparCatalogo } from './garimpo.js';
-import { similaridade } from './ferramentas.js';
+import { similaridade, criarProposta } from './ferramentas.js';
 import { simularVendaML } from '../calc/simulacao.js';
 
 export const MARGEM_PISO = 10;
@@ -154,4 +154,33 @@ export async function filaColetor(limite = 12) {
       WHERE (o.ativa OR o.motivo_saida LIKE 'Aguardando%' OR o.motivo_saida LIKE 'No preço do mercado%') ) x
     WHERE cat IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sede.concorrencia_coletas c WHERE c.catalogo = x.cat AND c.criado_em > now() - interval '8 hours')
     ORDER BY cat, ranking_ml NULLS LAST LIMIT $1`, [limite]);
+}
+
+// Oportunidades do radar viram proposta de publicação em Aprovações: o Diretor só aprova (ou recusa).
+// Só entram itens ativos (margem >= mínima, nunca abaixo de 10%), melhores primeiro; poucos por vez para não encher a fila.
+const MAX_PENDENTES_OPORT = 8; const MAX_NOVAS_POR_RODADA = 3;
+export async function proporOportunidades() {
+  const pend = await one(`SELECT count(*)::int n FROM sede.propostas WHERE status='pendente' AND tipo='publicar_ml' AND dados ? 'oportunidade_id'`);
+  let vagas = Math.min(MAX_NOVAS_POR_RODADA, MAX_PENDENTES_OPORT - (pend?.n || 0));
+  if (vagas <= 0) return { criadas: 0 };
+  const ops = await many(`SELECT * FROM sede.oportunidades o WHERE ativa AND preco > 0 AND margem_pct >= 10 AND dados ? 'preco_mercado'
+      AND NOT EXISTS (SELECT 1 FROM sede.propostas p WHERE p.tipo='publicar_ml' AND p.dados->>'id_erp' = o.id_erp AND coalesce((p.dados->>'unidades')::int,1) = coalesce(o.unidades,1)
+        AND (p.status IN ('pendente','aprovada','executando','executada') OR (p.status='recusada' AND coalesce(p.decidido_em, p.criado_em) > now() - interval '14 days')))
+    ORDER BY pontuacao DESC NULLS LAST LIMIT 12`);
+  let criadas = 0;
+  for (const o of ops) {
+    if (vagas <= 0) break;
+    const d = o.dados || {};
+    const un = o.unidades || 1;
+    const resumo = `Oportunidade do radar no Mercado Livre${d.catalogo ? ` (catálogo ${d.catalogo})` : ''}. Menor preço do catálogo R$ ${Number(o.preco).toFixed(2)}${d.preco_ganhador ? `, ganhador R$ ${Number(d.preco_ganhador).toFixed(2)}` : ''}. `
+      + `Lucro por venda R$ ${Number(o.lucro).toFixed(2)} (${Number(o.margem_pct).toFixed(1)}%)`
+      + `${d.vendas_mes_est != null ? `; venda estimada ~${d.vendas_mes_est} un/mês ≈ R$ ${(Number(o.lucro) * d.vendas_mes_est).toFixed(2)}/mês de lucro` : '; sem estimativa de venda ainda'}`
+      + `${d.vendidos_txt ? `; ML mostra ${d.vendidos_txt}` : ''}. Aprovar publica o anúncio.`;
+    try {
+      const r = await criarProposta({ tipo: 'publicar_ml', id_erp: o.id_erp, unidades: un, preco: Number(o.preco), titulo: `Publicar: ${o.produto}${un > 1 ? ` (${un} un)` : ''}`.slice(0, 140), resumo, oportunidade_id: o.id, pontuacao: o.pontuacao != null ? Number(o.pontuacao) : null }, { agente: 'especialista_ml' });
+      if (r?.ok) { criadas++; vagas--; }
+    } catch (e) { console.warn('[radar] proposta de oportunidade falhou', o.id, e.message); }
+  }
+  if (criadas) await evento('oportunidade', `📥 ${criadas} oportunidade(s) do radar enviada(s) para Aprovações`);
+  return { criadas };
 }
