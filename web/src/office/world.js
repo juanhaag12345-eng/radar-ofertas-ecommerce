@@ -135,13 +135,71 @@ export function escreverTela(tex, { titulo, linhas = [], cor = '#3483fa', status
   tex.needsUpdate = true;
 }
 
-function mesaTrabalho(grupo, chave, cor) {
-  const s = SALAS[chave]; const { mesa, cadeira: cad } = mesaDe(chave);
-  const tex = telaMonitor(cor);
-  const m = MOD.mesaEscritorio({ tex, corCaneca: cor, madeira: ['#c8a27a', '#b9875a', '#d9bf98'][Math.floor(Math.random() * 3)] });
-  m.position.set(mesa.x, 0, mesa.z); m.rotation.y = 0; grupo.add(m);
-  cadeira(grupo, cad.x, cad.z, Math.PI, 'escritorio', ['#1f2937', '#374151', '#1e3a5f'][Math.floor(Math.random() * 3)]);
-  return { tela: tex };
+// Tela grande na parede do fundo da sala, de frente para o agente (mostra o que ele está fazendo)
+export function escreverTelaGrande(tex, { nome, cargo, cor = '#3483fa', status = 'ocioso', atividade, eventos = [], pendentes = 0, ultimoCiclo }) {
+  const { ctx: g, canvas } = tex.userData; const w = canvas.width; const h = canvas.height;
+  g.fillStyle = '#0b1220'; g.fillRect(0, 0, w, h);
+  g.fillStyle = cor; g.fillRect(0, 0, w, 92);
+  g.fillStyle = '#0b1220'; g.textBaseline = 'middle'; g.font = '800 46px Inter, sans-serif'; g.fillText(`${nome || ''}`, 28, 36);
+  g.font = '600 28px Inter, sans-serif'; g.fillText(`${cargo || ''}`, 28, 70);
+  const ativo = ['trabalhando', 'executando', 'reuniao', 'levando_proposta', 'conversando'].includes(status);
+  const corStatus = { trabalhando: '#22c55e', executando: '#22c55e', reuniao: '#f59e0b', levando_proposta: '#a855f7', conversando: '#38bdf8', alerta: '#ef4444' }[status] || '#64748b';
+  const rot = { trabalhando: 'TRABALHANDO', executando: 'EXECUTANDO', reuniao: 'EM REUNIÃO', levando_proposta: 'LEVANDO PROPOSTA', conversando: 'CONVERSANDO', alerta: 'ALERTA' }[status] || 'DISPONÍVEL';
+  g.textAlign = 'right'; g.font = '800 30px Inter, sans-serif'; g.fillStyle = '#0b1220'; g.fillText(rot, w - 62, 46);
+  g.textAlign = 'left'; g.fillStyle = corStatus; g.beginPath(); g.arc(w - 36, 46, ativo ? 13 : 10, 0, Math.PI * 2); g.fill();
+  // agora
+  g.fillStyle = '#94a3b8'; g.font = '700 24px Inter, sans-serif'; g.fillText('AGORA', 28, 128);
+  g.fillStyle = '#f8fafc'; g.font = '600 40px Inter, sans-serif';
+  const quebrar = (txt, max, n) => { const ps = String(txt || '').split(' '); const ls = []; let l = ''; for (const p of ps) { if ((l + ' ' + p).trim().length > max) { ls.push(l); l = p; } else l = (l + ' ' + p).trim(); } if (l) ls.push(l); return ls.slice(0, n); };
+  quebrar(atividade || 'Disponível — aguardando a próxima tarefa', 44, 2).forEach((l, i) => g.fillText(l, 28, 170 + i * 50));
+  // últimas ações
+  g.fillStyle = '#94a3b8'; g.font = '700 24px Inter, sans-serif'; g.fillText('ÚLTIMAS AÇÕES', 28, 292);
+  g.font = '500 30px JetBrains Mono, monospace';
+  eventos.slice(0, 5).forEach((e, i) => { g.fillStyle = '#64748b'; g.fillText(e.hora, 28, 338 + i * 48); g.fillStyle = '#cbd5e1'; g.fillText(String(e.titulo).slice(0, 52), 150, 338 + i * 48); });
+  if (!eventos.length) { g.fillStyle = '#475569'; g.fillText('Nenhuma ação registrada ainda.', 28, 338); }
+  // rodapé
+  g.fillStyle = '#111c33'; g.fillRect(0, h - 64, w, 64);
+  g.fillStyle = pendentes ? '#fbbf24' : '#94a3b8'; g.font = '700 28px Inter, sans-serif'; g.fillText(`Propostas pendentes: ${pendentes}`, 28, h - 32);
+  g.textAlign = 'right'; g.fillStyle = '#94a3b8'; g.font = '500 26px Inter, sans-serif'; g.fillText(`Último ciclo: ${ultimoCiclo || '—'}`, w - 28, h - 32); g.textAlign = 'left';
+  tex.needsUpdate = true;
+}
+
+function telaParede(grupo, chave, cor, interativos) {
+  const s = SALAS[chave]; const { mesa, zf } = mesaDe(chave);
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 640;
+  const g = c.getContext('2d'); g.fillStyle = '#0b1220'; g.fillRect(0, 0, 1280, 640); g.fillStyle = cor; g.fillRect(0, 0, 1280, 92);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData = { canvas: c, ctx: g, grande: true };
+  const larg = s.compartilhada || chave === 'analista_muller' ? 2.8 : 3.4; const alt = larg / 2; const yc = 1.5;
+  const norte = s.porta === 'norte'; const sinal = norte ? -1 : 1; // para dentro da sala
+  const moldura = new THREE.Mesh(new THREE.BoxGeometry(larg + 0.16, alt + 0.16, 0.08), new THREE.MeshStandardMaterial({ color: '#0f1115', roughness: 0.5 }));
+  moldura.position.set(mesa.x, yc, zf + sinal * 0.04); grupo.add(moldura);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const dentro = new THREE.Mesh(new THREE.PlaneGeometry(larg, alt), mat);
+  dentro.position.set(mesa.x, yc, zf + sinal * 0.085); if (norte) dentro.rotation.y = Math.PI;
+  grupo.add(dentro); dentro.userData.hover = { tipo: 'agente', chave }; interativos.push(dentro);
+  if (norte) { // a câmera olha do sul: espelha a tela pelo lado de fora da parede para ela também aparecer
+    const fora = new THREE.Mesh(new THREE.PlaneGeometry(larg, alt), mat);
+    fora.position.set(mesa.x, yc, zf + 0.085); grupo.add(fora); fora.userData.hover = { tipo: 'agente', chave }; interativos.push(fora);
+  }
+  return tex;
+}
+
+function mesaTrabalho(grupo, chave, cor, interativos) {
+  const s = SALAS[chave]; const { mesa, cadeira: cad, legado } = mesaDe(chave);
+  const madeira = ['#c8a27a', '#b9875a', '#d9bf98'][Math.floor(Math.random() * 3)];
+  const corCad = ['#1f2937', '#374151', '#1e3a5f'][Math.floor(Math.random() * 3)];
+  if (legado) {
+    const tex = telaMonitor(cor);
+    const m = MOD.mesaEscritorio({ tex, corCaneca: cor, madeira });
+    m.position.set(mesa.x, 0, mesa.z); m.rotation.y = 0; grupo.add(m);
+    cadeira(grupo, cad.x, cad.z, Math.PI, 'escritorio', corCad);
+    return { tela: tex };
+  }
+  const norte = s.porta === 'norte';
+  const m = MOD.mesaEscritorio({ corCaneca: cor, madeira });
+  m.position.set(mesa.x, 0, mesa.z); m.rotation.y = norte ? 0 : Math.PI; grupo.add(m);
+  cadeira(grupo, cad.x, cad.z, norte ? Math.PI : 0, 'escritorio', corCad);
+  return { tela: telaParede(grupo, chave, cor, interativos) };
 }
 
 export function criarMundo(container, nivel = 'normal') {
@@ -245,13 +303,13 @@ export function criarMundo(container, nivel = 'normal') {
   // mesas dos agentes
   const CORES = { analista_muller: '#e8a23a', pesquisador_ml: '#f5d90a', especialista_ml: '#3483fa', inteligencia: '#ec4899', gestor: '#22c55e', publicador: '#a855f7', agente_site: '#06b6d4', contabilidade: '#64748b', deposito: '#f59e0b', comprador: '#0ea5a4' };
   for (const [k, cor] of Object.entries(CORES)) {
-    const { tela } = mesaTrabalho(mundo, k, cor);
+    const { tela } = mesaTrabalho(mundo, k, cor, interativos);
     telas[k] = tela;
     const s = SALAS[k];
     if (s.aberto || s.compartilhada) continue;
     planta(mundo, s.x1 - 0.6, s.porta === 'sul' ? s.z0 + 0.6 : s.z1 - 0.6, 0.9);
     // estante/arquivo
-    { const e = MOD.estanteLivros(1.5); e.position.set(s.x0 + 1.15, 0, s.porta === 'sul' ? s.z0 + 0.3 : s.z1 - 0.3); e.rotation.y = s.porta === 'sul' ? Math.PI : 0; mundo.add(e); }
+    if (k !== 'analista_muller') { const e = MOD.estanteLivros(1.5); e.position.set(s.x0 + 1.15, 0, s.porta === 'sul' ? s.z0 + 0.3 : s.z1 - 0.3); e.rotation.y = s.porta === 'sul' ? Math.PI : 0; mundo.add(e); }
     // faixa de cor da sala
     const faixa = new THREE.Mesh(new THREE.PlaneGeometry(s.x1 - s.x0 - 0.4, 0.18), new THREE.MeshBasicMaterial({ color: cor }));
     faixa.rotation.x = -Math.PI / 2; faixa.position.set((s.x0 + s.x1) / 2, 0.02, s.porta === 'sul' ? s.z1 - 0.3 : s.z0 + 0.3); mundo.add(faixa);

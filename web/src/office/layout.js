@@ -98,14 +98,24 @@ export function noMaisProximo(x, z) {
 
 // Lugares de destino específicos
 export function mesaDe(chave) {
-  // mesa na parte sul da sala, agente de frente para o corredor/câmera
   const s = SALAS[chave]; const c = centro(s);
-  const mx = c.x + (s.mesa_dx ?? 1.2); const mz = s.z1 - 2.4;
-  return { mesa: { x: mx, z: mz }, cadeira: { x: mx, z: mz - 0.82 }, olhar: { x: mx, z: mz + 3 }, entrada: { x: c.x - 0.1, z: mz - 0.82 }, no: `dentro_${chave}` };
+  if (s.aberto) {
+    // posto aberto (sem paredes): mantém o arranjo antigo
+    const mx = c.x + (s.mesa_dx ?? 1.2); const mz = s.z1 - 2.4;
+    return { mesa: { x: mx, z: mz }, cadeira: { x: mx, z: mz - 0.82 }, olhar: { x: mx, z: mz + 3 }, entrada: { x: c.x - 0.1, z: mz - 0.82 }, no: `dentro_${chave}`, legado: true, dir: 1 };
+  }
+  // agente de costas para a porta e de frente para a parede do fundo, onde fica a tela grande
+  const dir = s.porta === 'sul' ? -1 : 1;            // sentido da porta para o fundo (eixo z)
+  const zp = s.porta === 'sul' ? s.z1 : s.z0;        // parede da porta
+  const zf = s.porta === 'sul' ? s.z0 : s.z1;        // parede do fundo (tela)
+  const mx = c.x + (s.mesa_dx ?? 0);
+  const mz = zf - dir * 2.3; const cz = mz - dir * 0.82;
+  return { mesa: { x: mx, z: mz }, cadeira: { x: mx, z: cz }, olhar: { x: mx, z: mz + dir * 3 }, entrada: { x: mx, z: zp + dir * 1.4 }, no: `dentro_${chave}`, dir, zf, legado: false };
 }
 export function visitaDe(chave) {
   const m = mesaDe(chave);
-  return { x: m.mesa.x - 0.2, z: m.mesa.z + 1.0, olhar: m.cadeira, no: `dentro_${chave}` };
+  if (m.legado) return { x: m.mesa.x - 0.2, z: m.mesa.z + 1.0, olhar: m.cadeira, no: `dentro_${chave}` };
+  return { x: m.mesa.x - 0.9, z: m.cadeira.z - m.dir * 1.0, olhar: m.cadeira, no: `dentro_${chave}` };
 }
 export const ASSENTOS_REUNIAO = (() => {
   const c = centro(SALAS.reuniao);

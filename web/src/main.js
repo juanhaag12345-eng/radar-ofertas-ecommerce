@@ -2,7 +2,7 @@ import './style.css';
 import { diag, nivel3D, definirNivel3D } from './diag.js';
 import * as THREE from 'three';
 import { api, brl, esc, pct, hora, dataHora, prazoTexto, tempoRelativo, statusEnvio } from './api.js';
-import { criarMundo, escreverTela, escreverQuadro, escreverTV } from './office/world.js';
+import { criarMundo, escreverTela, escreverTelaGrande, escreverQuadro, escreverTV } from './office/world.js';
 import { criarOutdoors, escreverOutdoorDia, escreverOutdoorOportunidades, linhaDoUV, LINHAS_OPORT } from './office/outdoor.js';
 import { Personagem, Coreografia } from './office/personagens.js';
 import { Expedicao } from './office/caixas.js';
@@ -415,6 +415,14 @@ function telas() {
   for (const a of app.estado.agentes) {
     if (!T[a.chave]) continue;
     const props = app.estado.propostas.filter((p) => p.agente === a.chave && p.status === 'pendente').length;
+    if (T[a.chave].userData.grande) {
+      escreverTelaGrande(T[a.chave], {
+        nome: a.nome, cargo: a.cargo, cor: a.cor, status: a.status, atividade: a.atividade, pendentes: props,
+        ultimoCiclo: a.ultimo_ciclo ? dataHora(a.ultimo_ciclo) : null,
+        eventos: app.estado.eventos.filter((e) => e.agente === a.chave).slice(0, 5).map((e) => ({ hora: hora(e.criado_em), titulo: e.titulo })),
+      });
+      continue;
+    }
     escreverTela(T[a.chave], {
       titulo: `${a.nome} · ${a.cargo}`.slice(0, 30), cor: a.cor, status: a.status,
       linhas: [a.atividade || 'Disponível', '', `Propostas pendentes: ${props}`, `Último ciclo: ${a.ultimo_ciclo ? dataHora(a.ultimo_ciclo) : '—'}`],
