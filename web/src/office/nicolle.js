@@ -21,7 +21,7 @@ export class Nicolle {
     this.obj.position.set(BANCADA.x, 0, BANCADA.z + 0.75); this.obj.rotation.y = 0;
     this.obj.traverse((o) => { o.userData.hover = { tipo: 'nicolle' }; });
     mundo.add(this.obj);
-    this.tag = rotulo('<i style="background:#ffe600"></i><b>Nicolle</b><small>Embalagem · Expedição</small>', 'rotulo rotulo-agente rotulo-nicolle');
+    this.tag = rotulo('<i style="background:#ffe600"></i><b>Auxiliar de Expedição</b><small>Nicolle · Embalagem</small>', 'rotulo rotulo-agente rotulo-nicolle');
     this.tag.position.set(0, 2.1, 0); this.obj.add(this.tag);
     this.balao = rotulo('', 'balao'); this.balao.position.set(0, 2.55, 0); this.balao.visible = false; this.obj.add(this.balao);
     // bancada de embalagem

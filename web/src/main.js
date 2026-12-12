@@ -557,7 +557,7 @@ function htmlDica(h) {
       <small>clique para ver movimentos e ajustar</small>`;
   }
   if (h.tipo === 'calendario') return '<b>Calendário fiscal</b><p>DAS, boletos das NFs e o limite do MEI. Clique para abrir a Contabilidade.</p>';
-  if (h.tipo === 'nicolle') return `<header><span class="avatar" style="--c:#ffe600">N</span><b>Nicolle</b><small>Embalagem · Expedição</small></header><p>Quando chega venda, ela pega a caixa no estoque, embala na bancada e leva para o lugar de envio.</p><small>${app.nicolle.fila.length ? `${app.nicolle.fila.length} caixa(s) na fila para embalar` : 'Em dia com as embalagens'}</small>`;
+  if (h.tipo === 'nicolle') return `<header><span class="avatar" style="--c:#ffe600">N</span><b>Auxiliar de Expedição</b><small>Nicolle · Embalagem</small></header><p>Quando chega venda, ela pega a caixa no estoque, embala na bancada e leva para o lugar de envio.</p><small>${app.nicolle.fila.length ? `${app.nicolle.fila.length} caixa(s) na fila para embalar` : 'Em dia com as embalagens'}</small>`;
   if (h.tipo === 'diretor') return `<b>${esc(h.nome)} · Diretor</b><p>A Diretoria (Djow e Juan) aprova propostas e autoriza a entrada de mercadoria.</p>`;
   if (h.tipo === 'proposta') return `<b>${esc(h.proposta.titulo)}</b><p>${esc(h.proposta.resumo || '')}</p><small>clique para decidir</small>`;
   if (h.tipo === 'quadro') return '<b>Quadro da sala de reunião</b><p>Propostas em pauta, vendas dos últimos 7 dias e o top da Müller. Clique para ver as propostas.</p>';

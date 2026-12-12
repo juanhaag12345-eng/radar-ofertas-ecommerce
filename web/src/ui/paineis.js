@@ -733,7 +733,7 @@ export class Paineis {
     const nAtras = pendentes.filter((p) => p.prazo_despacho && new Date(p.prazo_despacho) < new Date()).length;
     this.titulo.innerHTML = `Expedição <span class="pill">${pendentes.length} aguardando</span>${nAtras ? ` <span class="pill neg">${nAtras} atrasada${nAtras > 1 ? 's' : ''}</span>` : ''}`;
     const cardNicolle = `<div class="nicolle-card"><img class="foto" src="/api/rosto/nicolle?v=${this._fotoV || (this._fotoV = Date.now())}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'avatar',textContent:'N',style:'--c:#ffe600;width:56px;height:56px'}))"/>
-      <div><b>Nicolle</b><small>Embalagem · Expedição</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
+      <div><b>Auxiliar de Expedição</b><small>Nicolle · Embalagem</small><div class="botoes"><label class="btn mini">📷 Trocar foto do rosto<input type="file" accept="image/*" hidden data-foto/></label><button class="btn mini" data-remover>Remover foto</button></div></div></div>`;
     const chips = `<div class="chips-fase">${FILTROS.map(([k, t]) => `<button class="chip ${k === filtro ? 'ativo' : ''}" data-f="${k}">${t}${this._contFases && this._contFases[k] != null ? ` <b>${this._contFases[k]}</b>` : k === 'pendente' ? ` <b>${pendentes.length}</b>` : k === 'atrasada' && nAtras ? ` <b>${nAtras}</b>` : ''}</button>`).join('')}</div>
       ${filtro !== 'pendente' ? `<input class="busca-vendas" placeholder="Buscar nº do pedido, comprador ou produto" value="${esc(this._buscaVendas || '')}"/>` : ''}`;
     const SITUACAO = (s) => {
@@ -835,7 +835,7 @@ export class Paineis {
       g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0);
       try {
         await api('/rosto/nicolle', { method: 'PUT', body: { imagem: c.toDataURL('image/png') } });
-        this.app.nicolle?.carregarRosto(); this.app.toast('Rosto da Nicolle atualizado!'); fechar(); this.renderPedidos();
+        this.app.nicolle?.carregarRosto(); this.app.toast('Rosto da Auxiliar de Expedição atualizado!'); fechar(); this.renderPedidos();
       } catch (err) { this.app.toast(err.message, 'erro'); }
     };
   }
