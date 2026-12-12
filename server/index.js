@@ -720,7 +720,8 @@ app.post('/api/coletor/precos', autColetor, wrap(async (req, res) => {
   const cat = String(b.catalogo || '').match(/^MLB\d+$/) ? b.catalogo : null;
   const ofertas = (Array.isArray(b.ofertas) ? b.ofertas : []).slice(0, 60).map((o) => ({ preco: Number(o.preco) || null, ganhador: !!o.ganhador })).filter((o) => o.preco > 0);
   if (!cat || !ofertas.length) return res.json({ ok: false });
-  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas) VALUES ($1,$2,$3,$4) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas)]);
+  const vendidos = Number.isFinite(Number(b.vendidos)) && Number(b.vendidos) >= 0 ? Math.round(Number(b.vendidos)) : null;
+  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, meta) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas), JSON.stringify({ vendidos, vendidos_txt: String(b.vendidos_txt || '').slice(0, 40) || null })]);
   await setConfig({ coletor_erro: null, coletor_ultima: new Date().toISOString() });
   res.json({ ok: true, ...(await Radar.reavaliarCatalogo(cat)) });
 }));

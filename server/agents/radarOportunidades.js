@@ -99,6 +99,8 @@ function formatar(r) {
     tarifa_ml: Number(d.tarifa_ml || 0), frete: Number(d.frete || 0), fonte_frete: d.fonte_frete || null, embalagem: Number(d.embalagem || 0), imposto: Number(d.imposto || 0),
     preco_mercado: d.preco_mercado || null, preco_ganhador: d.preco_ganhador || null, preco_minimo_10: d.preco_minimo_10 || null, ofertas_mercado: d.ofertas_mercado || null, mercado_em: d.mercado_em || null,
     concorrentes: d.concorrentes || null, anuncio_ref: d.anuncio_ref || null, link: d.link_ref || null, un_caixa: d.un_caixa || null, ean: d.ean || null,
+    vendidos_catalogo: d.vendidos_catalogo ?? null, vendidos_txt: d.vendidos_txt || null, vendas_mes_est: d.vendas_mes_est ?? null,
+    retorno_mes_est: d.vendas_mes_est != null ? +(Number(r.lucro) * d.vendas_mes_est).toFixed(2) : null,
     achada_em: r.achada_em, atualizada_em: r.atualizada_em,
   };
 }
@@ -108,13 +110,21 @@ function formatar(r) {
 // da Diretoria) ou o favorito "Sede: concorrentes". Com o menor preço em mãos, simulamos a venda
 // EMPATANDO com ele: só vira oportunidade se ainda der a margem mínima.
 export async function reavaliarCatalogo(catalogo) {
-  const col = await one(`SELECT ofertas, criado_em FROM sede.concorrencia_coletas WHERE catalogo=$1 AND criado_em > now() - interval '36 hours' ORDER BY criado_em DESC LIMIT 1`, [catalogo]);
+  const col = await one(`SELECT ofertas, meta, criado_em FROM sede.concorrencia_coletas WHERE catalogo=$1 AND criado_em > now() - interval '36 hours' ORDER BY criado_em DESC LIMIT 1`, [catalogo]);
   if (!col) return null;
   const precos = (col.ofertas || []).map((o) => Number(o.preco)).filter((x) => x > 0).sort((x, y) => x - y);
   const ganhador = (col.ofertas || []).find((o) => o.ganhador)?.preco || null;
   const menor = precos[0];
   if (!menor) return null;
   const margemMin = await margemMinima();
+  // vendas do catálogo: leitura mais recente + média mensal ESTIMADA pela variação entre leituras (o ML só informa faixas, então é aproximado)
+  const vendidos = col.meta?.vendidos ?? null;
+  let vendasMes = null;
+  if (vendidos != null) {
+    const ini = await one(`SELECT (meta->>'vendidos')::numeric v, criado_em FROM sede.concorrencia_coletas WHERE catalogo=$1 AND meta->>'vendidos' IS NOT NULL AND criado_em > now() - interval '45 days' ORDER BY criado_em LIMIT 1`, [catalogo]);
+    const dias = ini ? (new Date(col.criado_em) - new Date(ini.criado_em)) / 86400000 : 0;
+    if (ini && dias >= 3 && vendidos >= Number(ini.v)) vendasMes = Math.round(((vendidos - Number(ini.v)) / dias) * 30);
+  }
   const ops = await many(`SELECT * FROM sede.oportunidades WHERE dados->>'catalogo'=$1 OR dados->>'link_ref' LIKE $2`, [catalogo, `%/p/${catalogo}`]);
   for (const o of ops) {
     const b = o.dados?.base || o.dados || {};
@@ -122,7 +132,7 @@ export async function reavaliarCatalogo(catalogo) {
     try { sim = await simularVendaML({ id_erp: o.id_erp, unidades: o.unidades, preco: menor, categoria: b.categoria, tipo: 'gold_special', titulo: b.anuncio_ref }); } catch { continue; }
     const r = sim.no_preco_informado;
     if (!r) continue;
-    const mercado = { preco_mercado: menor, preco_ganhador: ganhador, ofertas_mercado: precos.length, mercado_em: col.criado_em, preco_minimo_10: b.preco_para_margem_alvo };
+    const mercado = { preco_mercado: menor, preco_ganhador: ganhador, ofertas_mercado: precos.length, mercado_em: col.criado_em, preco_minimo_10: b.preco_para_margem_alvo, vendidos_catalogo: vendidos, vendidos_txt: col.meta?.vendidos_txt || null, vendas_mes_est: vendasMes };
     const dados = { ...b, ...mercado, base: b, catalogo, tarifa_ml: r.tarifa, frete: r.frete, embalagem: r.embalagem, imposto: r.imposto, custo_total: r.custo_muller, lucro: r.lucro, margem_pct: r.margem_pct, preco_para_margem_alvo: menor };
     const ok = r.margem_pct >= margemMin;
     const antes = o.ativa;

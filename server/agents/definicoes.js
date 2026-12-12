@@ -34,6 +34,7 @@ export const AGENTES = {
       'Avaliar Full, Flex ou envio próprio para cada item — inclusive caixas de 30 de Kinder Bueno ao Leite e White.',
       'Analisar fração de venda: aceita margem % menor se o lucro em reais for maior.',
       'Revisar propostas dos colegas e apontar erro de cálculo.',
+      'Responsável pela busca dos itens da Müller no ML: ranking com vendidos do catálogo, preço do catálogo, venda média/mês (estimada), retorno financeiro e margem %.',
     ],
     ferramentas: ['radar_oportunidades', 'simular_venda_ml', 'comparar_fracoes', 'prever_categoria_ml', 'concorrentes_ml', 'anuncios_ml', 'vendas_historicas', 'pedidos_aguardando', 'buscar_produtos_muller', 'criar_proposta', 'escrever_relatorio', 'propostas', 'reuniao'],
   },

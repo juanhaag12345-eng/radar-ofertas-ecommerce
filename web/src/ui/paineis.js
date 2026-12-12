@@ -176,8 +176,8 @@ export class Paineis {
       <button class="btn mini" data-varrer>↻ Rodar o radar agora</button>
       <div class="lista-oport">${(r.itens || []).map((o) => `<button class="oport" data-id="${o.id}">
         <img src="${esc(o.imagem || '')}" onerror="this.style.visibility='hidden'"/>
-        <span><b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<small>${o.ranking_ml ? `${o.ranking_ml}º mais vendido · ` : ''}${esc(o.categoria || '')}</small></span>
-        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · no preço do mercado ${brl(o.preco)}</small></span></button>`).join('') || `<div class="vazio">${r.aguardando_preco ? `${r.aguardando_preco} candidatos aguardando o preço do mercado. Instale o coletor automático em Conexões para confirmar.` : 'O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.'}</div>`}</div>`;
+        <span><b>${esc(o.produto)}</b>${o.unidades > 1 ? ` · ${o.unidades} un` : ''}<small>${o.ranking_ml ? `${o.ranking_ml}º mais vendido · ` : ''}${o.vendidos_txt ? `${esc(o.vendidos_txt)} · ` : ''}${o.vendas_mes_est != null ? `~${o.vendas_mes_est}/mês · ` : ''}${esc(o.categoria || '')}</small></span>
+        <span class="dir"><b data-v>${brl(o.lucro)}</b><small>${pct(o.margem_pct)} · no preço do mercado ${brl(o.preco)}${o.retorno_mes_est != null ? ` · ~${brl(o.retorno_mes_est)}/mês` : ''}</small></span></button>`).join('') || `<div class="vazio">${r.aguardando_preco ? `${r.aguardando_preco} candidatos aguardando o preço do mercado. Instale o coletor automático em Conexões para confirmar.` : 'O radar ainda está analisando — as primeiras oportunidades aparecem em alguns minutos.'}</div>`}</div>`;
     this.corpo.querySelector('[data-varrer]').onclick = async (e) => { e.currentTarget.disabled = true; await api('/oportunidades/varrer', { method: 'POST' }); this.app.toast('Radar rodando; novas oportunidades aparecem em alguns minutos.'); };
     this.corpo.querySelectorAll('.oport').forEach((b) => { b.onclick = () => this.abrir('oportunidades', { id: b.dataset.id }); });
   }
@@ -205,7 +205,8 @@ export class Paineis {
         ${lin('<b>Margem</b>', `<b>${pct(o.margem_pct)}</b>`, 'pos')}
       </table>
       <h3 class="sec">Preço do mercado</h3>
-      ${o.preco_mercado ? `<p>Anúncio ganhador: <b data-v>${o.preco_ganhador ? brl(o.preco_ganhador) : '—'}</b> · menor oferta: <b data-v>${brl(o.preco_mercado)}</b> (${o.ofertas_mercado} ofertas, lido ${tempoRelativo(o.mercado_em)}).<br>As contas acima já usam <b>o preço mais em conta do mercado</b>. Preço mínimo para 10%: ${brl(o.preco_minimo_10)}.</p>`
+      ${o.preco_mercado ? `<p>Anúncio ganhador: <b data-v>${o.preco_ganhador ? brl(o.preco_ganhador) : '—'}</b> · menor oferta: <b data-v>${brl(o.preco_mercado)}</b> (${o.ofertas_mercado} ofertas, lido ${tempoRelativo(o.mercado_em)}).<br>As contas acima já usam <b>o preço mais em conta do mercado</b>. Preço mínimo para 10%: ${brl(o.preco_minimo_10)}.</p>
+        <p>Vendas do catálogo: <b data-v>${o.vendidos_txt ? esc(o.vendidos_txt) : '—'}</b> · venda média por mês (estimada): <b data-v>${o.vendas_mes_est != null ? `${o.vendas_mes_est} un` : 'aguardando 2ª leitura (3+ dias)'}</b> · retorno estimado por mês: <b data-v>${o.retorno_mes_est != null ? brl(o.retorno_mes_est) : '—'}</b>.<br><small>Estimativa: o Mercado Livre só mostra faixas de vendas; o número melhora conforme o coletor repete as leituras.</small></p>`
         : '<p class="meta">⏳ Ainda sem o preço do anúncio ganhador. O <b>coletor automático</b> (Conexões → Coletor de preços) busca sozinho; enquanto isso a oportunidade não aparece no outdoor.</p>'}
       ${o.anuncio_ref ? `<p class="meta">Anúncio de referência: ${esc(o.anuncio_ref)}</p>` : ''}
       <div class="acoes-oport">
