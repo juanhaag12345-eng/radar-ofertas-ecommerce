@@ -138,7 +138,7 @@ export class Paineis {
     const lista = await api('/relatorios');
     const sel = this.opts?.id || lista[0]?.id;
     const r = lista.find((x) => x.id === sel);
-    this.corpo.innerHTML = `<div class="rel-topo"><a class="btn" href="/api/prova-real.xlsx">⬇ Prova real (Excel)</a><span>Planilha com item, unidades, custo Müller, preço ML, frete, tarifa, embalagem e lucro final.</span></div>
+    this.corpo.innerHTML = `<div class="rel-topo"><a class="btn laranja" href="/api/relatorio-catalogo.xlsx">⬇ Catálogo Müller × ML (Excel)</a><span>Todo item Müller em catálogo no ML: preço, vendas, retorno, custo e margem — mais lucro no mês primeiro.</span></div><div class="rel-topo"><a class="btn" href="/api/prova-real.xlsx">⬇ Prova real (Excel)</a><span>Planilha com item, unidades, custo Müller, preço ML, frete, tarifa, embalagem e lucro final.</span></div>
       ${lista.length ? `<div class="rel-lista">${lista.map((x) => `<button class="${x.id === sel ? 'ativo' : ''}" data-id="${x.id}">${this.avatar(x.agente, 22)}<span><b>${esc(x.titulo)}</b><small>${esc(this.agente(x.agente)?.nome || '')} · ${dataHora(x.criado_em)}</small></span></button>`).join('')}</div>
       ${r ? `<article class="relatorio" data-v><h3>${esc(r.titulo)}</h3>${md(r.conteudo)}</article>` : ''}` : '<div class="vazio">Os relatórios aparecem aqui depois do primeiro ciclo dos agentes.</div>'}`;
     this.corpo.querySelectorAll('.rel-lista button').forEach((b) => { b.onclick = () => { this.opts = { id: Number(b.dataset.id) }; this.renderRelatorios(); }; });

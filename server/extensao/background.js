@@ -30,6 +30,14 @@ async function coletar() {
         const mv = h1.match(/\+?\s*(\d[\d.]*)\s*(mil|milh[ãa]o|milh[õo]es)?\s*vendidos/i);
         if (mv) { vendidosTxt = mv[0].replace(/\s+/g, ' ').trim(); vendidos = Number(mv[1].replace(/\./g, '')) * (/mil$/i.test(mv[2] || '') ? 1000 : /milh/i.test(mv[2] || '') ? 1000000 : 1); }
         else { const mj = h1.match(/"sold_quantity"\s*:\s*(\d+)/); if (mj) { vendidos = Number(mj[1]); vendidosTxt = String(vendidos); } }
+        // condições do melhor preço (melhor esforço — o ML muda o HTML; campo fica vazio se não achar)
+        const txt = h1.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        const cond = [];
+        if (/Full\b/.test(txt)) cond.push('Full');
+        if (/(Chegar[áa] gr[áa]tis|Frete gr[áa]tis)/i.test(txt)) cond.push('Frete grátis');
+        const pc = txt.match(/(\d{1,2})x\s*(?:de\s*)?R\$\s*[\d.,]+\s*(sem juros)?/i); if (pc) cond.push(`${pc[1]}x${pc[2] ? ' sem juros' : ''}`);
+        const vd = txt.match(/Vendido por\s+([^.|·]{2,40}?)(?:\s{2,}|\s+(?:MercadoL|Loja|Ver|\d)|$)/i); if (vd) cond.push(`Vendedor: ${vd[1].trim()}`);
+        const nv = (txt.match(/(\d+)\s*(?:op[çc][õo]es de compra|ofertas?|vendedores)/i) || [])[1];
         await esperar(1500 + Math.random() * 2000);
         const h2 = await fetch(`${url}/s`, { credentials: 'include' }).then((r) => r.text()).catch(() => '');
         let outros = [...h2.matchAll(/"price":\s*([\d.]+)/g)].map((m) => Number(m[1])).filter((x) => x > 0);
@@ -39,7 +47,7 @@ async function coletar() {
         for (const p of [...new Set(outros)].slice(0, 40)) ofertas.push({ preco: p });
         await fetch(`${SEDE}/api/coletor/precos`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE },
-          body: JSON.stringify({ catalogo: it.catalogo, titulo, url, ofertas, vendidos, vendidos_txt: vendidosTxt }),
+          body: JSON.stringify({ catalogo: it.catalogo, titulo, url, ofertas, vendidos, vendidos_txt: vendidosTxt, condicoes: cond.join(' · '), vendedores: nv ? Number(nv) : null }),
         });
       } catch (e) { /* tenta o próximo */ }
       await esperar(4000 + Math.random() * 4000);

@@ -9,6 +9,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
+import { montarPlanilha, gerarRelatorioSemanal, verificarRelatorioSemanal } from './relatorioCatalogo.js';
 import PDFDocument from 'pdfkit';
 import { documentoPDF, documentoXLSX } from './documentos.js';
 import { statusWhatsApp, conectarWhatsApp, desconectarWhatsApp, listarGrupos, iniciarWhatsApp } from './connectors/whatsapp.js';
@@ -725,7 +726,7 @@ app.post('/api/coletor/precos', autColetor, wrap(async (req, res) => {
   const ofertas = (Array.isArray(b.ofertas) ? b.ofertas : []).slice(0, 60).map((o) => ({ preco: Number(o.preco) || null, ganhador: !!o.ganhador })).filter((o) => o.preco > 0);
   if (!cat || !ofertas.length) return res.json({ ok: false });
   const vendidos = Number.isFinite(Number(b.vendidos)) && Number(b.vendidos) >= 0 ? Math.round(Number(b.vendidos)) : null;
-  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, meta) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas), JSON.stringify({ vendidos, vendidos_txt: String(b.vendidos_txt || '').slice(0, 40) || null })]);
+  await one(`INSERT INTO sede.concorrencia_coletas (catalogo, titulo, url, ofertas, meta) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [cat, String(b.titulo || '').slice(0, 200), String(b.url || '').slice(0, 300), JSON.stringify(ofertas), JSON.stringify({ vendidos, vendidos_txt: String(b.vendidos_txt || '').slice(0, 40) || null, condicoes: String(b.condicoes || '').slice(0, 200) || null, vendedores: Number.isFinite(Number(b.vendedores)) && Number(b.vendedores) > 0 ? Math.round(Number(b.vendedores)) : null })]);
   await setConfig({ coletor_erro: null, coletor_ultima: new Date().toISOString() });
   res.json({ ok: true, ...(await Radar.reavaliarCatalogo(cat)) });
 }));
@@ -960,6 +961,13 @@ app.get('/api/documentos/:id.xlsx', autenticar, wrap(async (req, res) => {
   await documentoXLSX(res, r.dados);
 }));
 
+app.get('/api/relatorio-catalogo.xlsx', autenticar, wrap(async (req, res) => {
+  const { wb } = await montarPlanilha();
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="catalogo-muller-ml-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+  await wb.xlsx.write(res); res.end();
+}));
+app.post('/api/relatorio-catalogo/gerar', autenticar, wrap(async (req, res) => { res.json({ ok: true, itens: await gerarRelatorioSemanal() }); }));
 app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();
   const dias = Number(req.query.dias) || 30;
@@ -1073,6 +1081,7 @@ async function iniciarRotinas() {
     const r = await Radar.cicloRadar();
     if (r?.analisados) console.log('[radar] analisados', r.analisados, 'novas', r.novas);
   }, 20, 150000);
+  agendar('relatorio-catalogo-semanal', verificarRelatorioSemanal, 60, 240000);
   agendar('mp-a-receber', () => MPago.atualizarAReceber(), 30, 60000);
   agendar('mp-saldo', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
