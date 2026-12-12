@@ -700,8 +700,9 @@ export class Paineis {
 
   // ---------------- Estoque ----------------
   async renderEstoque() {
-    this.titulo.innerHTML = 'Estoque do depósito';
     const e = await api('/estoque');
+    const totalEstoque = e.produtos.reduce((t, p) => t + (Number(p.valor) || 0), 0);
+    this.titulo.innerHTML = `Estoque do depósito <span class="pill">${brl(totalEstoque)}</span>`;
     const neg = await api('/precos-negociados').catch(() => []);
     this.corpo.innerHTML = `
       <div class="estoque-cards">${e.produtos.map((p) => `<div class="est-card" style="--c:${p.cor || '#22c55e'}">
