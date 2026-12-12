@@ -146,13 +146,13 @@ export class Paineis {
   }
 
   // ---------------- Catálogo Müller × ML em fichas (com impressão) ----------------
-  fichaHtml(l, i) {
+  fichaHtml(l, i, compacto = false) {
     const r2 = (x) => (x == null ? '—' : brl(x));
     const margemPct = l.preco ? ((l.lucro / l.preco) * 100).toFixed(1).replace('.', ',') + '%' : '—';
     const ret = l.preco != null ? l.preco - l.tarifa - l.frete : null;
     return `<article class="fch ${l.ativa ? '' : 'fch-off'}">
-      <h4><span class="fch-n">#${i + 1}</span> ${esc(l.produto)}${l.unidades > 1 ? ` <small>(anúncio com ${l.unidades} un)</small>` : ''}</h4>
-      <div class="fch-img">${l.imagem ? `<img src="${esc(l.imagem)}" onerror="this.style.display='none'"/>` : ''}</div>
+      <h4>${compacto ? '' : `<span class="fch-n">#${i + 1}</span> `}${esc(compacto ? (l.unidades > 1 ? `Anúncio com ${l.unidades} unidades` : 'Anúncio de 1 unidade') : l.produto)}${!compacto && l.unidades > 1 ? ` <small>(anúncio com ${l.unidades} un)</small>` : ''}</h4>
+      ${compacto ? '' : `<div class="fch-img">${l.imagem ? `<img src="${esc(l.imagem)}" onerror="this.style.display='none'"/>` : ''}</div>`}
       <div class="fch-grande">${l.lucroMes != null ? `${r2(l.lucroMes)} <small>de lucro estimado no mês</small>` : `${r2(l.lucro)} <small>de margem por unidade · sem estimativa de venda ainda</small>`}</div>
       <div class="fch-linha">Margem: <b>${r2(l.lucro)}/un</b> (${margemPct})${l.abaixoMin ? ' <b style="color:#ef4444">⚠ abaixo de 10%</b>' : ' ✔ ≥ 10%'}${l.vendasMes != null ? ` · ~<b>${l.vendasMes}</b> un/mês (≈ ${(l.vendasDia).toFixed(1).replace('.', ',')}/dia)` : ''}</div>
       <div class="fch-linha">Catálogo ML: menor <b>${r2(l.preco)}</b>${l.ganhador ? ` · ganhador ${r2(l.ganhador)}` : ''} · vendas ${esc(l.faixa || 'sem dado')} · ${l.vendedores ?? '—'} vendedores</div>
@@ -367,6 +367,7 @@ export class Paineis {
         <div class="meta">Cód. ${esc(p.id_erp)} · EAN ${esc(p.ean_unidade || '—')} · DUN ${esc(p.dun || '—')}</div>
         <div class="meta">Peso cx ${p.peso_bruto_kg || '—'} kg · ${esc(p.dimensoes || '—')} cm · NCM ${esc(p.ncm || '—')} · ${esc(p.fornecedor || '')}</div>
         <div class="meta">${p.com_preco ? '<span class="ok">● com preço (em estoque)</span>' : '<span class="neg">● sem preço (sem estoque)</span>'} · visto ${tempoRelativo(p.visto_em)}</div></div></div>
+      <h3 class="sec">No Mercado Livre — catálogo, venda e margem</h3><div class="ml-ficha"><div class="vazio">Buscando dados do catálogo…</div></div>
       <h3 class="sec">Preço negociado (WhatsApp)</h3>
       <form class="negociado"><label>R$ por unidade<input name="preco_unitario" type="number" step="0.0001" placeholder="ex.: 5,10"/></label>
         <label>Válido até (opcional)<input name="validade" type="date"/></label><label>Obs.<input name="observacao" placeholder="ex.: fechado com vendedor, pedido 10 cx"/></label>
@@ -379,6 +380,10 @@ export class Paineis {
         <label>Tipo<select name="tipo"><option value="gold_special">Clássico</option><option value="gold_pro">Premium</option></select></label>
         <button class="btn laranja">Simular com taxas reais</button><button type="button" class="btn" data-fracoes>Unidade × display × caixa</button></form>
       <div class="sim-res"></div>`;
+    api(`/relatorio-catalogo?id_erp=${encodeURIComponent(p.id_erp)}`).then((ls) => {
+      const box = this.corpo.querySelector('.ml-ficha'); if (!box || this.aba !== 'produto') return;
+      box.innerHTML = ls.length ? ls.map((l, i) => this.fichaHtml(l, i, true)).join('') : '<div class="vazio">Sem dados de catálogo do ML para este item ainda: ele não está entre os itens monitorados ou o coletor ainda não leu o catálogo.</div>';
+    }).catch((e) => { const box = this.corpo.querySelector('.ml-ficha'); if (box) box.innerHTML = `<div class="vazio neg">${esc(e.message)}</div>`; });
     const res = this.corpo.querySelector('.sim-res');
     const fneg = this.corpo.querySelector('.negociado');
     fneg.onsubmit = async (e) => {

@@ -967,7 +967,7 @@ app.get('/api/relatorio-catalogo.xlsx', autenticar, wrap(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="catalogo-muller-ml-${new Date().toISOString().slice(0, 10)}.xlsx"`);
   await wb.xlsx.write(res); res.end();
 }));
-app.get('/api/relatorio-catalogo', autenticar, wrap(async (req, res) => res.json(await linhasCatalogo())));
+app.get('/api/relatorio-catalogo', autenticar, wrap(async (req, res) => res.json(await linhasCatalogo(req.query.id_erp || null))));
 app.post('/api/relatorio-catalogo/gerar', autenticar, wrap(async (req, res) => { res.json({ ok: true, itens: await gerarRelatorioSemanal() }); }));
 app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {
   const cfg = await getConfig();

@@ -9,8 +9,8 @@ export const MARGEM_MIN = 10; // % — decisão da Diretoria: no lugar de calcul
 
 const num = (x) => (x == null || x === '' || Number.isNaN(Number(x)) ? null : Number(x));
 
-export async function linhasCatalogo() {
-  const ops = await many(`SELECT * FROM sede.oportunidades WHERE dados ? 'preco_mercado' ORDER BY id`);
+export async function linhasCatalogo(idErp = null) {
+  const ops = await many(`SELECT * FROM sede.oportunidades WHERE dados ? 'preco_mercado' AND ($1::text IS NULL OR id_erp = $1) ORDER BY id`, [idErp ? String(idErp) : null]);
   const catOf = (o) => o.dados?.catalogo || (String(o.dados?.link_ref || '').match(/\/p\/(MLB\d+)/) || [])[1] || null;
   const cats = [...new Set(ops.map(catOf).filter(Boolean))];
   const meta = new Map(); const desde = new Map();
