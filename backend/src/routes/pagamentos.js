@@ -14,12 +14,22 @@ function nomeSobrenome(nome) {
 }
 
 // Repassa o Device ID gerado pelo SDK do Mercado Pago no navegador do cliente (window.MP_DEVICE_SESSION_ID)
-// como o header X-meli-session-id na criacao do pagamento. O Mercado Pago usa esse identificador no seu
-// motor de prevencao a fraude -- sem ele, a integracao perde pontos na "Qualidade da integracao" (item
-// obrigatorio "Identificador do dispositivo") e tende a ter o parcelamento e a aprovacao de pagamentos
-// mais restritos, independente do cartao do cliente.
+// na criacao do pagamento, usando a opcao "meliSessionId" que o SDK ja reconhece nativamente (ela vira o
+// header X-Meli-Session-Id por baixo dos panos). O Mercado Pago usa esse identificador no seu motor de
+// prevencao a fraude -- sem ele, a integracao perde pontos na "Qualidade da integracao" (item obrigatorio
+// "Identificador do dispositivo") e tende a ter o parcelamento e a aprovacao de pagamentos mais restritos,
+// independente do cartao do cliente.
+//
+// IMPORTANTE: nao passar isso como `{ headers: { 'X-meli-session-id': ... } }` -- o SDK (v3.2.0) monta o
+// header Authorization assim: Object.assign({ headers: { Authorization: ... } }, config.options). Como
+// Object.assign faz merge raso, um `headers` propria dentro de requestOptions SUBSTITUI inteiramente esse
+// objeto (apagando o Authorization) em vez de somar os dois. Foi exatamente isso que quebrou todo
+// pagamento com cartao/Pix/boleto a partir de 03/12 sempre que o Device ID estava presente (basicamente
+// sempre): o Mercado Pago passou a recusar com "authorization value not present" porque a propria chamada
+// deixava de se autenticar. Usando `meliSessionId` (um campo que o SDK reconhece e mescla direitinho nos
+// headers por baixo, sem tocar no Authorization) o problema some.
 function headersDispositivo(deviceId) {
-  return deviceId ? { headers: { 'X-meli-session-id': String(deviceId) } } : {};
+  return deviceId ? { meliSessionId: String(deviceId) } : {};
 }
 
 function mensagemErroPedido(err) {

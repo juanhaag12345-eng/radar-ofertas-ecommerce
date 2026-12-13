@@ -595,16 +595,30 @@ const totalExibido = metodo === 'cartao' ? precoComTaxaCartao(total, parcelas) :
               <div className="panel">
                 <h3>Resumo do pedido</h3>
                 <div className="summary-items">
-                  {items.map((item) => (
-                    <div className="summary-item" key={`${item.produtoId}-${item.tipoVenda || 'u'}`}>
-                      <div className="thumb">🛒</div>
-                      <div>
-                        <div className="name">{item.nome}</div>
-                        <div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : item.tipoVenda === 'conjunto' ? ' conjunto(s)' : ''}</div>
+                  {items.map((item) => {
+                    // Quantidade de unidades individuais dentro de cada caixa/conjunto -- usado só
+                    // pra mostrar o valor final por unidade abaixo (ex.: preço de 1 pote de Nutella
+                    // dentro da caixa C/6), nunca pra alterar o total cobrado, que continua sendo
+                    // por caixa/conjunto comprado.
+                    const unidadesPorItem = item.tipoVenda === 'caixa_fechada' && item.unidadesPorCaixa > 1 ? item.unidadesPorCaixa : 1;
+                    const precoItemComTaxa = metodo === 'cartao' ? precoComTaxaCartao(precoComDescontoQtd(item), parcelas) : precoComDescontoQtd(item);
+                    const precoUnidadeFinal = precoItemComTaxa / unidadesPorItem;
+                    return (
+                      <div className="summary-item" key={`${item.produtoId}-${item.tipoVenda || 'u'}`}>
+                        <div className="thumb">🛒</div>
+                        <div>
+                          <div className="name">{item.nome}</div>
+                          <div className="qty">Qtd: {item.quantidade}{item.tipoVenda === 'caixa_fechada' ? ' caixa(s)' : item.tipoVenda === 'conjunto' ? ' conjunto(s)' : ''}</div>
+                          {unidadesPorItem > 1 && (
+                            <div className="qty" style={{ fontSize: '11px', color: '#6B7690' }}>
+                              R$ {formatPreco(precoUnidadeFinal)} / unidade{metodo === 'cartao' ? ` (no cartão, ${parcelas}x)` : ''} — frete à parte
+                            </div>
+                          )}
+                        </div>
+                        <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
                       </div>
-                      <div className="price">R$ {formatPreco(precoComDescontoQtd(item) * item.quantidade)}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="summary-row">
                   <span>Subtotal</span>
