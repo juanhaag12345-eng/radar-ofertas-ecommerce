@@ -1119,6 +1119,13 @@ migrate()
   .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(() => corrigirCustoPorCaixaNome().catch((e) => console.error('[fix un caixa 2]', e.message)))
   .then(() => corrigirKitsShopee().catch((e) => console.error('[fix shopee kit]', e.message)))
+  .then(async () => { try { // diagnóstico temporário: aviso de venda duplicado do pedido 2000016645775245
+      const ps = await many(`SELECT id, numero, conta, status, frete_vendedor, logistica, raw->>'shipping_id' ship, raw->'pedidos' peds, emitido_em FROM sede.pedidos WHERE numero='2000016645775245' OR raw::text LIKE '%2000016645775245%'`);
+      const av = await many(`SELECT pedido_id, numero, status, criado_em, enviado_em, dados->'detalhe' det FROM sede.avisos_venda WHERE numero='2000016645775245' OR pedido_id = ANY($1)`, [ps.map((x) => x.id)]);
+      const mv = await many(`SELECT origem, produto_id, quantidade, criado_em FROM sede.estoque_movimentos WHERE origem = ANY($1)`, [ps.map((x) => x.id)]);
+      console.log('[diag-dup]', JSON.stringify({ ps, av, mv }));
+    } catch (e) { console.error('[diag-dup]', e.message); } })
+  .then(() => juntarVendasDuplicadas().then((n) => console.log('[fix duplicadas] vendas juntadas:', n)).catch((e) => console.error('[fix duplicadas]', e.message)))
   .then(async () => { const { marcarGarimposInterrompidos } = await import('./agents/garimpo.js'); await marcarGarimposInterrompidos().catch(() => {}); })
   .then(() => {
     app.listen(PORT, () => console.log(`Sede dos Agentes no ar na porta ${PORT}`));
