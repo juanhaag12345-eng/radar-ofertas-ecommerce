@@ -141,6 +141,31 @@ function datasEnvio(envio) {
 }
 
 // Registra mudança de fase e avisa os agentes (a caixa sai do depósito na hora)
+// Junta registros antigos da mesma venda (gravados sem envio) no registro do envio: aviso, baixa de estoque e
+// "já despachei" passam para o novo id e o antigo é apagado — senão a venda conta duas vezes.
+export async function absorverRegistrosSemEnvio(novoId, idsAntigos) {
+  const velhos = await many(`SELECT id, raw FROM sede.pedidos WHERE id = ANY($1) AND id <> $2`, [[...new Set(idsAntigos)], novoId]);
+  for (const v of velhos) {
+    await q(`UPDATE sede.avisos_venda SET pedido_id=$2 WHERE pedido_id=$1 AND NOT EXISTS (SELECT 1 FROM sede.avisos_venda WHERE pedido_id=$2)`, [v.id, novoId]);
+    await q(`DELETE FROM sede.avisos_venda WHERE pedido_id=$1`, [v.id]);
+    await q(`UPDATE sede.estoque_movimentos SET origem=$2 WHERE origem=$1 AND tipo='saida_venda' AND NOT EXISTS (SELECT 1 FROM sede.estoque_movimentos WHERE origem=$2 AND tipo='saida_venda')`, [v.id, novoId]);
+    await q(`DELETE FROM sede.estoque_movimentos WHERE origem=$1 AND tipo='saida_venda'`, [v.id]);
+    if (v.raw?.despacho_manual) await q(`UPDATE sede.pedidos SET raw = coalesce(raw,'{}'::jsonb) || jsonb_build_object('despacho_manual', $2::text) WHERE id=$1`, [novoId, v.raw.despacho_manual]);
+    await q(`DELETE FROM sede.pedidos WHERE id=$1`, [v.id]);
+    console.log('[pedidos-ml] venda sem envio juntada ao envio:', v.id, '→', novoId);
+  }
+}
+
+// Limpeza única: vendas que ficaram em dois registros (ml:<pedido> sem envio + ml:ship:<envio>)
+export async function juntarVendasDuplicadas() {
+  const pares = await many(`SELECT n.id novo, array_agg(DISTINCT v.id) velhos FROM sede.pedidos n
+      JOIN sede.pedidos v ON v.canal='ml' AND v.id NOT LIKE 'ml:ship:%' AND v.conta = n.conta
+        AND (v.numero = n.numero OR v.id IN (SELECT 'ml:' || x FROM jsonb_array_elements_text(coalesce(n.raw->'pedidos','[]'::jsonb)) x))
+    WHERE n.canal='ml' AND n.id LIKE 'ml:ship:%' GROUP BY n.id`);
+  for (const p of pares) await absorverRegistrosSemEnvio(p.novo, p.velhos);
+  return pares.length;
+}
+
 async function registrarFase(id, fase, antiga, envio, resumo) {
   const d = datasEnvio(envio);
   await q(`UPDATE sede.pedidos SET fase=$2, fase_em=CASE WHEN fase IS DISTINCT FROM $2 THEN now() ELSE fase_em END,
@@ -233,6 +258,8 @@ async function sincronizarPedidosConta(conta) {
     const destino = end ? `${end.city?.name || ''}/${(end.state?.id || '').replace('BR-', '')}` : null;
     const total = ords.reduce((a, x) => a + Number(x.total_amount || 0), 0);
     const status = ords.every((x) => x.status === 'cancelled') ? 'cancelled' : pago ? 'paid' : o.status;
+    // a venda pode ter sido gravada antes de o ML criar o envio (id ml:<pedido>); agora que tem envio, junta no mesmo registro
+    if (id.startsWith('ml:ship:')) await absorverRegistrosSemEnvio(id, ords.flatMap((x) => [`ml:${x.id}`, x.pack_id ? `ml:${x.pack_id}` : null]).filter(Boolean));
     await q(
       `INSERT INTO sede.pedidos (id, canal, conta, numero, status, status_envio, aguardando_envio, total, itens, comprador, destino, logistica, prazo_despacho, emitido_em, raw, atualizado_em)
        VALUES ($1,'ml',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())

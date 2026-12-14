@@ -147,6 +147,7 @@ export async function verificarNovasVendas() {
       WHERE p.canal IN ('ml','shopee') AND p.status='paid' AND NOT (p.conta = ANY($1))
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) >= $2::timestamptz
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '24 hours'
+        AND NOT (p.canal='ml' AND p.raw->>'shipping_id' IS NULL AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '15 minutes')
         AND (a.pedido_id IS NULL OR (a.status='falhou' AND a.tentativas < 3 AND a.proxima_tentativa <= now()))
       ORDER BY coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) LIMIT 10`, [excl, cfg.aviso_venda_desde]);
     for (const p of pend) {

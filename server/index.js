@@ -26,7 +26,7 @@ import { migrate, q, one, many } from './db.js';
 import { getConfig, setConfig, getConexao, salvarConexao, statusConexao, onEvento, evento } from './core.js';
 import { sincronizarMuller, loginMuller, buscarProdutosMuller, produtoMuller } from './connectors/muller.js';
 import * as MLsync from './connectors/ml.js';
-import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal } from './connectors/ml.js';
+import { sincronizarPedidosML, sincronizarAnunciosML, listarContas, contaPrincipal, juntarVendasDuplicadas } from './connectors/ml.js';
 import { sincronizarPedidosRadar, testarRadar } from './connectors/radar.js';
 import { sincronizarEmails, listarContasEmail, urlConectarEmail } from './connectors/email.js';
 import { migrarEstoque, baixarVendas, entradaPorNf, resumoEstoque, corrigirEntradasNfCaixa, corrigirCustoPorCaixa, corrigirCustoPorCaixaNome, corrigirKitsShopee } from './estoque.js';
