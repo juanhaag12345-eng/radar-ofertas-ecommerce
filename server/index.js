@@ -1119,15 +1119,6 @@ migrate()
   .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(() => corrigirCustoPorCaixaNome().catch((e) => console.error('[fix un caixa 2]', e.message)))
   .then(() => corrigirKitsShopee().catch((e) => console.error('[fix shopee kit]', e.message)))
-  .then(async () => { try { // diagnóstico temporário: aviso de venda duplicado do pedido 2000016645775245
-      const ps = await many(`SELECT id, numero, conta, status, frete_vendedor, logistica, raw->>'shipping_id' ship, raw->'pedidos' peds, emitido_em FROM sede.pedidos WHERE numero='2000016645775245' OR raw::text LIKE '%2000016645775245%'`);
-      const av = await many(`SELECT pedido_id, numero, status, criado_em, enviado_em, dados->'detalhe' det FROM sede.avisos_venda WHERE numero='2000016645775245' OR pedido_id = ANY($1)`, [ps.map((x) => x.id)]);
-      const mv = await many(`SELECT origem, produto_id, quantidade, criado_em FROM sede.estoque_movimentos WHERE origem = ANY($1)`, [ps.map((x) => x.id)]);
-      const it = await many(`SELECT id, itens FROM sede.pedidos WHERE id='ml:ship:48829080199'`);
-      const { mlApi } = await import('./connectors/ml.js');
-      const o = await mlApi('/orders/2000020206398892').catch((e) => ({ erro: e.message }));
-      console.log('[diag-dup]', JSON.stringify({ itens: it[0]?.itens, api: (o.order_items || []).map((x) => ({ fee: x.sale_fee, preco: x.unit_price, q: x.quantity, tipo: x.listing_type_id })), erro: o.erro }));
-    } catch (e) { console.error('[diag-dup]', e.message); } })
   .then(() => juntarVendasDuplicadas().then((n) => console.log('[fix duplicadas] vendas juntadas:', n)).catch((e) => console.error('[fix duplicadas]', e.message)))
   .then(async () => { const { marcarGarimposInterrompidos } = await import('./agents/garimpo.js'); await marcarGarimposInterrompidos().catch(() => {}); })
   .then(() => {

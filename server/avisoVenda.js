@@ -91,7 +91,18 @@ export async function dadosVenda(p, cfg) {
   (p.itens || []).forEach((orig, k) => { const v = String(orig.variacao || ''); itens[k].qtdTxt = /kit|\d+\s*un/i.test(v) ? unidadeTxt(v, itens[k].quantidade) : unidadeTxt(itens[k].titulo, itens[k].quantidade); });
   const valor = r2(itens.reduce((a, i) => a + i.valor, 0));
   const qtd = itens.reduce((a, i) => a + i.quantidade, 0);
-  const tarifa = itens.reduce((a, i) => a + i.tarifa, 0);
+  let tarifa = itens.reduce((a, i) => a + i.tarifa, 0);
+  // logo após o pagamento o ML ainda manda a tarifa zerada: busca de novo no pedido
+  if (p.canal === 'ml' && !tarifa && (p.raw?.pedidos || []).length) {
+    try {
+      let t = 0;
+      for (const id of p.raw.pedidos) {
+        const o = await mlApi(`/orders/${id}`, { conta: p.raw?.seller_id ? String(p.raw.seller_id) : undefined });
+        t += (o.order_items || []).reduce((a, x) => a + Number(x.sale_fee || 0) * Number(x.quantity || 1), 0);
+      }
+      tarifa = t;
+    } catch { /* segue com o que tem */ }
+  }
   // frete pago pelo vendedor (busca na hora se a sincronização ainda não leu)
   let frete = p.frete_vendedor != null ? Number(p.frete_vendedor) : null;
   if (frete == null && p.canal === 'ml' && p.raw?.shipping_id) {
@@ -147,7 +158,8 @@ export async function verificarNovasVendas() {
       WHERE p.canal IN ('ml','shopee') AND p.status='paid' AND NOT (p.conta = ANY($1))
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) >= $2::timestamptz
         AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '24 hours'
-        AND NOT (p.canal='ml' AND p.raw->>'shipping_id' IS NULL AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '15 minutes')
+        AND NOT (p.canal='ml' AND coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) > now() - interval '15 minutes'
+          AND (p.raw->>'shipping_id' IS NULL OR p.frete_vendedor IS NULL OR coalesce((SELECT sum((i->>'tarifa')::numeric) FROM jsonb_array_elements(p.itens) i), 0) = 0))
         AND (a.pedido_id IS NULL OR (a.status='falhou' AND a.tentativas < 3 AND a.proxima_tentativa <= now()))
       ORDER BY coalesce((p.raw->>'pago_em')::timestamptz, p.emitido_em) LIMIT 10`, [excl, cfg.aviso_venda_desde]);
     for (const p of pend) {

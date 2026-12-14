@@ -163,6 +163,10 @@ export async function juntarVendasDuplicadas() {
         AND (v.numero = n.numero OR v.id IN (SELECT 'ml:' || x FROM jsonb_array_elements_text(coalesce(n.raw->'pedidos','[]'::jsonb)) x))
     WHERE n.canal='ml' AND n.id LIKE 'ml:ship:%' GROUP BY n.id`);
   for (const p of pares) await absorverRegistrosSemEnvio(p.novo, p.velhos);
+  // baixas de estoque que ficaram de registros de venda já apagados (a venda tem a baixa no registro do envio)
+  const orfas = await many(`DELETE FROM sede.estoque_movimentos m WHERE m.tipo='saida_venda' AND m.origem ~ '^ml:[0-9]+$'
+      AND NOT EXISTS (SELECT 1 FROM sede.pedidos p WHERE p.id = m.origem) RETURNING m.origem, m.produto_id, m.quantidade`);
+  if (orfas.length) console.log('[pedidos-ml] baixas de estoque duplicadas removidas:', JSON.stringify(orfas));
   return pares.length;
 }
 
