@@ -88,7 +88,7 @@ export const CONFIG_PADRAO = {
   intervalo_conversas_min: 60,
   simples_anexo: 'I', simples_contabilidade_mensal: 650, simples_despesas_pct: 1, // calculadora do Simples (editável pela Diretoria)
   mp_saldo_ativo: false,
-  mp_ultimo_arquivo: '', mp_ultimo_pedido_saldo: null,
+  mp_ultimo_arquivo: '', mp_ultimo_arquivo_em: 0, mp_ultimo_pedido_saldo: null,
   coletor_chave: '', coletor_visto_em: null, coletor_ultima: null, coletor_erro: null,           // relatório de liberações do Mercado Pago (saldo da conta)
   shopee_visto_em: null, shopee_erro: null,
   shopee_api: null, shopee_api_lido_em: null, shopee_api_erro: null, // API oficial (Open Platform)

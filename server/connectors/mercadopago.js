@@ -104,8 +104,11 @@ export async function atualizarSaldo({ esperarMin = 6 } = {}) {
     const recente = (x) => { const t = Date.parse(x.date_created || x.generation_date || x.end_date || ''); return !t || Date.now() - t < 3 * 3600e3; };
     const lista0 = await mp('/v1/account/release_report/list').catch(() => []);
     // arquivo pedido no ciclo anterior que ficou pronto depois
-    let arq = lista0.filter((x) => pronto(x) && recente(x) && x.file_name !== cfg.mp_ultimo_arquivo && String(x.file_name).includes('sede-saldo'))
-      .sort((a, b) => String(b.date_created || b.file_name).localeCompare(String(a.date_created || a.file_name)))[0] || null;
+    // só aproveita um arquivo MAIS NOVO que o último lido (antes pegava qualquer um diferente e voltava para um saldo antigo)
+    const quandoArq = (x) => Date.parse(x.date_created || x.generation_date || '') || 0;
+    const ultimoEm = Number(cfg.mp_ultimo_arquivo_em || 0);
+    let arq = lista0.filter((x) => pronto(x) && recente(x) && x.file_name !== cfg.mp_ultimo_arquivo && String(x.file_name).includes('sede-saldo') && quandoArq(x) > ultimoEm)
+      .sort((a, b) => quandoArq(b) - quandoArq(a))[0] || null;
     if (!arq) {
       const antes = new Set(lista0.map((x) => x.file_name || x.id));
       console.log('[mp] saldo: pedindo relatório', iso(ini), '→', iso(fim), 'existentes', antes.size);
@@ -134,7 +137,7 @@ export async function atualizarSaldo({ esperarMin = 6 } = {}) {
       total_relatorio: tot ? r2(num(tot.NET_CREDIT_AMOUNT) - num(tot.NET_DEBIT_AMOUNT)) : null, linhas: linhas.length, arquivo: arq.file_name };
     console.log('[mp] saldo', r.saldo, 'total do relatório', r.total_relatorio, 'linhas', r.linhas);
     await guardar('saldo', r.saldo, r);
-    await setConfig({ mp_ultimo_arquivo: arq.file_name });
+    await setConfig({ mp_ultimo_arquivo: arq.file_name, mp_ultimo_arquivo_em: Date.parse(arq.date_created || arq.generation_date || '') || Date.now() });
     return r;
   })();
   try { return await gerando; } finally { gerando = null; }
