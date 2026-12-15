@@ -35,6 +35,7 @@ import { AGENTES, CENTRAL } from './agents/definicoes.js';
 import { conversar, rodarCiclo, rodarRodadaCompleta, iaDisponivel } from './agents/cerebro.js';
 import { decidir, executar } from './agents/executor.js';
 import { resumoOperacao, apuracaoFiscal } from './agents/ferramentas.js';
+import { rotaWidget } from './widget.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -1018,6 +1019,9 @@ app.get('/api/prova-real.xlsx', autenticar, wrap(async (req, res) => {
   await wb.xlsx.write(res);
   res.end();
 }));
+
+// ---------------- Widget do celular (somente leitura, código longo na URL; ver server/widget.js) ----------------
+app.get('/api/widget/:codigo', rotaWidget);
 
 // ---------------- Frontend ----------------
 const dist = path.join(__dirname, '..', 'web', 'dist');

@@ -31,3 +31,9 @@ export async function vendasPorFase({ fase, dias = 30, busca, limite = 200 } = {
     LIMIT $${params.length}`, params);
   return { dias, fase: fase || 'todas', contagem: Object.fromEntries(contagem.map((c) => [c.fase, { n: c.n, total: Number(c.total) }])), vendas };
 }
+
+// Só as contagens por fase (sem trazer as vendas) — usado pelo endpoint do widget.
+export async function contagemPorFase(dias = 30) {
+  const r = await many(`SELECT ${FASE_SQL} AS fase, count(*)::int n FROM sede.pedidos WHERE emitido_em > now() - ($1 || ' days')::interval GROUP BY 1`, [String(dias)]);
+  return Object.fromEntries(r.map((c) => [c.fase, c.n]));
+}
