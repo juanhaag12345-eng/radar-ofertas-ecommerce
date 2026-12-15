@@ -1093,9 +1093,7 @@ async function iniciarRotinas() {
   agendar('mp-saldo', async () => {
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h < 7 || h > 23) return;
-    const ult = await one(`SELECT criado_em FROM sede.financeiro_fotos WHERE tipo='saldo' ORDER BY id DESC LIMIT 1`);
-    if (ult && Date.now() - new Date(ult.criado_em).getTime() < 110 * 60000) return; // a cada ~2 h; enquanto não houver saldo, tenta a cada 15 min
-    await MPago.atualizarSaldo();
+    await MPago.atualizarSaldo({ forcar: false }); // cada conta a cada ~2 h; enquanto não houver saldo, tenta a cada 15 min
   }, 15, 90000);
   iniciarWhatsApp().catch((e) => console.error('[whatsapp]', e.message));
   agendar('conversas', async () => {

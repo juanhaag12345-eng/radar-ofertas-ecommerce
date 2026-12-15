@@ -221,9 +221,14 @@ function abrirSituacao(reabrir) {
   const dt = (v) => new Date(`${v}T12:00:00Z`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
   pop.innerHTML = `<header><b>📊 Situação geral</b><button class="x" aria-label="Fechar">✕</button></header>
     <div class="resumo-meta">
-      ${lm('Saldo Mercado Pago', d.mp_saldo != null ? brl(d.mp_saldo) : 'ativar no card Mercado Pago')}
+      ${lm('Saldo Mercado Pago (todas as contas)', d.mp_saldo != null ? brl(d.mp_saldo) : 'ativar no card Mercado Pago')}
       ${lm('A receber (a liberar)', brl(d.mp_a_receber))}
       ${lm('<b>Dinheiro (conta + a receber)</b>', brl(d.mp_total), 'pos')}
+      ${(d.mp_contas || []).length ? `<details class="mp-contas"><summary><small>Ver por conta ▾</small></summary>${(d.mp_contas || []).map((c) => `
+        <div class="lm"><span><b>${esc(c.conta)}</b></span><b data-v>${brl(c.total)}</b></div>
+        <div class="lm sub2"><span>saldo ${c.saldo != null ? brl(c.saldo) : '—'} · a receber ${c.a_receber != null ? brl(c.a_receber) : '—'}</span></div>
+        ${c.site ? `<div class="lm sub2"><span>↳ do site no a receber: ${brl(c.site.a_receber)} (${c.site.vendas} venda${c.site.vendas === 1 ? '' : 's'})</span></div>` : ''}`).join('')}
+        <small class="sub">O site recebe no Mercado Pago da RADAR OFERTAS. Shopee ainda não entra.</small></details>` : ''}
     </div>
     <div class="resumo-meta">
       ${lm(`Estoque a preço de custo · ${(d.estoque_unidades || 0).toLocaleString('pt-BR')} un`, brl(d.estoque_custo))}
@@ -263,7 +268,7 @@ function abrirMP(reabrir) {
   const det = d.a_receber_detalhe || {};
   const prox = (det.proximas_liberacoes || []).slice(0, 8);
   const diretor = app.estado.usuario.papel === 'diretor';
-  pop.innerHTML = `<header><b>💰 Mercado Pago · JD STORE</b><button class="x" aria-label="Fechar">✕</button></header>
+  pop.innerHTML = `<header><b>💰 Mercado Pago · ${(d.contas || []).length > 1 ? 'todas as contas' : 'JD STORE'}</b><button class="x" aria-label="Fechar">✕</button></header>
     <div class="resumo-meta">
       <div class="grande"><small>Saldo disponível na conta</small><b data-v>${d.saldo_conta != null ? brl(d.saldo_conta) : '—'}</b><em>${d.saldo_ativo ? quando(d.saldo_em) : 'precisa ativar o relatório de saldo'}</em></div>
       ${!d.saldo_ativo && diretor ? '<button class="btn mini laranja" data-ativar>Ativar leitura do saldo</button>' : ''}
@@ -274,6 +279,10 @@ function abrirMP(reabrir) {
       ${det.vendas_em_disputa ? lm(`Em disputa (${det.vendas_em_disputa})`, brl(det.em_disputa), 'neg') : ''}
       ${prox.length ? `<small class="sub">Próximas liberações</small>${prox.map((p) => lm(new Date(`${p.data}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), brl(p.valor))).join('')}` : ''}
     </div>
+    ${(d.contas || []).length ? `<div class="resumo-meta"><small class="sub">Por conta</small>${d.contas.map((c) => `
+      ${lm(`<b>${esc(c.conta)}</b>`, brl(c.total))}
+      ${lm('saldo', c.saldo != null ? brl(c.saldo) : '—', 'sub2')}${lm('a receber', c.a_receber != null ? brl(c.a_receber) : '—', 'sub2')}
+      ${c.site ? lm('↳ do site (no a receber)', brl(c.site.a_receber), 'sub2') : ''}`).join('')}</div>` : ''}
     <div class="resumo-meta">
       <div class="grande"><small>Estoque (a preço de custo)</small><b data-v>${brl(d.estoque_custo)}</b><em>${(d.estoque_unidades || 0).toLocaleString('pt-BR')} unidades${d.estoque_itens_sem_custo ? ` · ${d.estoque_itens_sem_custo} produto(s) sem custo` : ''}</em></div>
     </div>

@@ -574,3 +574,8 @@ body.sem-dados .kpi-sit [data-v] { filter: blur(6px); }
 
 .prop-ref { display: flex; gap: 12px; align-items: center; margin: 8px 0; } .prop-ref > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .prop-foto { flex: none; width: 96px; height: 96px; background: #fff; border-radius: 10px; display: flex; align-items: center; justify-content: center; } .prop-foto img { max-width: 90px; max-height: 90px; }
+
+/* Dinheiro por conta do Mercado Pago */
+.pop-fin .lm.sub2 { opacity: .75; font-size: .86em; padding-left: 10px; }
+.pop-fin .mp-contas summary { cursor: pointer; list-style: none; margin-top: 4px; }
+.pop-fin .mp-contas summary::-webkit-details-marker { display: none; }
