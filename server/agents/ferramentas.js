@@ -3,7 +3,7 @@
 import { q, one, many } from '../db.js';
 import { evento, getConfig, estadoAgente } from '../core.js';
 import { buscarProdutosMuller, produtoMuller } from '../connectors/muller.js';
-import { concorrentesML, preverCategoria, maisVendidosCategoria, tendenciasML, vendasHistoricas } from '../connectors/ml.js';
+import { concorrentesML, preverCategoria, maisVendidosCategoria, tendenciasML, vendasHistoricas, mudarStatusAnuncioML, mlApi, listarContas, contaPrincipal } from '../connectors/ml.js';
 import { produtosRadar, montarProdutoRadar, marcaExcluida, precoRadar } from '../connectors/radar.js';
 import { simularVendaML, compararFracoes } from '../calc/simulacao.js';
 import { AGENTES } from './definicoes.js';
@@ -111,6 +111,10 @@ export const DEFINICOES = {
   resultado_garimpo: { description: 'Consulta um garimpo pelo nº (ou o último): status (rodando/pronto/interrompido/erro), progresso e os itens JÁ ENCONTRADOS — inclusive enquanto ainda roda (resultado parcial). Use quando pedirem "como está o garimpo X" ou "me mostre o que já foi encontrado".', input_schema: S({ id: { type: 'integer' } }) },
   finalizar_garimpo: { description: 'Encerra um garimpo que está rodando, travado ou interrompido e ENTREGA no chat o que já foi encontrado, com Excel e PDF. Use quando pedirem "gere só o que já achou", "use aquele mesmo garimpo", "pare e me mande o que tem". NÃO inicie um garimpo novo nesses casos.', input_schema: S({ id: { type: 'integer' } }, ['id']) },
   vendas_por_fase: { description: 'Vendas do ML e do Radar por fase do ciclo: atrasada (prazo de despacho vencido — prioridade máxima), pendente (aguardando envio, está no depósito), despachada (já entregue ao ML/coleta), em_transito, finalizada (entregue ao comprador), nao_entregue, cancelada. Use fase "transito" para despachada+em_transito. Traz contagem por fase e a lista.', input_schema: S({ fase: { type: 'string', description: 'atrasada | pendente | transito | despachada | em_transito | finalizada | nao_entregue | cancelada | todas' }, dias: { type: 'number', description: 'janela em dias (padrão 30)' }, busca: { type: 'string', description: 'número do pedido, comprador ou produto' } }) },
+  pausar_anuncio_ml: {
+    description: 'PAUSA ou REATIVA anúncios do Mercado Livre (qualquer conta: JD STORE, RADAR OFERTAS, VENDAS NO RADAR...). Só executa quando a Diretoria pede no chat ou no grupo. Passo 1: chame com "busca" (palavras do título) para listar os anúncios encontrados com id, conta e status — se houver mais de um e não estiver claro qual, PERGUNTE antes. Passo 2: chame com "item_ids" e "acao" (pausar | reativar) para executar. Nunca pause tudo de uma busca genérica sem a Diretoria confirmar a lista. Anúncio finalizado (closed) não volta.',
+    input_schema: S({ acao: { type: 'string', enum: ['buscar', 'pausar', 'reativar'] }, busca: { type: 'string' }, item_ids: { type: 'array', items: { type: 'string' }, description: 'ex.: ["MLB123..."]' }, conta: { type: 'string', description: 'filtra a busca por conta (opcional)' } }, ['acao']),
+  },
   estoque_atual: { description: 'Estoque físico do depósito: saldo em unidades, caixas/displays, custo médio, valor parado, vendidos 7 dias, dias de cobertura.', input_schema: S({}) },
   acionar_agente: { description: 'Central: pede para um agente rodar seu ciclo de trabalho agora.', input_schema: S({ agente: { type: 'string', enum: Object.keys(AGENTES) }, instrucao: { type: 'string' } }, ['agente']) },
 };
@@ -161,6 +165,50 @@ export async function executarFerramenta(nome, input, ctx) {
     case 'mais_vendidos_categoria_ml': return maisVendidosCategoria(input.categoria);
     case 'tendencias_ml': return (await tendenciasML(input.categoria)).slice?.(0, 40) ?? [];
     case 'vendas_historicas': return vendasHistoricas({ termo: input.termo, dias: input.dias || 60 });
+    case 'pausar_anuncio_ml': {
+      if (input.acao === 'buscar' || !input.item_ids?.length) {
+        const p = [`%${String(input.busca || '').trim().split(/\s+/).join('%')}%`]; let w = 'titulo ILIKE $1';
+        if (input.conta) { p.push(`%${input.conta}%`); w += ` AND conta ILIKE $2`; }
+        const lista = await many(`SELECT id, conta, titulo, preco, estoque, vendidos, status, link FROM sede.ml_anuncios WHERE ${w} AND status IN ('active','paused') ORDER BY conta, vendidos DESC NULLS LAST LIMIT 30`, p);
+        // as outras contas não ficam salvas na Sede: busca direto no ML
+        const princ = await contaPrincipal().catch(() => null);
+        for (const c of await listarContas().catch(() => [])) {
+          if (String(c.sellerId) === String(princ?.sellerId)) continue;
+          if (input.conta && !String(c.apelido).toLowerCase().includes(String(input.conta).toLowerCase())) continue;
+          try {
+            const ids = [];
+            for (const st of ['active', 'paused']) {
+              const r = await mlApi(`/users/${c.sellerId}/items/search?status=${st}&limit=50${input.busca ? `&q=${encodeURIComponent(input.busca)}` : ''}`, { conta: String(c.sellerId) });
+              ids.push(...(r.results || []));
+            }
+            for (let i = 0; i < ids.length && i < 40; i += 20) {
+              const lote = await mlApi(`/items?ids=${ids.slice(i, i + 20).join(',')}&attributes=id,title,price,available_quantity,sold_quantity,status,permalink`, { conta: String(c.sellerId) });
+              for (const { body: it } of lote) if (it?.id) lista.push({ id: it.id, conta: c.apelido, titulo: it.title, preco: it.price, estoque: it.available_quantity, vendidos: it.sold_quantity, status: it.status, link: it.permalink });
+            }
+          } catch (e) { lista.push({ conta: c.apelido, erro: e.message.slice(0, 120) }); }
+        }
+        return { encontrados: lista.length, lista, proximo_passo: 'Confirme com a Diretoria quais item_ids pausar/reativar (se não estiver claro) e chame de novo com item_ids e acao.' };
+      }
+      if (ctx.papel !== 'diretor') return { erro: 'Pausar/reativar anúncio só quando a Diretoria pede no chat ou no grupo. Crie uma proposta (tipo outra) explicando o motivo.' };
+      const status = input.acao === 'reativar' ? 'active' : 'paused';
+      const out = [];
+      for (const id of input.item_ids.slice(0, 20)) {
+        let a = await one('SELECT conta, titulo FROM sede.ml_anuncios WHERE id=$1', [id]);
+        try {
+          if (!a) { // anúncio de outra conta: descobre o dono pelo próprio anúncio
+            const it = await mlApi(`/items/${id}?attributes=seller_id,title`);
+            const dono = (await listarContas()).find((c) => String(c.sellerId) === String(it.seller_id));
+            if (!dono) throw new Error('anúncio não é de nenhuma conta conectada');
+            a = { conta: String(dono.sellerId), titulo: it.title, apelido: dono.apelido };
+          }
+          const r = await mudarStatusAnuncioML(id, status, a.conta);
+          a.conta = a.apelido || a.conta;
+          out.push({ id, conta: a?.conta, titulo: r.titulo || a?.titulo, status: r.status });
+          await evento('anuncio', `${ctx.quem || 'Diretoria'} ${status === 'paused' ? 'pausou' : 'reativou'} no ML: ${r.titulo || a?.titulo || id}${a?.conta ? ` (${a.conta})` : ''}`, { detalhe: { id, status } });
+        } catch (e) { out.push({ id, conta: a?.conta, titulo: a?.titulo, erro: e.message.slice(0, 200) }); }
+      }
+      return { resultado: out };
+    }
     case 'anuncios_ml': {
       const p = []; let w = 'true';
       if (input.termo) { p.push(`%${input.termo}%`); w = 'titulo ILIKE $1'; }

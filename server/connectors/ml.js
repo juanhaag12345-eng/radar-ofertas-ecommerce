@@ -514,6 +514,13 @@ export async function publicarAnuncioML(d) {
   return { id: item.id, link: item.permalink, status: item.status, sub_status: item.sub_status };
 }
 
+// Pausa ou reativa um anúncio do ML na conta dona dele
+export async function mudarStatusAnuncioML(itemId, status, conta) {
+  const r = await mlApi(`/items/${itemId}`, { method: 'PUT', body: { status }, conta: conta || undefined });
+  await q('UPDATE sede.ml_anuncios SET status=$2, atualizado_em=now() WHERE id=$1', [itemId, r.status || status]).catch(() => {});
+  return { id: r.id, status: r.status, titulo: r.title };
+}
+
 export async function alterarPrecoML(itemId, preco) {
   const r = await mlApi(`/items/${itemId}`, { method: 'PUT', body: { price: Number(preco) } });
   return { id: r.id, preco: r.price };
