@@ -140,7 +140,11 @@ export async function conectarWhatsApp({ telefone } = {}) {
         const num = (j) => (j ? String(j).split('@')[0].split(':')[0] : null);
         const fones = [m.key.participant, m.key.participantAlt, m.key.participantPn, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn].filter((j) => /@s\.whatsapp\.net$/.test(j || '')).map(num);
         const ev = { id: m.key.id, jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt || m.key.senderPn || null, deMim: !!m.key.fromMe, porSede: enviadosPelaSede.has(m.key.id), autor: m.key.participant || m.key.remoteJid, fones, nome: m.pushName || null,
-          texto: String(texto || ''), tipo, citado: Object.values(msg).find((v) => v && typeof v === 'object' && v.contextInfo?.stanzaId)?.contextInfo?.stanzaId || null, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
+          texto: String(texto || ''), tipo, mencoes: Object.values(msg).flatMap((v) => (v && typeof v === 'object' && Array.isArray(v.contextInfo?.mentionedJid) ? v.contextInfo.mentionedJid : [])),
+          citado: Object.values(msg).find((v) => v && typeof v === 'object' && v.contextInfo?.stanzaId)?.contextInfo?.stanzaId || null, em: new Date(Number(m.messageTimestamp || Date.now() / 1000) * 1000) };
+        const meus = meusIds();
+        ev.mencionaSede = ev.mencoes.some((j) => meus.includes(String(j).split('@')[0].split(':')[0]));
+        guardarRecebida(m);
         for (const fn of aoReceber) Promise.resolve(fn(ev)).catch((e) => console.error('[whatsapp] receber', e.message));
       } catch (e) { console.error('[whatsapp] upsert', e.message); }
     }
@@ -259,6 +263,18 @@ const aoReceber = new Set();
 const enviadosPelaSede = new Set(); // ids das mensagens que a própria Sede mandou (o resto que sai deste número é o Juan no celular)
 const marcar = (r) => { const id = r?.key?.id; if (id) { enviadosPelaSede.add(id); if (enviadosPelaSede.size > 2000) enviadosPelaSede.delete(enviadosPelaSede.values().next().value); } return r; };
 export function quandoReceber(fn) { aoReceber.add(fn); }
+// ids do número conectado (telefone e LID) — para saber se uma mensagem do grupo marcou a Sede (@)
+export function meusIds() { return [sock?.user?.id, sock?.user?.lid].filter(Boolean).map((j) => String(j).split('@')[0].split(':')[0]); }
+// últimas mensagens recebidas, para responder citando
+const recebidas = new Map();
+function guardarRecebida(m) { recebidas.set(m.key.id, m); if (recebidas.size > 300) recebidas.delete(recebidas.keys().next().value); }
+export async function responderTexto(jid, texto, idCitado) {
+  const s = await pronto();
+  if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
+  const q = idCitado ? recebidas.get(idCitado) : null;
+  const r = marcar(await s.sendMessage(jid, { text: texto }, q ? { quoted: q } : {}));
+  return { ok: true, id: r?.key?.id };
+}
 export function meuNumero() { return sock?.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null; }
 const aoStatus = new Set();
 export function quandoStatus(fn) { aoStatus.add(fn); return () => aoStatus.delete(fn); }

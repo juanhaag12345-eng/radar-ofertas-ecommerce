@@ -406,7 +406,7 @@ Quantidades são em CAIXAS/displays/conjuntos da Müller (cx, display, DS, CJ, f
 
 // ---------------- Grupo: aprovações e decisões da Diretoria ----------------
 const normal = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-async function ehDiretoria(ev) {
+export async function ehDiretoria(ev) {
   const cfg = await getConfig();
   const aprov = (cfg.compras_aprovadores || []).map(soNum).filter(Boolean);
   if (ev.porSede) return false; // mensagem que a própria Sede mandou
@@ -519,7 +519,7 @@ export function iniciarComprador() {
     const cfg = await getConfig();
     if (!cfg.compras_ativo) return;
     if (ev.porSede) return;
-    if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) return aoMensagemGrupo(ev);
+    if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) { if (ev.mencionaSede) return; return aoMensagemGrupo(ev); } // @Sede = pergunta para a Central (grupoChat.js)
     const mic = soNum(cfg.compras_michele);
     if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => mesmoNumero(f, mic))) {
       const atual = await one(`SELECT id FROM sede.compras WHERE status IN ('negociando','aguardando_diretoria','confirmado') ORDER BY id DESC LIMIT 1`);

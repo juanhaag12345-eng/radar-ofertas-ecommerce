@@ -18,6 +18,7 @@ import { textoRelatorioVendas, painelVendas } from './relatorioVendas.js';
 import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
+import { iniciarGrupoChat } from './agents/grupoChat.js';
 import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao, aoMensagemGrupo } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
@@ -1070,7 +1071,7 @@ async function iniciarRotinas() {
     const c = await getConfig();
     if (!c.compras_cfg_v1) await setConfig({ compras_cfg_v1: true, compras_ativo: true, compras_michele: '47992243591', compras_aprovadores: ['47991286191', '47991995904'],
       compras_horarios: ['07:00'], compras_cobertura_dias: 7, compras_validar_mensagens: true });
-  }).then(() => { iniciarComprador(); agendar('comprador', rotinaComprador, 5, 90000); }).catch((e) => console.error('[comprador]', e.message));
+  }).then(() => { iniciarComprador(); iniciarGrupoChat(); agendar('comprador', rotinaComprador, 5, 90000); }).catch((e) => console.error('[comprador]', e.message));
   // 7h = dia anterior; 9h/16h/21h = o próprio dia (pedido do Juan, 06/12)
   getConfig().then(async (c) => {
     if (c.relatorio_7h_v1) return;
