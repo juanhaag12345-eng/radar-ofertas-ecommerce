@@ -519,7 +519,7 @@ export function iniciarComprador() {
     const cfg = await getConfig();
     if (!cfg.compras_ativo) return;
     if (ev.porSede) return;
-    if (cfg.whatsapp_grupo_id && ev.jid === cfg.whatsapp_grupo_id) { if (ev.mencionaSede) return; return aoMensagemGrupo(ev); } // @Sede = pergunta para a Central (grupoChat.js)
+    if (String(ev.jid).endsWith('@g.us')) return; // grupo: só com @ — quem decide é o grupoChat.js (manda para cá o que for de compra)
     const mic = soNum(cfg.compras_michele);
     if (mic && !ev.jid.endsWith('@g.us') && (ev.fones || []).some((f) => mesmoNumero(f, mic))) {
       const atual = await one(`SELECT id FROM sede.compras WHERE status IN ('negociando','aguardando_diretoria','confirmado') ORDER BY id DESC LIMIT 1`);

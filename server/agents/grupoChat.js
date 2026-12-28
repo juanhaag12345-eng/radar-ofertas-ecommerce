@@ -2,9 +2,9 @@
 // Só a Diretoria (aprovadores do grupo) é atendida; a resposta sai no próprio grupo, citando a pergunta.
 import { getConfig } from '../core.js';
 import { one } from '../db.js';
-import { quandoReceber, responderTexto, digitando, meusIds } from '../connectors/whatsapp.js';
+import { quandoReceber, responderTexto, digitando, meusIds, liberarGrupo } from '../connectors/whatsapp.js';
 import { conversar } from './cerebro.js';
-import { ehDiretoria } from './comprador.js';
+import { ehDiretoria, aoMensagemGrupo } from './comprador.js';
 
 // Markdown do chat → formatação do WhatsApp
 function paraWhatsApp(t) {
@@ -24,12 +24,19 @@ export function iniciarGrupoChat() {
     const cfg = await getConfig();
     if (cfg.whatsapp_grupo_id && ev.jid !== cfg.whatsapp_grupo_id) return;
     if (!(await ehDiretoria(ev))) return;
+    liberarGrupo(ev.jid, 10); // a Sede pode responder neste grupo pelos próximos minutos
     // tira o "@5547..." do texto
     const meus = meusIds();
     let texto = String(ev.texto || '');
     for (const n of [...meus, ...(ev.mencoes || []).map((j) => String(j).split('@')[0])]) texto = texto.replaceAll(`@${n}`, '');
     texto = texto.replace(/\s+/g, ' ').trim();
     if (!texto) { await responderTexto(ev.jid, 'Oi! Me marque com a pergunta junto, ex.: "@Sede quanto vendemos ontem?"', ev.id); return; }
+    // assunto de compra (responder o pedido com ok, ajustar itens) vai para o Comprador
+    const compraAberta = await one(`SELECT id, msgs_aprovacao FROM sede.compras WHERE status IN ('aguardando_aprovacao','negociando','aguardando_diretoria') ORDER BY id DESC LIMIT 1`).catch(() => null);
+    const citaCompra = ev.citado && await one(`SELECT 1 FROM sede.compras WHERE $1 = ANY(msgs_aprovacao) OR rascunho->>'id' = $1`, [ev.citado]).catch(() => null);
+    if (citaCompra || (compraAberta && !/\?/.test(texto) && /\b(pedido|compra|tira|tirar|remove|aumenta|diminui|adiciona|coloca|caixa|cx|display|ds|cj|ok|aprovad|manda|pode mandar)\b/i.test(texto))) {
+      return aoMensagemGrupo({ ...ev, texto });
+    }
     const anterior = fila.get(ev.jid) || Promise.resolve();
     const atual = anterior.then(async () => {
       console.log('[grupo-chat] pergunta:', JSON.stringify({ de: ev.nome, texto }));

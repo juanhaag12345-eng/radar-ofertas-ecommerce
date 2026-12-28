@@ -240,6 +240,17 @@ function comTrocas(qr) {
   return t;
 }
 
+// REGRA DA DIRETORIA: no grupo a Sede só fala quando alguém da Diretoria a menciona (@).
+// Cada menção libera respostas naquele grupo por alguns minutos; fora disso, nada vai para grupo nenhum.
+const liberadoAte = new Map();
+export function liberarGrupo(jid, minutos = 10) { liberadoAte.set(jid, Date.now() + minutos * 60000); }
+function bloqueadoNoGrupo(jid, oque) {
+  if (!String(jid || '').endsWith('@g.us')) return false;
+  if ((liberadoAte.get(jid) || 0) > Date.now()) return false;
+  console.log('[whatsapp] mensagem no grupo bloqueada (só com menção):', oque);
+  return true;
+}
+
 async function pronto() {
   if (estado.status !== 'conectado' || !sock) throw new Error('WhatsApp da Sede não está conectado. Conecte em Conexões → WhatsApp (QR code).');
   return sock;
@@ -253,6 +264,7 @@ export async function listarGrupos() {
 }
 
 export async function enviarImagem(jid, png, legenda = '') {
+  if (bloqueadoNoGrupo(jid, 'imagem')) return { ok: false, bloqueado: true };
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
   const r = marcar(await s.sendMessage(jid, { image: png, mimetype: 'image/png', ...(legenda ? { caption: legenda } : {}) }));
@@ -269,6 +281,7 @@ export function meusIds() { return [sock?.user?.id, sock?.user?.lid].filter(Bool
 const recebidas = new Map();
 function guardarRecebida(m) { recebidas.set(m.key.id, m); if (recebidas.size > 300) recebidas.delete(recebidas.keys().next().value); }
 export async function responderTexto(jid, texto, idCitado) {
+  if (bloqueadoNoGrupo(jid, 'resposta')) return { ok: false, bloqueado: true };
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
   const q = idCitado ? recebidas.get(idCitado) : null;
@@ -280,6 +293,7 @@ const aoStatus = new Set();
 export function quandoStatus(fn) { aoStatus.add(fn); return () => aoStatus.delete(fn); }
 
 export async function enviarDocumento(jid, buffer, nomeArquivo, legenda = '') {
+  if (bloqueadoNoGrupo(jid, 'documento')) return { ok: false, bloqueado: true };
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
   const r = marcar(await s.sendMessage(jid, { document: buffer, mimetype: 'application/pdf', fileName: nomeArquivo, ...(legenda ? { caption: legenda } : {}) }));
@@ -311,6 +325,7 @@ export async function jidDoNumero(num) {
 }
 
 export async function enviarTexto(jid, texto) {
+  if (bloqueadoNoGrupo(jid, 'texto')) return { ok: false, bloqueado: true };
   const s = await pronto();
   if (!/@(g\.us|s\.whatsapp\.net)$/.test(jid || '')) throw new Error('Destino inválido');
   const r = marcar(await s.sendMessage(jid, { text: texto }));
