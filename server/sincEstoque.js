@@ -147,7 +147,7 @@ export async function sincronizarEstoqueAnuncios({ forcarModo } = {}) {
 // Recebe os anúncios com as variações e o estoque atual; devolve o estoque que cada variação deve ter (0 = esgotado).
 export async function planejarShopee(anuncios) {
   const cfg = await getConfig();
-  const modo = cfg.estoque_sync_modo || 'previa';
+  const modo = cfg.estoque_sync_modo_shopee || 'previa';
   const prods = await saldos(); const lista = [...prods.values()];
   const vinc = new Map((await many('SELECT * FROM sede.estoque_vinculos')).map((v) => [v.chave, v]));
   const plano = []; const sem = [];
