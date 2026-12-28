@@ -131,6 +131,7 @@ async function shopee() {
       for (const p of pedidos) if (p.receita) vistos[p.order_sn] = p.chave;
       await chrome.storage.local.set({ vistos });
     }
+    if (Date.now() - ultimoEstoque > 9 * 60000) await shopeeEstoque(aba.id).catch(() => {}); // estoque dos anúncios = estoque físico
   } catch (e) { await avisarShopee({ erro: String(e.message || e).slice(0, 150) }); } finally {
     if (criada) await chrome.tabs.remove(criada.id).catch(() => {});
     shopeeRodando = false;
@@ -138,4 +139,52 @@ async function shopee() {
 }
 async function avisarShopee(corpo) {
   await fetch(`${SEDE}/api/coletor/shopee`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify(corpo) }).catch(() => {});
+}
+
+// ---------------- Shopee: estoque dos anúncios = estoque físico da Sede ----------------
+// Lê os anúncios (variações e estoque), pergunta à Sede quanto cada variação deve ter e ajusta (0 = esgotado; volta quando entra NF).
+async function lerAnunciosShopee() {
+  const ref = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /[?&]SPC_CDS=/.test(u));
+  const qs = ref ? new URL(ref).searchParams : null;
+  const cds = qs ? ['SPC_CDS', 'SPC_CDS_VER'].filter((k) => qs.get(k)).map((k) => `${k}=${encodeURIComponent(qs.get(k))}`).join('&') : '';
+  const out = [];
+  for (let pg = 1; pg <= 20; pg++) {
+    const j = await fetch(`/api/v3/opt/mpsku/list/v2/get_product_list?${cds}&page_number=${pg}&page_size=48&list_type=all&need_ads=false`, { credentials: 'include' }).then((r) => r.json());
+    if (j.code !== 0) throw new Error(`lista de produtos: ${j.msg || j.code}`);
+    const L = j.data?.products || [];
+    for (const p of L) out.push({ id: p.id, name: p.name, status: p.status, models: (p.model_list || []).map((m) => ({ id: m.id, name: m.name || '', stock: Number(m.stock_detail?.total_seller_stock ?? 0) })) });
+    if (L.length < 48) break;
+  }
+  return out;
+}
+async function ajustarEstoqueShopee(lista) {
+  const porProduto = new Map();
+  for (const x of lista) { if (!porProduto.has(x.product_id)) porProduto.set(x.product_id, []); porProduto.get(x.product_id).push(x); }
+  const feitos = [];
+  for (const [pid, ms] of porProduto) {
+    try {
+      const r = await fetch('/api/v3/product/update_product_info_for_quick_edit', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ product_id: Number(pid), is_draft: false, product_info: { model_list: ms.map((m) => ({ id: Number(m.model_id), stock_setting_list: [{ sellable_stock: m.estoque }] })) } }) }).then((x) => x.json());
+      for (const m of ms) feitos.push({ ...m, ok: r.code === 0, erro: r.code === 0 ? null : (r.user_message || r.msg || String(r.code)) });
+    } catch (e) { for (const m of ms) feitos.push({ ...m, ok: false, erro: String(e.message || e) }); }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return feitos;
+}
+let estoqueRodando = false;
+let ultimoEstoque = 0;
+async function shopeeEstoque(abaId) {
+  if (estoqueRodando) return; estoqueRodando = true;
+  try {
+    let aba = abaId ? { id: abaId } : (await chrome.tabs.query({ url: 'https://seller.shopee.com.br/*' }))[0];
+    if (!aba) return; // sem aba aberta: roda junto com a leitura de pedidos
+    ultimoEstoque = Date.now();
+    const [lido] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, world: 'MAIN', func: lerAnunciosShopee });
+    const anuncios = lido?.result;
+    if (!Array.isArray(anuncios) || !anuncios.length) return;
+    const plano = await fetch(`${SEDE}/api/coletor/shopee-estoque`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify({ anuncios }) }).then((r) => r.json());
+    if (!plano?.atualizar?.length) return;
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, world: 'MAIN', func: ajustarEstoqueShopee, args: [plano.atualizar] });
+    await fetch(`${SEDE}/api/coletor/shopee-estoque/resultado`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sede-chave': CHAVE }, body: JSON.stringify({ feitos: res?.result || [] }) }).catch(() => {});
+  } catch (e) { await avisarShopee({ erro: `estoque: ${String(e.message || e).slice(0, 140)}` }); } finally { estoqueRodando = false; }
 }

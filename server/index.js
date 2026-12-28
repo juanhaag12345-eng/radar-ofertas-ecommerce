@@ -19,7 +19,7 @@ import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
 import { iniciarGrupoChat } from './agents/grupoChat.js';
-import { migrarSincEstoque, sincronizarEstoqueAnuncios } from './sincEstoque.js';
+import { migrarSincEstoque, sincronizarEstoqueAnuncios, planejarShopee, resultadoShopee } from './sincEstoque.js';
 import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao, aoMensagemGrupo } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
@@ -748,6 +748,9 @@ app.post('/api/coletor/shopee', autColetor, wrap(async (req, res) => {
   if (r.novos || r.atualizados) await baixarVendas().catch(() => {});
   res.json({ ok: true, ...r });
 }));
+// Shopee × estoque físico: a extensão manda os anúncios e recebe o estoque que cada variação deve ter
+app.post('/api/coletor/shopee-estoque', autColetor, wrap(async (req, res) => res.json(await planejarShopee(req.body?.anuncios || []))));
+app.post('/api/coletor/shopee-estoque/resultado', autColetor, wrap(async (req, res) => res.json(await resultadoShopee(req.body?.feitos || []))));
 // Shopee API oficial: autorizar a loja e receber o retorno
 app.get('/api/shopee/conectar', autenticar, wrap(async (req, res) => {
   if (req.usuario.papel !== 'diretor') return res.status(403).send('Só a Diretoria');

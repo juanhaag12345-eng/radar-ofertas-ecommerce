@@ -12,6 +12,18 @@ export async function migrarSincEstoque() {
     pausado_em timestamptz NOT NULL DEFAULT now())`);
 }
 
+// Unidades de estoque por venda: a variação manda (ex.: "Kit C/10 Unidades" num anúncio "Caixa C/30un"); sem número na variação, vale o título
+export function unidadesAnuncio(titulo, variacao, prod) {
+  const v = String(variacao || '').trim();
+  if (v && /\d/.test(v)) {
+    const u = unidadesDoTitulo(v, prod, null);
+    if (u > 1) return u;
+    const n = Number((v.match(/(\d{1,3})/) || [])[1]);
+    if (n >= 1 && n <= 500) return n;
+  }
+  return unidadesDoTitulo(titulo, prod, null) || 1;
+}
+
 const saldos = async () => new Map((await many(`SELECT p.*, coalesce(sum(m.quantidade),0)::int saldo FROM sede.estoque_produtos p
   LEFT JOIN sede.estoque_movimentos m ON m.produto_id=p.id WHERE p.ativo GROUP BY p.id`)).map((p) => [p.id, p]));
 
@@ -52,7 +64,7 @@ export async function planejarSincEstoque() {
         if (v?.ignorar) return null;
         const prod = v?.produto_id ? prods.get(v.produto_id) : produtoDoTitulo(titulo, lista);
         if (!prod) return null;
-        return { prod, un: v?.unidades || unidadesDoTitulo(titulo, prod, null) || 1 };
+        return { prod, un: v?.unidades || unidadesAnuncio(it.title, titulo === it.title ? '' : titulo.slice(it.title.length), prod) };
       };
       const base = { conta: c.apelido, sellerId: String(c.sellerId), item_id: it.id, titulo: it.title, status: it.status, sub: it.sub_status || [] };
       const pausadoPorFalta = nossas.has(it.id) || (it.status === 'paused' && (it.sub_status || []).includes('out_of_stock'));
@@ -129,4 +141,49 @@ export async function sincronizarEstoqueAnuncios({ forcarModo } = {}) {
     if (feitas.length) console.log('[estoque-sync]', JSON.stringify(feitas.map((a) => ({ id: a.item_id, acao: a.acao, alvo: a.alvo }))));
     return { feitas: feitas.length, semVinculo: semVinculo.length };
   } finally { rodando = false; }
+}
+
+// ---------- Shopee (pela extensão do Chrome, com a sessão da Central do Vendedor) ----------
+// Recebe os anúncios com as variações e o estoque atual; devolve o estoque que cada variação deve ter (0 = esgotado).
+export async function planejarShopee(anuncios) {
+  const cfg = await getConfig();
+  const modo = cfg.estoque_sync_modo || 'previa';
+  const prods = await saldos(); const lista = [...prods.values()];
+  const vinc = new Map((await many('SELECT * FROM sede.estoque_vinculos')).map((v) => [v.chave, v]));
+  const plano = []; const sem = [];
+  for (const a of anuncios || []) {
+    for (const m of a.models || []) {
+      const chave = `shopee:${a.id}:${m.id}`;
+      const v = vinc.get(chave) || vinc.get(`shopee:${a.id}`);
+      if (v?.ignorar) continue;
+      const nome = m.name ? `${a.name} ${m.name}` : a.name;
+      const prod = v?.produto_id ? prods.get(v.produto_id) : produtoDoTitulo(nome, lista);
+      if (!prod) { sem.push(`${a.id}|${a.name.slice(0, 50)}|${m.name || '-'}`); continue; }
+      const un = v?.unidades || unidadesAnuncio(a.name, m.name, prod);
+      const alvo = Math.max(0, Math.floor(prod.saldo / un));
+      if (alvo !== Number(m.stock)) plano.push({ product_id: String(a.id), model_id: String(m.id), titulo: a.name, variacao: m.name || null, de: Number(m.stock), estoque: alvo, produto: prod.nome, saldo: prod.saldo, un });
+    }
+  }
+  if (modo !== 'auto') {
+    console.log('[estoque-sync] PRÉVIA SHOPEE', JSON.stringify({ plano: plano.map((x) => `${x.product_id}:${x.model_id} ${x.titulo.slice(0, 45)} [${x.variacao || '-'}] ${x.de}→${x.estoque} (${x.produto} saldo ${x.saldo}/${x.un})`), sem }));
+    return { modo, atualizar: [] };
+  }
+  return { modo, atualizar: plano };
+}
+
+export async function resultadoShopee(feitos) {
+  const cfg = await getConfig();
+  const ok = (feitos || []).filter((f) => f.ok);
+  const zerou = ok.filter((f) => f.estoque === 0 && f.de > 0); const voltou = ok.filter((f) => f.estoque > 0 && f.de === 0);
+  for (const f of [...zerou, ...voltou]) {
+    await evento('anuncio', `${f.estoque === 0 ? '⏸️ Esgotado (sem estoque)' : '▶️ Estoque de volta'} na Shopee: ${f.titulo}${f.variacao ? ` — ${f.variacao}` : ''}${f.estoque ? ` (${f.estoque} disponível)` : ''}`, { agente: 'deposito' });
+  }
+  for (const f of (feitos || []).filter((x) => !x.ok)) await evento('erro', `Shopee: não consegui ajustar o estoque de ${f.titulo} (${String(f.erro || '').slice(0, 100)})`, { agente: 'deposito' });
+  if ((zerou.length || voltou.length) && cfg.whatsapp_grupo_id) {
+    const { enviarTexto } = await import('./connectors/whatsapp.js');
+    const linhas = [...zerou, ...voltou].map((f) => `${f.estoque === 0 ? '⏸️ Zerei' : '▶️ Voltei'} *${f.titulo}*${f.variacao ? ` (${f.variacao})` : ''} na Shopee${f.estoque ? ` — ${f.estoque} disponível` : ' — sem estoque'}`);
+    await enviarTexto(cfg.whatsapp_grupo_id, `📦 *Estoque × anúncios*\n${linhas.join('\n')}`).catch(() => {});
+  }
+  if (ok.length) console.log('[estoque-sync] shopee', JSON.stringify(ok.map((f) => `${f.model_id}:${f.de}→${f.estoque}`)));
+  return { ok: ok.length };
 }
