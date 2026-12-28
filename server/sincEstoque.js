@@ -24,10 +24,13 @@ async function anunciosDaConta(c) {
       if (!r.results?.length || off + 50 >= (r.paging?.total || 0)) break;
     }
   }
+  // o multiget /items?ids= passou a responder 410: lê um a um
   const itens = [];
-  for (let i = 0; i < ids.length; i += 20) {
-    const lote = await mlApi(`/items?ids=${ids.slice(i, i + 20).join(',')}&attributes=id,title,status,sub_status,available_quantity,shipping,variations`, { conta: String(c.sellerId) });
-    for (const { body } of lote) if (body?.id) itens.push(body);
+  for (const id of ids) {
+    try {
+      const it = await mlApi(`/items/${id}?attributes=id,title,status,sub_status,available_quantity,shipping,variations`, { conta: String(c.sellerId) });
+      if (it?.id) itens.push(it);
+    } catch (e) { console.error('[estoque-sync] item', id, e.message.slice(0, 80)); }
   }
   return itens;
 }
