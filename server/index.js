@@ -1125,6 +1125,16 @@ const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
   .then(() => migrarSincEstoque())
+  .then(async () => { // pedido da Diretoria (28/12): pausar o Kinder Bueno White que a sincronização reativou e não mexer mais nele
+    if (await one(`SELECT 1 FROM sede.config WHERE chave='pausa_white_2812'`)) return;
+    const { mudarStatusAnuncioML } = await import('./connectors/ml.js');
+    for (const [id, conta] of [['MLB7578986320', 'RADAR OFERTAS'], ['MLB8079427756', 'VENDAS NO RADAR']]) {
+      try { const r = await mudarStatusAnuncioML(id, 'paused', conta); console.log('[pausa white]', id, r.status); }
+      catch (e) { console.error('[pausa white]', id, e.message); }
+      await q(`INSERT INTO sede.estoque_vinculos (chave, ignorar) VALUES ($1, true) ON CONFLICT (chave) DO UPDATE SET ignorar=true, atualizado_em=now()`, [id]);
+    }
+    await q(`INSERT INTO sede.config (chave, valor) VALUES ('pausa_white_2812','true') ON CONFLICT DO NOTHING`);
+  })
   .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
   .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(() => corrigirCustoPorCaixaNome().catch((e) => console.error('[fix un caixa 2]', e.message)))
