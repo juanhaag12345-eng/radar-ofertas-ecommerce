@@ -240,10 +240,11 @@ function comTrocas(qr) {
   return t;
 }
 
-// REGRA DA DIRETORIA: no grupo a Sede só fala quando alguém da Diretoria a menciona (@).
-// Cada menção libera respostas naquele grupo por alguns minutos; fora disso, nada vai para grupo nenhum.
+// REGRA DA DIRETORIA: no grupo a Sede só fala para RESPONDER uma mensagem em que foi mencionada (@).
+// O grupo fica liberado só enquanto aquela menção está sendo respondida; terminou, fecha de novo. Nada de janela de tempo.
 const liberadoAte = new Map();
-export function liberarGrupo(jid, minutos = 10) { liberadoAte.set(jid, Date.now() + minutos * 60000); }
+export function liberarGrupo(jid) { liberadoAte.set(jid, Date.now() + 5 * 60000); } // teto de segurança se a resposta travar
+export function fecharGrupo(jid) { liberadoAte.delete(jid); }
 function bloqueadoNoGrupo(jid, oque) {
   if (!String(jid || '').endsWith('@g.us')) return false;
   if ((liberadoAte.get(jid) || 0) > Date.now()) return false;
