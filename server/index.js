@@ -19,6 +19,7 @@ import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
 import { iniciarGrupoChat } from './agents/grupoChat.js';
+import { migrarSincEstoque, sincronizarEstoqueAnuncios } from './sincEstoque.js';
 import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao, aoMensagemGrupo } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
 import { shopeeApiConfigurada, linkAutorizacao, trocarCodigo, sincronizarShopeeApi } from './connectors/shopeeApi.js';
@@ -208,6 +209,7 @@ app.post('/api/nfes/:id/decidir', autenticar, wrap(async (req, res) => {
   await evento(aprovar ? 'nf_autorizada' : 'nf_recusada', `${req.usuario.nome} ${aprovar ? 'autorizou a entrada' : 'recusou a entrada'} da NF ${n.numero} (${n.emitente_nome})`, { agente: 'deposito', detalhe: { id: Number(req.params.id) } });
   let entrada = null;
   if (aprovar) entrada = await entradaPorNf(Number(req.params.id)).catch((e) => ({ erro: e.message }));
+  if (aprovar) sincronizarEstoqueAnuncios().catch((e) => console.error('[estoque-sync]', e.message)); // entrou mercadoria: reativa anúncios pausados por falta
   res.json({ ok: true, entrada });
 }));
 app.post('/api/nfes/:id/analisar', autenticar, wrap(async (req, res) => {
@@ -1054,6 +1056,7 @@ async function iniciarRotinas() {
     try { await sincronizarPedidosML(); } catch (e) { await statusConexao('ml', 'erro', e.message); throw e; }
     await baixarVendas();
   }, Math.min(1, Number(cfg.intervalo_pedidos_min) || 1), 4000);
+  agendar('estoque-anuncios', () => sincronizarEstoqueAnuncios(), 10, 120000); // pausa sem estoque / reativa com NF
   agendar('anuncios-ml', async () => {
     try { const r = await sincronizarAnunciosML(); await statusConexao('ml_anuncios', 'conectado', `${r.anuncios} anúncios lidos`); }
     catch (e) {
@@ -1118,6 +1121,7 @@ async function iniciarRotinas() {
 const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
+  .then(() => migrarSincEstoque())
   .then(() => corrigirEntradasNfCaixa().catch((e) => console.error('[fix nf]', e.message)))
   .then(() => corrigirCustoPorCaixa().catch((e) => console.error('[fix un caixa]', e.message)))
   .then(() => corrigirCustoPorCaixaNome().catch((e) => console.error('[fix un caixa 2]', e.message)))
