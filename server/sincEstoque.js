@@ -159,7 +159,7 @@ export async function planejarShopee(anuncios) {
       const nome = m.name ? `${a.name} ${m.name}` : a.name;
       const prod = v?.produto_id ? prods.get(v.produto_id) : produtoDoTitulo(nome, lista);
       if (!prod) { sem.push(`${a.id}|${a.name.slice(0, 50)}|${m.name || '-'}`); continue; }
-      const un = v?.unidades || unidadesAnuncio(a.name, m.name, prod);
+      const un = (vinc.get(chave) && v?.unidades) || unidadesAnuncio(a.name, m.name, prod); // vínculo do anúncio inteiro: unidades pela variação
       const alvo = Math.max(0, Math.floor(prod.saldo / un));
       if (alvo !== Number(m.stock)) plano.push({ product_id: String(a.id), model_id: String(m.id), titulo: a.name, variacao: m.name || null, de: Number(m.stock), estoque: alvo, produto: prod.nome, saldo: prod.saldo, un });
     }

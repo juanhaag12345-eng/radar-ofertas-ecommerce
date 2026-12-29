@@ -1125,6 +1125,16 @@ const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
   .then(() => migrarSincEstoque())
+  .then(async () => { // vínculos da Shopee conferidos na prévia (29/12)
+    if (await one(`SELECT 1 FROM sede.config WHERE chave='vinculos_shopee_2912'`)) return;
+    await q(`INSERT INTO sede.estoque_vinculos (chave, ignorar) VALUES ('shopee:58222048892', true), ('shopee:58224985764', true)
+      ON CONFLICT (chave) DO UPDATE SET ignorar=true, produto_id=NULL, atualizado_em=now()`); // Kinder Bueno White (fica parado, como no ML) · Kinder Joy Stranger Things (não é o Kinder Joy Ugly Dolls)
+    const ninfa = await one(`SELECT id FROM sede.estoque_produtos WHERE nome ILIKE '%ninfa%' AND nome ILIKE '%1 L%' ORDER BY id LIMIT 1`);
+    if (ninfa) await q(`INSERT INTO sede.estoque_vinculos (chave, produto_id, ignorar) VALUES ('shopee:58224894177', $1, false)
+      ON CONFLICT (chave) DO UPDATE SET produto_id=$1, ignorar=false, atualizado_em=now()`, [ninfa.id]);
+    await q(`INSERT INTO sede.config (chave, valor) VALUES ('vinculos_shopee_2912','true') ON CONFLICT DO NOTHING`);
+    console.log('[vinculos shopee] ok, ninfa:', ninfa?.id);
+  })
   .then(async () => { // pedido da Diretoria (28/12): pausar o Kinder Bueno White que a sincronização reativou e não mexer mais nele
     if (await one(`SELECT 1 FROM sede.config WHERE chave='pausa_white_2812'`)) return;
     const { mudarStatusAnuncioML } = await import('./connectors/ml.js');
