@@ -93,7 +93,12 @@ async function inicioControle() {
 // Quantas unidades do produto um item de venda representa
 export function unidadesDoTitulo(titulo, produto, tipoVenda) {
   const t = String(titulo || '').toLowerCase();
-  const pats = [/(\d+)\s*(?:un\b|und\b|unid|unidades|uni\b|barras|pacotes)/, /(?:c\/|com|kit(?: com)?|caixa(?: com)?|cx(?: com)?|display(?: com)?|pack(?: com)?)\s*(\d+)/, /(\d+)\s*x\s*\d+\s*g/];
+  // quantas unidades do produto vão em cada venda: "display com 30", "cx c/30", "caixa fechada 30 un", "kit 10", "fardo 12", "1 dúzia"…
+  if (/\bmeia\s+d[uú]zia\b/.test(t)) return 6;
+  if (/\b(\d+\s*)?d[uú]zias?\b/.test(t)) { const n = Number((t.match(/(\d+)\s*d[uú]zias?/) || [])[1]) || 1; return n * 12; }
+  const pats = [/(\d+)\s*(?:un(?:\b|(?=x\d))|und\b|unid|unidades|uni\b|barras|barrinhas|pacotes|pcts?\b|potes|sach[eê]s|bombons|ovos)/,
+    /(?:c\/|com|kit(?: com| de)?|caixa(?: fechada)?(?: com| c\/)?|cx\.?(?: com| c\/)?|display(?: com| c\/)?|ds(?: com| c\/)?|pack(?: com)?|fardo(?: com| c\/)?|pct\.?(?: com| c\/)?|pacote com)\s*(\d+)/,
+    /(\d+)\s*x\s*\d+\s*(?:g|gr|ml)\b/];
   for (const re of pats) { const m = t.match(re); if (m && Number(m[1]) > 1 && Number(m[1]) <= 500) return Number(m[1]); }
   if (/display/.test(t)) return produto.unidades_por_display || 30;
   if (tipoVenda === 'caixa') return produto.unidades_por_display || produto.unidades_por_caixa || 1;

@@ -19,6 +19,7 @@ import * as MPago from './connectors/mercadopago.js';
 import * as Radar from './agents/radarOportunidades.js';
 import { verificarNovasVendas, dadosVenda } from './avisoVenda.js';
 import { iniciarGrupoChat } from './agents/grupoChat.js';
+import { aplicarContagem2912 } from './contagem2912.js';
 import { migrarSincEstoque, sincronizarEstoqueAnuncios, planejarShopee, resultadoShopee } from './sincEstoque.js';
 import { migrarCompras, iniciarComprador, rotinaComprador, planejarCompras, verificarCompras, pdfPedido, pdfDoPedido, reenviarAprovacao, aoMensagemGrupo } from './agents/comprador.js';
 import { receberPedidosShopee } from './connectors/shopee.js';
@@ -1125,6 +1126,7 @@ const PORT = process.env.PORT || 8080;
 migrate()
   .then(() => migrarEstoque())
   .then(() => migrarSincEstoque())
+  .then(() => aplicarContagem2912().then((r) => r && sincronizarEstoqueAnuncios().catch(() => {})).catch((e) => console.error('[contagem 29/12]', e.message)))
   .then(async () => { // vínculos da Shopee conferidos na prévia (29/12)
     if (await one(`SELECT 1 FROM sede.config WHERE chave='vinculos_shopee_2912'`)) return;
     await q(`INSERT INTO sede.estoque_vinculos (chave, ignorar) VALUES ('shopee:58222048892', true), ('shopee:58224985764', true)
