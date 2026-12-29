@@ -64,3 +64,14 @@ export async function aplicarContagem2912() {
   console.log('[contagem 29/12]', JSON.stringify({ log, criados }));
   return { log, criados };
 }
+
+// 29/12 18h46: Panettone Visconti Trufa = 1 unidade
+export async function aplicarPanettone2912() {
+  if (await one(`SELECT 1 FROM sede.config WHERE chave='contagem_2912_panettone'`)) return;
+  const p = await one(`SELECT p.id, p.nome, coalesce(sum(m.quantidade),0)::int saldo FROM sede.estoque_produtos p LEFT JOIN sede.estoque_movimentos m ON m.produto_id=p.id
+    WHERE p.nome ILIKE '%visconti%' AND p.nome ILIKE '%trufa%' GROUP BY p.id ORDER BY count(m.id) DESC LIMIT 1`);
+  if (p && p.saldo !== 1) await q(`INSERT INTO sede.estoque_movimentos (produto_id, tipo, quantidade, origem, descricao) VALUES ($1,'ajuste',$2,'contagem:2912b',$3) ON CONFLICT DO NOTHING`,
+    [p.id, 1 - p.saldo, `Contagem física da Diretoria em 29/12: 1 un (antes ${p.saldo})`]);
+  await q(`INSERT INTO sede.config (chave, valor) VALUES ('contagem_2912_panettone','true') ON CONFLICT DO NOTHING`);
+  console.log('[contagem 29/12] panettone trufa', p?.nome, p?.saldo, '→ 1');
+}

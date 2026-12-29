@@ -1,5 +1,6 @@
 // Anúncios do ML ligados ao estoque físico: sem estoque → pausa; entrou mercadoria (NF) → reativa com a quantidade que dá para vender.
-// Só mexe em anúncios que a Sede consegue casar com um produto do estoque (vínculo manual ou título) e nunca em anúncios do Full.
+// REGRA DA DIRETORIA (29/12): anúncio só fica liberado se o produto está no estoque físico, com o saldo igual ao estoque.
+// Anúncio que não casa com nenhum produto do estoque = não temos → pausa (ML) / estoque 0 (Shopee). Nunca mexe no Full nem nos marcados "ignorar".
 // Reativa só o que ela mesma pausou (ou o que o ML pausou por falta de estoque) — pausa manual da Diretoria fica como está.
 import { q, one, many } from './db.js';
 import { getConfig, evento } from './core.js';
@@ -61,7 +62,7 @@ export async function planejarSincEstoque() {
       if (it.shipping?.logistic_type === 'fulfillment') continue; // Full: estoque fica no ML
       const casar = (titulo, chave) => {
         const v = vinc.get(chave) || vinc.get(it.id);
-        if (v?.ignorar) return null;
+        if (v?.ignorar) return 'ignorar';
         const prod = v?.produto_id ? prods.get(v.produto_id) : produtoDoTitulo(titulo, lista);
         if (!prod) return null;
         return { prod, un: v?.unidades || unidadesAnuncio(it.title, titulo === it.title ? '' : titulo.slice(it.title.length), prod) };
@@ -72,9 +73,15 @@ export async function planejarSincEstoque() {
         const vars = it.variations.map((v) => {
           const nomeVar = (v.attribute_combinations || []).map((a) => a.value_name).join(' ');
           const m = casar(`${it.title} ${nomeVar}`, `${it.id}:${v.id}`) ;
+          if (m === 'ignorar') return 'ignorar';
           return m ? { id: v.id, nome: nomeVar, atual: v.available_quantity, alvo: Math.max(0, Math.floor(m.prod.saldo / m.un)), prod: m.prod, un: m.un } : null;
         });
-        if (vars.some((v) => !v)) { semVinculo.push({ ...base, motivo: 'variação sem produto' }); continue; }
+        if (vars.some((v) => v === 'ignorar')) continue;
+        if (vars.some((v) => !v)) {
+          semVinculo.push({ ...base, motivo: 'variação sem produto' });
+          if (it.status === 'active') acoes.push({ ...base, acao: 'pausar', produto: '(não está no estoque)', saldo: 0, produto_id: null });
+          continue;
+        }
         const total = vars.reduce((a, v) => a + v.alvo, 0);
         const mudar = vars.filter((v) => v.alvo > 0 && v.alvo !== v.atual);
         if (total === 0 && it.status === 'active') acoes.push({ ...base, acao: 'pausar', produto: vars[0].prod.nome, saldo: vars[0].prod.saldo, produto_id: vars[0].prod.id });
@@ -83,7 +90,12 @@ export async function planejarSincEstoque() {
         continue;
       }
       const m = casar(it.title, it.id);
-      if (!m) { semVinculo.push({ ...base, motivo: 'sem produto no estoque' }); continue; }
+      if (m === 'ignorar') continue;
+      if (!m) {
+        semVinculo.push({ ...base, motivo: 'sem produto no estoque' });
+        if (it.status === 'active') acoes.push({ ...base, acao: 'pausar', produto: '(não está no estoque)', saldo: 0, produto_id: null, de: it.available_quantity, alvo: 0 });
+        continue;
+      }
       const alvo = Math.max(0, Math.floor(m.prod.saldo / m.un));
       const info = { ...base, produto: m.prod.nome, produto_id: m.prod.id, saldo: m.prod.saldo, un: m.un, de: it.available_quantity, alvo };
       if (alvo === 0 && it.status === 'active') acoes.push({ ...info, acao: 'pausar' });
@@ -158,7 +170,11 @@ export async function planejarShopee(anuncios) {
       if (v?.ignorar) continue;
       const nome = m.name ? `${a.name} ${m.name}` : a.name;
       const prod = v?.produto_id ? prods.get(v.produto_id) : produtoDoTitulo(nome, lista);
-      if (!prod) { sem.push(`${a.id}|${a.name.slice(0, 50)}|${m.name || '-'}`); continue; }
+      if (!prod) { // não está no estoque físico = não temos: zera
+        sem.push(`${a.id}|${a.name.slice(0, 50)}|${m.name || '-'}`);
+        if (Number(m.stock) > 0) plano.push({ product_id: String(a.id), model_id: String(m.id), titulo: a.name, variacao: m.name || null, de: Number(m.stock), estoque: 0, produto: '(não está no estoque)', saldo: 0, un: 1 });
+        continue;
+      }
       const un = (vinc.get(chave) && v?.unidades) || unidadesAnuncio(a.name, m.name, prod); // vínculo do anúncio inteiro: unidades pela variação
       const alvo = Math.max(0, Math.floor(prod.saldo / un));
       if (alvo !== Number(m.stock)) plano.push({ product_id: String(a.id), model_id: String(m.id), titulo: a.name, variacao: m.name || null, de: Number(m.stock), estoque: alvo, produto: prod.nome, saldo: prod.saldo, un });
